@@ -147,6 +147,7 @@ export default function PrivacyPage() {
               <Row k="Meta Platforms, Inc." w="페이스북 소셜 로그인" d="페이스북 식별자, 이름·이메일 등 사용자가 동의한 정보" />
               <Row k="OpenAI / Google AI" w="AI 정책 상담" d="질문 텍스트 (개인정보 미포함)" />
               <Row k="Google" w="이용 분석 (GA4) · 광고 (AdSense)" d="익명 사용 통계, 광고 식별자" />
+              <Row k="Google" w="안드로이드 앱 광고 (AdMob) · 광고 실적 측정 · 부정 사용 방지" d="인터넷 주소(IP), 앱·광고 이용 기록, 진단 정보, 기기·계정 식별자" />
             </tbody>
           </table>
           <p className="text-[13px] text-grey-600 mt-2">위탁받은 자는 위탁 목적 외 사용·재제공이 금지되며, 위탁 종료 시 보유 정보를 즉시 파기합니다.</p>
