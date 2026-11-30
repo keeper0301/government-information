@@ -5,6 +5,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -29,10 +31,35 @@ public class MainActivity extends BridgeActivity {
         savedPolicies = getSharedPreferences("saved_policies", MODE_PRIVATE);
         website = getBridge().getWebView();
         installNavigation();
+        SubscriptionNavigation.install(website);
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return SubscriptionNavigation.isBlocked(request.getUrl())
+                    || super.shouldOverrideUrlLoading(view, request);
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (SubscriptionNavigation.isBlocked(request.getUrl())) {
+                    return SubscriptionNavigation.blockedResponse();
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                SubscriptionNavigation.hidePurchaseLinks(view, url);
+            }
+
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
                 super.doUpdateVisitedHistory(view, url, reload);
+                if (SubscriptionNavigation.isBlocked(Uri.parse(url))) {
+                    view.post(() -> view.loadUrl(SITE));
+                    return;
+                }
                 updateSaveButton(url);
                 newsBanner.update(url);
             }
@@ -59,7 +86,11 @@ public class MainActivity extends BridgeActivity {
         adSpace.setGravity(android.view.Gravity.CENTER);
         adSpace.setVisibility(View.GONE);
         column.addView(adSpace, new LinearLayout.LayoutParams(-1, -2));
-        newsBanner = new NewsBanner(this, adSpace);
+        Button privacyButton = new Button(this);
+        privacyButton.setText("광고 개인정보 설정");
+        privacyButton.setVisibility(View.GONE);
+        column.addView(privacyButton, new LinearLayout.LayoutParams(-1, -2));
+        newsBanner = new NewsBanner(this, adSpace, privacyButton);
 
         LinearLayout navigation = new LinearLayout(this);
         column.addView(navigation, new LinearLayout.LayoutParams(-1, -2));

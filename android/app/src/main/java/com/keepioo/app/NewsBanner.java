@@ -2,6 +2,7 @@ package com.keepioo.app;
 
 import android.net.Uri;
 import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
@@ -10,21 +11,33 @@ import com.google.android.gms.ads.AdView;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.UserMessagingPlatform;
 
-// 시험 빌드는 구글이 제공하는 시험 배너만 요청합니다.
+// 광고 동의 상태를 확인한 뒤 정책뉴스 목록에서만 배너를 요청합니다.
 final class NewsBanner {
     private final MainActivity activity;
     private final LinearLayout space;
+    private final Button privacyButton;
+    private final ConsentInformation consent;
     private AdView ad;
     private boolean inNews;
     private boolean requestedConsent;
+    private boolean initializing;
     private boolean ready;
     private boolean closed;
 
-    NewsBanner(MainActivity activity, LinearLayout space) {
+    NewsBanner(MainActivity activity, LinearLayout space, Button privacyButton) {
         this.activity = activity;
         this.space = space;
+        this.privacyButton = privacyButton;
+        consent = UserMessagingPlatform.getConsentInformation(activity);
+        privacyButton.setOnClickListener(view ->
+            UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
+                if (closed || error != null) return;
+                clear();
+                applyConsent();
+            }));
     }
 
     void update(String address) {
@@ -38,25 +51,37 @@ final class NewsBanner {
         }
         if (ready) {
             show();
-        } else if (!requestedConsent) {
+        }
+        if (!requestedConsent) {
             requestedConsent = true;
-            var consent = UserMessagingPlatform.getConsentInformation(activity);
-            Runnable initialize = () -> {
-                if (closed || !consent.canRequestAds()) return;
-                new Thread(() -> MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> {
-                    if (closed) return;
-                    ready = true;
-                    show();
-                }))).start();
-            };
             consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
-                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, error -> initialize.run()),
-                error -> initialize.run());
+                () -> {
+                    if (!closed) UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, error -> applyConsent());
+                },
+                error -> applyConsent());
         }
     }
 
+    private void applyConsent() {
+        if (closed) return;
+        privacyButton.setVisibility(consent.getPrivacyOptionsRequirementStatus()
+            == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED ? View.VISIBLE : View.GONE);
+        if (!consent.canRequestAds()) return;
+        if (ready) {
+            show();
+            return;
+        }
+        if (initializing) return;
+        initializing = true;
+        new Thread(() -> MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> {
+            if (closed) return;
+            ready = true;
+            show();
+        }))).start();
+    }
+
     private void show() {
-        if (closed || !inNews || ad != null) return;
+        if (closed || !inNews || ad != null || !consent.canRequestAds()) return;
         int pixels = space.getParent() instanceof View ? ((View) space.getParent()).getWidth() : 0;
         if (pixels <= 0) {
             space.post(() -> {
@@ -68,7 +93,7 @@ final class NewsBanner {
         AdView candidate = new AdView(activity);
         ad = candidate;
         candidate.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, width));
-        candidate.setAdUnitId("ca-app-pub-3940256099942544/9214589741");
+        candidate.setAdUnitId(activity.getString(R.string.news_banner_id));
         candidate.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
                 if (ad == candidate && inNews) space.setVisibility(View.VISIBLE);
