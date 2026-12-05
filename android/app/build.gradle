@@ -20,10 +20,12 @@ android {
         debug {
             manifestPlaceholders.adMobAppId = 'ca-app-pub-3940256099942544~3347511713'
             resValue 'string', 'news_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'news_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
         }
         release {
             manifestPlaceholders.adMobAppId = 'ca-app-pub-5310204530716694~2362903360'
             resValue 'string', 'news_banner_id', 'ca-app-pub-5310204530716694/5619622098'
+            resValue 'string', 'news_detail_banner_id', 'ca-app-pub-5310204530716694/4475561817'
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

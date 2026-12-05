@@ -51,6 +51,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageCommitVisible(WebView view, String url) {
                 super.onPageCommitVisible(view, url);
                 SubscriptionNavigation.hidePurchaseLinks(view, url);
+                newsBanner.checkArticleEnd(view);
             }
 
             @Override
@@ -96,6 +97,7 @@ public class MainActivity extends BridgeActivity {
         privacyButton.setVisibility(View.GONE);
         column.addView(privacyButton, new LinearLayout.LayoutParams(-1, -2));
         newsBanner = new NewsBanner(this, adSpace, privacyButton);
+        website.setOnScrollChangeListener((view, x, y, oldX, oldY) -> newsBanner.checkArticleEnd(website));
 
         LinearLayout navigation = new LinearLayout(this);
         column.addView(navigation, new LinearLayout.LayoutParams(-1, -2));

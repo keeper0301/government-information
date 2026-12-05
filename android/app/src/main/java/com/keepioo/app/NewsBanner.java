@@ -2,6 +2,7 @@ package com.keepioo.app;
 
 import android.net.Uri;
 import android.view.View;
+import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import com.google.android.gms.ads.AdListener;
@@ -14,14 +15,25 @@ import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.UserMessagingPlatform;
 
-// 광고 동의 상태를 확인한 뒤 정책뉴스 목록에서만 배너를 요청합니다.
+// 광고 동의 상태를 확인한 뒤 정책뉴스 목록과 검수 기사 끝에 배너를 요청합니다.
 final class NewsBanner {
+    private static final String ARTICLE_END_CHECK = """
+        (() => {
+            const source = document.querySelector('main > article > aside');
+            return Boolean(source?.querySelector('a[target="_blank"]') &&
+                source.getBoundingClientRect().bottom <= window.innerHeight - 120);
+        })()
+        """;
     private final MainActivity activity;
     private final LinearLayout space;
     private final Button privacyButton;
     private final ConsentInformation consent;
     private AdView ad;
-    private boolean inNews;
+    private String pageAddress;
+    private boolean articlePage;
+    private boolean articleEndReached;
+    private boolean checkingArticleEnd;
+    private int unitResource;
     private boolean requestedConsent;
     private boolean initializing;
     private boolean ready;
@@ -41,17 +53,20 @@ final class NewsBanner {
     }
 
     void update(String address) {
+        if (closed || java.util.Objects.equals(pageAddress, address)) return;
+        pageAddress = address;
+        articleEndReached = false;
+        clear();
         Uri uri = address == null ? null : Uri.parse(address);
-        inNews = uri != null && "https".equals(uri.getScheme())
+        boolean trusted = uri != null && "https".equals(uri.getScheme())
             && "www.keepioo.com".equals(uri.getHost())
-            && "/news".equals(uri.getPath()) && uri.getQuery() == null;
-        if (!inNews) {
-            clear();
-            return;
-        }
-        if (ready) {
-            show();
-        }
+            && uri.getUserInfo() == null && uri.getPort() == -1 && uri.getQuery() == null;
+        String path = trusted ? uri.getPath() : null;
+        articlePage = path != null && path.matches("/news/[a-z0-9-]+/?");
+        unitResource = articlePage ? R.string.news_detail_banner_id
+            : "/news".equals(path) ? R.string.news_banner_id : 0;
+        if (unitResource == 0) return;
+        if (ready) show();
         if (!requestedConsent) {
             requestedConsent = true;
             consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
@@ -60,6 +75,21 @@ final class NewsBanner {
                 },
                 error -> applyConsent());
         }
+    }
+
+    void checkArticleEnd(WebView view) {
+        if (closed || !articlePage || articleEndReached || checkingArticleEnd
+            || !java.util.Objects.equals(pageAddress, view.getUrl())) return;
+        String checkedAddress = pageAddress;
+        checkingArticleEnd = true;
+        // 출처와 관련 가이드가 포함된 영역을 통과한 뒤 광고 자리를 엽니다.
+        view.evaluateJavascript(ARTICLE_END_CHECK, result -> {
+            checkingArticleEnd = false;
+            if (closed || !"true".equals(result) || !checkedAddress.equals(pageAddress)
+                || !checkedAddress.equals(view.getUrl())) return;
+            articleEndReached = true;
+            if (ready) show();
+        });
     }
 
     private void applyConsent() {
@@ -81,7 +111,9 @@ final class NewsBanner {
     }
 
     private void show() {
-        if (closed || !inNews || ad != null || !consent.canRequestAds()) return;
+        if (closed || unitResource == 0 || (articlePage && !articleEndReached)
+            || ad != null || !consent.canRequestAds()) return;
+        String unitId = activity.getString(unitResource);
         int pixels = space.getParent() instanceof View ? ((View) space.getParent()).getWidth() : 0;
         if (pixels <= 0) {
             space.post(() -> {
@@ -94,10 +126,10 @@ final class NewsBanner {
         ad = candidate;
         AdSize size = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, width);
         candidate.setAdSize(size);
-        candidate.setAdUnitId(activity.getString(R.string.news_banner_id));
+        candidate.setAdUnitId(unitId);
         candidate.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
-                if (ad == candidate && inNews) candidate.setVisibility(View.VISIBLE);
+                if (ad == candidate) candidate.setVisibility(View.VISIBLE);
             }
 
             @Override public void onAdFailedToLoad(LoadAdError error) {
