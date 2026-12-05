@@ -85,7 +85,12 @@ public class MainActivity extends BridgeActivity {
         LinearLayout adSpace = new LinearLayout(this);
         adSpace.setGravity(android.view.Gravity.CENTER);
         adSpace.setVisibility(View.GONE);
-        column.addView(adSpace, new LinearLayout.LayoutParams(-1, -2));
+        // 배너와 뉴스 링크, 하단 메뉴 사이에 누를 수 없는 여백을 둡니다.
+        int adGap = Math.round(16 * getResources().getDisplayMetrics().density);
+        LinearLayout.LayoutParams adLayout = new LinearLayout.LayoutParams(-1, -2);
+        adLayout.topMargin = adGap;
+        adLayout.bottomMargin = adGap;
+        column.addView(adSpace, adLayout);
         Button privacyButton = new Button(this);
         privacyButton.setText("광고 개인정보 설정");
         privacyButton.setVisibility(View.GONE);

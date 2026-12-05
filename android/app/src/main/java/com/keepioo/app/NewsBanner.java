@@ -92,18 +92,23 @@ final class NewsBanner {
         int width = (int) (pixels / activity.getResources().getDisplayMetrics().density);
         AdView candidate = new AdView(activity);
         ad = candidate;
-        candidate.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, width));
+        AdSize size = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, width);
+        candidate.setAdSize(size);
         candidate.setAdUnitId(activity.getString(R.string.news_banner_id));
         candidate.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
-                if (ad == candidate && inNews) space.setVisibility(View.VISIBLE);
+                if (ad == candidate && inNews) candidate.setVisibility(View.VISIBLE);
             }
 
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 if (ad == candidate) clear();
             }
         });
-        space.addView(candidate);
+        // 광고가 늦게 도착해도 뉴스와 메뉴 위치가 겹치거나 밀리지 않게 자리를 먼저 잡습니다.
+        candidate.setVisibility(View.INVISIBLE);
+        space.addView(candidate, new LinearLayout.LayoutParams(
+            size.getWidthInPixels(activity), size.getHeightInPixels(activity)));
+        space.setVisibility(View.VISIBLE);
         candidate.loadAd(new AdRequest.Builder().build());
     }
 
