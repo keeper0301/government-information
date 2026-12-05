@@ -6,6 +6,7 @@ import { HomeTargetCards } from "@/components/home-target-cards";
 import { getGuides } from "@/lib/policy-guides";
 import { loadPublishedNews } from "@/lib/news-publication/feed";
 import { EditorialNewsCards } from "@/components/news/editorial-news-pages";
+import { HomePolicyFinder } from "@/components/home-policy-finder";
 
 /** 로그인 없이 읽을 수 있는 홈에 실제 공개 판정을 통과한 안내만 추천합니다. */
 export function HomeEditorialShell() {
@@ -15,6 +16,7 @@ export function HomeEditorialShell() {
         <p className="text-sm font-semibold text-blue-600 mb-4">keepioo · 신청 전 확인 가이드</p>
         <h1 className="text-[32px] md:text-[44px] font-extrabold leading-[1.3] tracking-[-1px] text-grey-900 mb-5">지원금 신청 전,<br />자격과 서류부터 확인하세요</h1>
         <p className="max-w-2xl text-[16px] leading-[1.8] text-grey-700 mb-6">keepioo는 공공 지원제도의 서류·중복 제한·접수 확인 순서를 정리하는 민간 정보 서비스입니다. 신청과 선정 판단은 담당 기관의 최신 공고가 기준입니다.</p>
+        <HomePolicyFinder />
         <div className="flex flex-wrap gap-3">
           <Link href="/guides" className="min-h-12 inline-flex items-center rounded-full bg-blue-600 text-white px-6 font-semibold no-underline hover:bg-blue-700 focus-visible:outline-2">신청 가이드 보기 →</Link>
           <Link href="/editorial-policy" className="min-h-12 inline-flex items-center rounded-full bg-white px-6 text-grey-900 font-semibold no-underline hover:bg-grey-50">운영 기준 보기</Link>
