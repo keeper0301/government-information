@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.keepioo.app",
+      "sha256_cert_fingerprints": ["14:79:82:E7:3F:21:BB:BE:9C:A5:05:CD:57:9D:F4:18:C1:04:74:DD:73:2B:D3:B4:55:81:43:21:F3:79:23:6D"]
+    }
+  }
+]
