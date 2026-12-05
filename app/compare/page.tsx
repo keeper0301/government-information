@@ -27,6 +27,7 @@ import {
   type SuggestPair,
 } from "@/lib/compare-suggestions";
 import { reviewModeNoindexRobots } from "@/lib/adsense-review-mode";
+import { CompareCards } from "@/components/policy/compare-cards";
 
 export const metadata: Metadata = {
   title: "정책 비교 — keepioo",
@@ -239,7 +240,12 @@ function WelfareCompareTable({ programs }: { programs: WelfareForCompare[] }) {
   ];
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-grey-200 bg-white">
+    <>
+    <CompareCards cards={programs.map(program => ({
+      href: `/welfare/${program.id}`, title: program.title,
+      fields: rows.map(row => ({ label: row.label, value: renderWelfareCell(program, row.key) })),
+    }))} />
+    <div className="hidden overflow-x-auto rounded-2xl border border-grey-200 bg-white md:block">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="bg-grey-50 border-b border-grey-200">
@@ -277,6 +283,7 @@ function WelfareCompareTable({ programs }: { programs: WelfareForCompare[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -288,7 +295,7 @@ function renderWelfareCell(
     if (p.apply_start && p.apply_end) return `${p.apply_start} ~ ${p.apply_end}`;
     if (p.apply_start) return `${p.apply_start} ~`;
     if (p.apply_end) return `~ ${p.apply_end}`;
-    return "상시";
+    return "공식 공고에서 확인";
   }
   if (key === "dday") {
     const d = calcDday(p.apply_end);
@@ -317,7 +324,12 @@ function LoanCompareTable({ programs }: { programs: LoanForCompare[] }) {
   ];
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-grey-200 bg-white">
+    <>
+    <CompareCards cards={programs.map(program => ({
+      href: `/loan/${program.id}`, title: program.title,
+      fields: rows.map(row => ({ label: row.label, value: renderLoanCell(program, row.key) })),
+    }))} />
+    <div className="hidden overflow-x-auto rounded-2xl border border-grey-200 bg-white md:block">
       <table className="w-full text-[13px]">
         <thead>
           <tr className="bg-grey-50 border-b border-grey-200">
@@ -355,6 +367,7 @@ function LoanCompareTable({ programs }: { programs: LoanForCompare[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -366,7 +379,7 @@ function renderLoanCell(
     if (p.apply_start && p.apply_end) return `${p.apply_start} ~ ${p.apply_end}`;
     if (p.apply_start) return `${p.apply_start} ~`;
     if (p.apply_end) return `~ ${p.apply_end}`;
-    return "상시";
+    return "공식 공고에서 확인";
   }
   if (key === "dday") {
     const d = calcDday(p.apply_end);
