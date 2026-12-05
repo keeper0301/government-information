@@ -171,6 +171,15 @@ function ApplyHowSection({
 export function ApplyActionDetail(props: Props) {
   const model = buildApplyActionModel(props);
   const programTable = props.kind === "welfare" ? "welfare_programs" : "loan_programs";
+  const appFacts = {
+    path: props.sourcePage,
+    deadline: props.guide && !props.isClosed && /^\d{4}-\d{2}-\d{2}$/.test(props.applyEnd ?? "") ? props.applyEnd : null,
+    closed: props.isClosed,
+    documents: props.guide?.sections.filter(section => /서류|제출자료|증빙/.test(section.label))
+      .flatMap(section => section.text.split(/\r?\n/))
+      .map(line => line.trim().replace(/^[-•]\s+/, ""))
+      .filter(Boolean).slice(0, 12) ?? [],
+  };
   const summaryValue = {
     who: model.summary.who,
     amount: model.summary.amount,
@@ -181,6 +190,7 @@ export function ApplyActionDetail(props: Props) {
   return (
     <>
       <AdminReviewStatus checkedAt={props.reviewCheckedAt} reviewedAt={props.reviewReviewedAt} />
+      <span hidden data-keepio-policy-facts={JSON.stringify(appFacts)} />
       <Suspense fallback={null}>
         <ApplyAlimtalkIntent programId={props.programId} programType={props.kind} />
       </Suspense>

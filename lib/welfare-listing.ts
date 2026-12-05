@@ -10,7 +10,7 @@ import { WELFARE_EXCLUDED_FILTER } from "@/lib/listing-sources";
 
 export type WelfareFilters = {
   category: string; region: string; target: string;
-  age: string | null; search: string; page: number;
+  age: string | null; search: string; page: number; sort?: "recent";
 };
 
 /** 주소의 잘못된 페이지 번호가 저장소 조회와 화면 전체를 깨뜨리지 않게 합니다. */
@@ -34,7 +34,10 @@ function filteredQuery(client: SupabaseClient, columns: string, filters: Welfare
   for (const token of filters.search.trim().split(/\s+/).map(value => value.replace(/[,()%:*]/g, "")).filter(Boolean)) {
     query = query.or(`title.ilike.%${token}%,description.ilike.%${token}%`);
   }
-  return query.or(`apply_end.gte.${today},apply_end.is.null`).order("apply_end", { ascending: true, nullsFirst: false });
+  query = query.or(`apply_end.gte.${today},apply_end.is.null`);
+  return filters.sort === "recent"
+    ? query.order("created_at", { ascending: false }).order("id")
+    : query.order("apply_end", { ascending: true, nullsFirst: false });
 }
 
 // 날짜와 모든 필터를 저장 키에 포함합니다. 로그인 자료는 이 함수에 들어오지 않습니다.

@@ -34,6 +34,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     (!!params.region && params.region !== "전체") ||
     (!!params.target && params.target !== "전체") ||
     !!params.age ||
+    params.sort === "recent" ||
     !!params.q ||
     (!!params.page && params.page !== "1");
   return {
@@ -105,7 +106,8 @@ export default async function WelfarePage({ searchParams }: Props) {
   const page = parseWelfarePage(params.page);
 
   // 공개 자료와 프로필 확인을 함께 시작하고, 추천 자료는 필요한 회원만 읽습니다.
-  const filters = { category, region, target, age, search, page };
+  const sort = params.sort === "recent" ? "recent" as const : undefined;
+  const filters = { category, region, target, age, search, page, sort };
   const [{ data, count, categoryCounts }, profile] = await Promise.all([
     loadWelfarePublicListing(filters), loadUserProfile(),
   ]);
@@ -140,6 +142,7 @@ export default async function WelfarePage({ searchParams }: Props) {
       target,
       age: age ?? "",
       q: search,
+      sort: sort ?? "",
       page: String(page),
       ...overrides,
     };
@@ -235,6 +238,8 @@ export default async function WelfarePage({ searchParams }: Props) {
                 {target !== "전체" && (
                   <input type="hidden" name="target" value={target} />
                 )}
+                {age && <input type="hidden" name="age" value={age} />}
+                {sort && <input type="hidden" name="sort" value={sort} />}
               </form>
             </div>
           </div>
