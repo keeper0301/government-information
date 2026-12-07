@@ -60,6 +60,8 @@ describe("ApplyActionDetail", () => {
     );
 
     expect(html).toContain("한 줄 요약");
+    expect(html).toContain('href="https://www.incheon.go.kr/notice/123"');
+    expect(html).not.toContain("준비 서류 체크리스트");
     expect(html).toContain("신청은 이렇게 해요");
     expect(html).toContain("믿을 수 있는 정보인가요?");
     expect(html).toContain("부모님이 받을 수 있는 지원, 또 있을지 몰라요");
