@@ -39,7 +39,7 @@ public class MainActivity extends BridgeActivity {
                 scrollPositions.put(visibleAddress, y);
                 if (scrollPositions.size() > 20) scrollPositions.remove(scrollPositions.keySet().iterator().next());
             }
-            layout.banner.checkArticleEnd(website);
+            layout.banner.checkContentPosition(website);
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
@@ -76,7 +76,7 @@ public class MainActivity extends BridgeActivity {
             public void onPageCommitVisible(WebView view, String url) {
                 super.onPageCommitVisible(view, url);
                 SubscriptionNavigation.hidePurchaseLinks(view, url);
-                layout.banner.checkArticleEnd(view);
+                layout.banner.checkContentPosition(view);
                 readPolicyDetails(view, url);
                 restoreScroll(view, url);
             }

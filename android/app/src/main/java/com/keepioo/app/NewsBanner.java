@@ -15,13 +15,26 @@ import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.UserMessagingPlatform;
 
-// 광고 동의 상태를 확인한 뒤 정책뉴스 목록과 검수 기사 끝에 배너를 요청합니다.
+// 앱에서 허용한 화면과 도달 지점에서만 동의를 확인하고 배너를 요청합니다.
 final class NewsBanner {
     private static final String ARTICLE_END_CHECK = """
         (() => {
             const source = document.querySelector('main > article > aside');
             return Boolean(source?.querySelector('a[target="_blank"]') &&
                 source.getBoundingClientRect().bottom <= window.innerHeight - 120);
+        })()
+        """;
+    private static final String HOME_CONTENT_CHECK = """
+        (() => {
+            const introduction = document.querySelector('main > section');
+            return Boolean(introduction && window.scrollY >= 200 &&
+                introduction.getBoundingClientRect().bottom <= window.innerHeight - 120);
+        })()
+        """;
+    private static final String POLICY_CONTENT_CHECK = """
+        (() => {
+            const content = document.querySelector('main [data-app-banner-content]');
+            return Boolean(content && content.getBoundingClientRect().bottom <= window.innerHeight - 120);
         })()
         """;
     private final MainActivity activity;
@@ -31,9 +44,9 @@ final class NewsBanner {
     private final NewsInterstitial interstitial;
     private AdView ad;
     private String pageAddress;
-    private boolean articlePage;
-    private boolean articleEndReached;
-    private boolean checkingArticleEnd;
+    private String contentCheck;
+    private boolean contentReached;
+    private boolean checkingContent;
     private int unitResource;
     private boolean requestedConsent;
     private boolean initializing;
@@ -58,18 +71,30 @@ final class NewsBanner {
     void update(String address) {
         if (closed || java.util.Objects.equals(pageAddress, address)) return;
         pageAddress = address;
-        articleEndReached = false;
+        contentReached = false;
         clear();
         Uri uri = address == null ? null : Uri.parse(address);
         boolean trusted = uri != null && "https".equals(uri.getScheme())
             && "www.keepioo.com".equals(uri.getHost())
-            && uri.getUserInfo() == null && uri.getPort() == -1 && uri.getQuery() == null;
+            && uri.getUserInfo() == null && uri.getPort() == -1;
         String path = trusted ? uri.getPath() : null;
-        articlePage = path != null && path.matches("/news/[a-z0-9-]+/?");
-        unitResource = articlePage ? R.string.news_detail_banner_id
+        boolean policyList = "/search".equals(path) || "/welfare".equals(path);
+        if (!policyList && uri != null && uri.getQuery() != null) path = null;
+        boolean policyDetail = path != null && path.matches("/welfare/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/?");
+        boolean home = "/".equals(path);
+        boolean article = path != null && path.matches("/news/[a-z0-9-]+/?");
+        contentCheck = policyList || policyDetail ? POLICY_CONTENT_CHECK
+            : home ? HOME_CONTENT_CHECK : article ? ARTICLE_END_CHECK : null;
+        unitResource = home ? R.string.home_banner_id : article ? R.string.news_detail_banner_id
+            : policyList ? R.string.policy_list_banner_id : policyDetail ? R.string.policy_detail_banner_id
             : "/news".equals(path) ? R.string.news_banner_id : 0;
+        if (unitResource != 0 && activity.getString(unitResource).isEmpty()) unitResource = 0;
         if (unitResource == 0) return;
         if (ready) show();
+        if (!home && !policyList && !policyDetail) requestConsent();
+    }
+
+    private void requestConsent() {
         if (!requestedConsent) {
             requestedConsent = true;
             consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
@@ -80,29 +105,26 @@ final class NewsBanner {
         }
     }
 
-    void checkArticleEnd(WebView view) {
-        if (closed || !articlePage || articleEndReached || checkingArticleEnd
+    void checkContentPosition(WebView view) {
+        if (closed || contentCheck == null || contentReached || checkingContent
             || !java.util.Objects.equals(pageAddress, view.getUrl())) return;
         String checkedAddress = pageAddress;
-        checkingArticleEnd = true;
-        // 출처와 관련 가이드가 포함된 영역을 통과한 뒤 광고 자리를 엽니다.
-        view.evaluateJavascript(ARTICLE_END_CHECK, result -> {
-            checkingArticleEnd = false;
+        checkingContent = true;
+        // 화면별 콘텐츠 기준 지점까지 읽었을 때 광고 자리를 엽니다.
+        view.evaluateJavascript(contentCheck, result -> {
+            checkingContent = false;
             if (closed || !"true".equals(result) || !checkedAddress.equals(pageAddress)
                 || !checkedAddress.equals(view.getUrl())) return;
-            articleEndReached = true;
+            contentReached = true;
+            requestConsent();
             if (ready) showEligibleAds();
         });
     }
 
     boolean showAfterReading(String previousAddress, Runnable returnToList) {
-        return articleEndReached && "https://www.keepioo.com/news".equals(previousAddress)
+        return contentReached && unitResource == R.string.news_detail_banner_id
+            && "https://www.keepioo.com/news".equals(previousAddress)
             && interstitial.show(pageAddress, returnToList);
-    }
-
-    private void showEligibleAds() {
-        show();
-        if (articleEndReached) interstitial.prepare();
     }
 
     private void applyConsent() {
@@ -123,10 +145,16 @@ final class NewsBanner {
         }))).start();
     }
 
+    private void showEligibleAds() {
+        show();
+        if (contentReached && unitResource == R.string.news_detail_banner_id) interstitial.prepare();
+    }
+
     private void show() {
-        if (closed || unitResource == 0 || (articlePage && !articleEndReached)
+        if (closed || unitResource == 0 || (contentCheck != null && !contentReached)
             || ad != null || !consent.canRequestAds()) return;
         String unitId = activity.getString(unitResource);
+        if (unitId.isEmpty()) return;
         int pixels = space.getParent() instanceof View ? ((View) space.getParent()).getWidth() : 0;
         if (pixels <= 0) {
             space.post(() -> {

@@ -7,8 +7,8 @@ android {
         applicationId "com.keepioo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.4"
+        versionCode 6
+        versionName "1.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -19,15 +19,22 @@ android {
     buildTypes {
         debug {
             resValue 'string', 'news_interstitial_id', 'ca-app-pub-3940256099942544/1033173712'
+            resValue 'string', 'policy_list_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'policy_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
             manifestPlaceholders.adMobAppId = 'ca-app-pub-3940256099942544~3347511713'
             resValue 'string', 'news_banner_id', 'ca-app-pub-3940256099942544/9214589741'
             resValue 'string', 'news_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'home_banner_id', 'ca-app-pub-3940256099942544/9214589741'
         }
         release {
             resValue 'string', 'news_interstitial_id', 'ca-app-pub-5310204530716694/6970856469'
+            // 새 광고 단위가 등록된 경우에만 해당 위치에서 운영 광고를 요청합니다.
+            resValue 'string', 'policy_list_banner_id', 'ca-app-pub-5310204530716694/5364588761'
+            resValue 'string', 'policy_detail_banner_id', 'ca-app-pub-5310204530716694/1048445945'
             manifestPlaceholders.adMobAppId = 'ca-app-pub-5310204530716694~2362903360'
             resValue 'string', 'news_banner_id', 'ca-app-pub-5310204530716694/5619622098'
             resValue 'string', 'news_detail_banner_id', 'ca-app-pub-5310204530716694/4475561817'
+            resValue 'string', 'home_banner_id', 'ca-app-pub-5310204530716694/7056446944'
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
