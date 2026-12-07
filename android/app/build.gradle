@@ -7,8 +7,8 @@ android {
         applicationId "com.keepioo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.5"
+        versionCode 8
+        versionName "1.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -71,4 +71,22 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// 시작 설정이나 첫 화면 파일이 빠진 앱은 출시용으로 만들 수 없습니다.
+def verifyReleaseStartup = tasks.register('verifyReleaseStartup') {
+    doLast {
+        def config = file('src/main/assets/capacitor.config.json')
+        def shell = file('src/main/assets/public/index.html')
+        if (!config.isFile() || !shell.isFile() || shell.length() == 0) {
+            throw new GradleException('앱 시작 파일이 없습니다. 저장소에서 cap copy android를 실행하세요.')
+        }
+        def settings = new groovy.json.JsonSlurper().parse(config)
+        if (settings?.server?.url != 'https://www.keepioo.com') {
+            throw new GradleException('앱 시작 주소가 키피오 운영 사이트와 다릅니다. cap copy android를 다시 실행하세요.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn verifyReleaseStartup
 }

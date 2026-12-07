@@ -60,7 +60,7 @@ final class SavedPolicyShelf {
     void toggle(String address, String title) {
         if (contains(address)) {
             saved.edit().remove(address).apply();
-            details.edit().remove(address).apply();
+            details.edit().remove(address).remove(PolicyApplicationStatus.key(address)).apply();
             PolicyReminder.cancel(activity, address);
         } else saved.edit().putString(address, title == null || title.trim().isEmpty() ? address : title).apply();
     }
@@ -112,6 +112,9 @@ final class SavedPolicyShelf {
         for (Entry item : entries) {
             button(item.title(), () -> open.accept(item.address()));
             JSONObject facts = facts(item.address());
+            // 공식 접수 마감과 내가 기록한 신청 완료 여부는 각각 표시합니다.
+            button(PolicyApplicationStatus.label(details, item.address()), () ->
+                PolicyApplicationStatus.choose(activity, details, item.address(), this::refresh));
             String deadline = facts.isNull("deadline") ? null : facts.optString("deadline", null);
             if (facts.optBoolean("unavailable")) text("공식 공고를 다시 확인해야 합니다.", 14);
             else if (facts.optBoolean("closed")) text("신청 마감", 14);
