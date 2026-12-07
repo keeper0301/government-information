@@ -3,6 +3,7 @@ package com.keepioo.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.appcompat.app.AlertDialog;
+import org.json.JSONObject;
 
 final class PolicyApplicationStatus {
     private static final String[] OPTIONS = {"신청 전", "신청 완료"};
@@ -26,6 +27,14 @@ final class PolicyApplicationStatus {
             })
             .setNegativeButton("취소", null)
             .show();
+    }
+
+    static String sortKey(SharedPreferences details, String address, JSONObject facts) {
+        // 신청을 준비 중인 정책을 앞에 두고, 마감일이 확인된 정책부터 정렬합니다.
+        if (selected(details, address) == 1 || facts.optBoolean("closed")) return "2";
+        String deadline = facts.optString("deadline", "");
+        return !facts.optBoolean("unavailable") && deadline.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+            ? "0" + deadline : "1";
     }
 
     private static int selected(SharedPreferences details, String address) {

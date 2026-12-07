@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -26,9 +27,29 @@ public final class PolicyReminder extends BroadcastReceiver {
     private static final String DELIVER = "com.keepioo.app.POLICY_DEADLINE";
 
     static boolean permitted(Context context) {
-        return (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            == PackageManager.PERMISSION_GRANTED)
-            && context.getSystemService(NotificationManager.class).areNotificationsEnabled();
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if ((Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) || !manager.areNotificationsEnabled()) return false;
+        return !channelBlocked(manager);
+    }
+
+    static Intent settingsIntent(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.getPackageName(), null));
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+        if (manager.areNotificationsEnabled() && channelBlocked(manager)) {
+            settings.setAction(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL);
+        }
+        return settings;
+    }
+
+    private static boolean channelBlocked(NotificationManager manager) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
     static String enabledDate(Context context, String address) {
@@ -89,13 +110,17 @@ public final class PolicyReminder extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
+            || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            // 업데이트 뒤에도 이 기기에서 사용자가 이미 예약한 미래 알림을 복구합니다.
+            SharedPreferences saved = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE);
             for (var entry : store(context).getAll().entrySet()) {
                 if (!(entry.getValue() instanceof String) || PolicyLinks.detail(entry.getKey()) == null) continue;
                 String date = (String) entry.getValue();
                 long time = reminderTime(date);
-                if (time > System.currentTimeMillis()) register(context, entry.getKey(), date, time);
-                else cancel(context, entry.getKey());
+                if (saved.contains(entry.getKey()) && time > System.currentTimeMillis()) {
+                    register(context, entry.getKey(), date, time);
+                } else cancel(context, entry.getKey());
             }
             return;
         }

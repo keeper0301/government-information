@@ -2,6 +2,7 @@ package com.keepioo.app;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.View;
@@ -23,15 +24,16 @@ import org.json.JSONObject;
 
 final class SavedPolicyShelf {
     record Entry(String address, String title) {}
-
     private final MainActivity activity;
     private final ActivityResultLauncher<String> permission;
+    private final ActivityResultLauncher<Intent> notificationSettings;
     private Runnable onPermissionGranted;
     private final SharedPreferences saved;
     private final SharedPreferences details;
     private final Consumer<String> open;
     private final ScrollView view;
     private final LinearLayout rows;
+    private final SavedPolicyBackup backup;
 
     SavedPolicyShelf(MainActivity activity, Consumer<String> open) {
         this.activity = activity;
@@ -42,7 +44,9 @@ final class SavedPolicyShelf {
             Runnable action = onPermissionGranted;
             onPermissionGranted = null;
             if (granted && action != null) action.run();
+            else refresh();
         });
+        notificationSettings = activity.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> refresh());
         view = new ScrollView(activity);
         view.setFillViewport(true);
         rows = new LinearLayout(activity);
@@ -51,10 +55,10 @@ final class SavedPolicyShelf {
         rows.setPadding(edge, edge, edge, edge);
         view.addView(rows);
         view.setBackgroundColor(Color.WHITE);
+        backup = new SavedPolicyBackup(activity, saved, details, this::refresh);
     }
 
     View view() { return view; }
-
     boolean contains(String address) { return address != null && saved.contains(address); }
 
     void toggle(String address, String title) {
@@ -96,7 +100,6 @@ final class SavedPolicyShelf {
         try { updateDetails(address, new JSONObject().put("unavailable", true)); }
         catch (org.json.JSONException ignored) { /* 저장 자료의 제목과 주소는 유지합니다. */ }
     }
-
     void refresh() {
         rows.removeAllViews();
         text("저장한 정책", 24);
@@ -105,9 +108,10 @@ final class SavedPolicyShelf {
         saved.getAll().forEach((address, value) -> {
             if (PolicyLinks.detail(address) != null && value instanceof String) entries.add(new Entry(address, (String) value));
         });
-        entries.sort(Comparator.comparing((Entry item) -> facts(item.address()).isNull("deadline")
-            ? "9999-12-31" : facts(item.address()).optString("deadline"))
+        entries.sort(Comparator.comparing((Entry item) -> PolicyApplicationStatus.sortKey(details, item.address(), facts(item.address())))
             .thenComparing(Entry::title));
+        if (!entries.isEmpty() && !PolicyReminder.permitted(activity))
+            button("마감 알림이 꺼져 있어요 · 설정 열기", () -> notificationSettings.launch(PolicyReminder.settingsIntent(activity)));
         if (entries.isEmpty()) text("정책 상세에서 ‘이 정책 저장’을 눌러 보세요.", 16);
         for (Entry item : entries) {
             button(item.title(), () -> open.accept(item.address()));
@@ -125,7 +129,7 @@ final class SavedPolicyShelf {
             }
             if (PolicyReminder.enabledDate(activity, item.address()) != null) {
                 button("마감 알림 끄기", () -> { PolicyReminder.cancel(activity, item.address()); refresh(); });
-            } else if (!facts.optBoolean("closed") && PolicyReminder.schedulable(deadline)) {
+            } else if (!facts.optBoolean("closed") && !facts.optBoolean("unavailable") && PolicyReminder.schedulable(deadline)) {
                 button("마감 전날 알림 받기", () -> enableReminder(item, deadline));
             }
         }
@@ -144,6 +148,8 @@ final class SavedPolicyShelf {
             String address = PolicyLinks.detail(item.optString("address"));
             if (address != null) button(item.optString("title"), () -> open.accept(address));
         }
+        button("저장함 백업 파일 만들기", backup::exportFile);
+        button("백업 파일에서 복원", backup::importFile);
         button("신청 일정 달력", () -> open.accept(PolicyLinks.SITE + "/calendar"));
     }
 
@@ -158,7 +164,6 @@ final class SavedPolicyShelf {
             Toast.makeText(activity, "알림 설정과 마감일을 확인해 주세요.", Toast.LENGTH_LONG).show();
         refresh();
     }
-
     private void checklist(Entry item, JSONArray documents) {
         String[] labels = new String[documents.length()];
         boolean[] checked = new boolean[documents.length()];
@@ -175,11 +180,9 @@ final class SavedPolicyShelf {
     private JSONObject facts(String address) {
         try { return new JSONObject(details.getString(address, "{}")); } catch (Exception error) { return new JSONObject(); }
     }
-
     private JSONArray recent() {
         try { return new JSONArray(details.getString("recent", "[]")); } catch (Exception error) { return new JSONArray(); }
     }
-
     private void text(String label, int size) {
         TextView text = new TextView(activity);
         text.setTextColor(Color.rgb(30, 41, 59));
@@ -187,7 +190,6 @@ final class SavedPolicyShelf {
         text.setText(label);
         rows.addView(text, new LinearLayout.LayoutParams(-1, -2));
     }
-
     private void button(String label, Runnable action) {
         Button button = new Button(activity);
         button.setText(label);
