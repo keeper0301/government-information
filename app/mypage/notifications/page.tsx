@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getUserTier, TIER_NAMES } from "@/lib/subscription";
 import { hasActiveConsent } from "@/lib/consent";
 import { UpgradeCta } from "@/components/upgrade-cta";
+import { savedSearchAlertDraft } from "@/lib/alerts/saved-search";
 import { RuleForm } from "./rule-form";
 
 export const metadata: Metadata = {
@@ -18,10 +19,22 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const draft = savedSearchAlertDraft(params);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login?next=/mypage/notifications");
+  if (!user) {
+    const retained = new URLSearchParams();
+    for (const key of ["from", "region", "age", "category", "target", "q"]) {
+      const value = params[key];
+      if (draft && typeof value === "string") retained.set(key, value.slice(0, 100));
+    }
+    const next = `/mypage/notifications${retained.size ? `?${retained}` : ""}`;
+    redirect(`/login?next=${encodeURIComponent(next)}`);
+  }
 
   const tier = await getUserTier(user.id);
 
@@ -84,6 +97,8 @@ export default async function NotificationsPage() {
       )}
 
       <RuleForm
+        key={JSON.stringify(draft)}
+        draft={draft}
         tier={tier}
         existingRules={rules || []}
         kakaoConsented={kakaoConsented}

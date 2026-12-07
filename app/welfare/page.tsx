@@ -5,6 +5,7 @@ import { welfareToDisplay } from "@/lib/programs";
 import { ProgramRow } from "@/components/program-row";
 import { AdSlot } from "@/components/ad-slot";
 import { FilterBar } from "./filter-bar";
+import { SavedPolicySearches } from "@/components/policy/saved-policy-searches";
 import { Pagination } from "@/components/pagination";
 import { loadWelfarePublicListing, loadWelfareRecommendationPool, parseWelfarePage } from "@/lib/welfare-listing";
 import { CategoryChipBar } from "@/components/category-chip-bar";
@@ -244,6 +245,7 @@ export default async function WelfarePage({ searchParams }: Props) {
             </div>
           </div>
         </div>
+        <SavedPolicySearches current={{ region, category, target, age: age ?? "", q: search }} />
       </section>
 
       {/* ─── 개인화 분리 섹션 ─────────────────────────────────────────────────── */}

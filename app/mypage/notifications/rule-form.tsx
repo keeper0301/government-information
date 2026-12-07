@@ -19,6 +19,7 @@ import {
   HOUSEHOLD_TAGS,
 } from "@/lib/tags/taxonomy";
 import { formatRegionDisplay } from "@/lib/region-display";
+import type { savedSearchAlertDraft } from "@/lib/alerts/saved-search";
 import type { Tier } from "@/lib/subscription";
 
 type Rule = {
@@ -63,6 +64,7 @@ export function shouldShowPreviewUpgradeCta(tier: Tier, previewTotal: number): b
 
 type Props = {
   tier: Tier;
+  draft?: ReturnType<typeof savedSearchAlertDraft>;
   existingRules: Rule[];
   /** 카카오 알림톡 수신 동의 현재 상태 — 체크박스 활성화 조건 (tier + consent 둘 다 필요) */
   kakaoConsented: boolean;
@@ -70,16 +72,16 @@ type Props = {
   templateApprovedAt: string | null;
 };
 
-export function RuleForm({ tier, existingRules, kakaoConsented, templateApprovedAt }: Props) {
+export function RuleForm({ tier, draft, existingRules, kakaoConsented, templateApprovedAt }: Props) {
   const router = useRouter();
   const [name, setName] = useState("내 맞춤 알림");
-  const [regions, setRegions] = useState<string[]>([]);
-  const [ages, setAges] = useState<string[]>([]);
+  const [regions, setRegions] = useState<string[]>(draft?.regionTags ?? []);
+  const [ages, setAges] = useState<string[]>(draft?.ageTags ?? []);
   const [occupations, setOccupations] = useState<string[]>([]);
-  const [benefits, setBenefits] = useState<string[]>([]);
+  const [benefits, setBenefits] = useState<string[]>(draft?.benefitTags ?? []);
   const [households, setHouseholds] = useState<string[]>([]);
   const [incomeTarget, setIncomeTarget] = useState<string>(""); // '' = NULL
-  const [keyword, setKeyword] = useState("");
+  const [keyword, setKeyword] = useState(draft?.keyword ?? "");
   const [channels, setChannels] = useState<string[]>(["email"]);
   const [phone, setPhone] = useState("");
   const [preview, setPreview] = useState<{ total: number; samples: { id: string; title: string; source: string }[] } | null>(null);
@@ -125,6 +127,10 @@ export function RuleForm({ tier, existingRules, kakaoConsented, templateApproved
   };
 
   const saveRule = async () => {
+    if (draft && ![regions, ages, benefits, occupations, households].some(values => values.length) && !keyword.trim() && !incomeTarget) {
+      setMessage("신규 정책 알림에 사용할 조건을 하나 이상 선택해 주세요.");
+      return;
+    }
     if (channels.includes("kakao") && !phone.match(/^01[016789]-?\d{3,4}-?\d{4}$/)) {
       setMessage("카카오 알림톡 받을 휴대폰 번호를 정확히 입력해주세요.");
       return;
@@ -205,6 +211,12 @@ export function RuleForm({ tier, existingRules, kakaoConsented, templateApproved
       {/* 새 규칙 폼 */}
       <section className="border-t pt-8">
         <h2 className="text-lg font-bold mb-3">새 알림 규칙 추가</h2>
+        {draft && (
+          <p className="mb-4 text-sm text-grey-700">
+            저장한 검색에서 가져온 조건을 확인해 주세요. 규칙을 저장하면 신규 정책 알림을 시작하며, 마감 알림은 저장함에서 따로 설정할 수 있어요.
+            {draft.ignored.length > 0 && ` ${draft.ignored.join("·")} 조건은 자동으로 옮기지 못했어요.`}
+          </p>
+        )}
 
         <label className="block mb-4">
           <span className="text-sm font-semibold mb-1 block">이름</span>

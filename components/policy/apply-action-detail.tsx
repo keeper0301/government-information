@@ -4,6 +4,7 @@ import { PhoneClickLink } from "@/components/analytics/phone-click-link";
 import { PolicyGuideBox } from "@/components/policy/PolicyGuideBox";
 import { AdminReviewStatus } from "@/components/policy/admin-review-status";
 import { ApplyAlimtalkIntent } from "@/components/policy/apply-alimtalk-intent";
+import { ApplySummary } from "@/components/policy/apply-summary";
 import { ApplyBottomBar } from "@/components/policy/apply-bottom-bar";
 import { CollapsedOriginal } from "@/components/policy/collapsed-original";
 import { DetailSignupCard, DetailSignupCardView } from "@/components/policy/detail-signup-card";
@@ -25,13 +26,6 @@ type Props = ApplyActionInput & {
   reviewReviewedAt: string | null;
   signupViewer?: { loggedIn: boolean; matchCount: number | null };
 };
-
-const SUMMARY_ROWS = [
-  ["who", "누가"],
-  ["amount", "얼마"],
-  ["when", "언제"],
-  ["how", "어떻게"],
-] as const;
 
 function SectionTitle({ index, children }: { index: number; children: string }) {
   return (
@@ -175,18 +169,11 @@ export function ApplyActionDetail(props: Props) {
     path: props.sourcePage,
     deadline: props.guide && !props.isClosed && /^\d{4}-\d{2}-\d{2}$/.test(props.applyEnd ?? "") ? props.applyEnd : null,
     closed: props.isClosed,
-    documents: props.guide?.sections.filter(section => /서류|제출자료|증빙/.test(section.label))
+    documents: [...new Set(props.guide?.sections.filter(section => /서류|제출자료|증빙/.test(section.label))
       .flatMap(section => section.text.split(/\r?\n/))
       .map(line => line.trim().replace(/^[-•]\s+/, ""))
-      .filter(Boolean).slice(0, 12) ?? [],
+      .filter(Boolean) ?? [])].slice(0, 12),
   };
-  const summaryValue = {
-    who: model.summary.who,
-    amount: model.summary.amount,
-    when: model.summary.when.text,
-    how: model.summary.how,
-  };
-
   return (
     <>
       <AdminReviewStatus checkedAt={props.reviewCheckedAt} reviewedAt={props.reviewReviewedAt} />
@@ -216,25 +203,14 @@ export function ApplyActionDetail(props: Props) {
         </div>
       )}
 
-      <section className="mb-3 rounded-2xl border border-grey-200 bg-white p-5">
-        <SectionTitle index={1}>한 줄 요약</SectionTitle>
-        <dl className="grid gap-3">
-          {SUMMARY_ROWS.map(([key, label]) => {
-            const value = summaryValue[key];
-            const urgent = key === "when" && model.summary.when.urgent;
-            const amount = key === "amount";
-            const color = urgent ? "text-red" : "text-grey-900";
-            return (
-              <div key={key} className="grid grid-cols-[4.5rem_1fr] items-baseline gap-3">
-                <dt className="text-[14px] font-medium text-grey-500">{label}</dt>
-                <dd className={`text-right ${color} ${amount ? "text-[22px] font-extrabold leading-tight" : "text-[15px] font-semibold leading-[1.5]"}`}>
-                  {value}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </section>
+      <ApplySummary
+        model={model}
+        programId={props.programId}
+        programTable={programTable}
+        sourcePage={props.sourcePage}
+        documents={appFacts.documents}
+        sourceUrl={props.sourceUrl}
+      />
 
       <VisitInfoTracker
         active={model.route === "visit"}
