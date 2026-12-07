@@ -176,7 +176,7 @@ export default async function SearchPage({ searchParams }: Props) {
       {data.total === 0 ? (
         <EmptyState query={trimmed} />
       ) : (
-        <div className="space-y-12 mt-8">
+        <div data-app-banner-content className="space-y-12 mt-8">
           {data.welfareTotal > 0 && (
             <ProgramSection
               title="복지"

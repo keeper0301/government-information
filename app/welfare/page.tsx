@@ -298,7 +298,7 @@ export default async function WelfarePage({ searchParams }: Props) {
         </div>
         {/* row 들을 흰 카드로 감싸 크림 배경 대비 가독성 향상 (홈 ProgramList 와 동일 스타일) */}
         {programs.length > 0 ? (
-          <div className="flex flex-col bg-white border border-grey-200 rounded-2xl px-6 md:px-8 py-2">
+          <div data-app-banner-content className="flex flex-col bg-white border border-grey-200 rounded-2xl px-6 md:px-8 py-2">
             {programs.map((p, idx) => (
               // MatchBadge 를 ProgramRow 오른쪽 상단에 absolute 로 겹쳐 표시
               // ProgramRow 시그니처 무변경 — relative wrapper 로만 배지 추가
