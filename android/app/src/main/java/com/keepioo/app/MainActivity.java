@@ -49,7 +49,7 @@ public class MainActivity extends BridgeActivity {
                     var previous = history.getItemAtIndex(history.getCurrentIndex() - 1);
                     restoreAddress = previous == null ? null : previous.getUrl();
                     restorePosition = scrollPositions.getOrDefault(restoreAddress, 0);
-                    website.goBack();
+                    if (!layout.banner.showAfterReading(restoreAddress, website::goBack)) website.goBack();
                 } else {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();

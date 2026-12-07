@@ -7,8 +7,8 @@ android {
         applicationId "com.keepioo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "1.2"
+        versionCode 5
+        versionName "1.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,11 +18,13 @@ android {
     }
     buildTypes {
         debug {
+            resValue 'string', 'news_interstitial_id', 'ca-app-pub-3940256099942544/1033173712'
             manifestPlaceholders.adMobAppId = 'ca-app-pub-3940256099942544~3347511713'
             resValue 'string', 'news_banner_id', 'ca-app-pub-3940256099942544/9214589741'
             resValue 'string', 'news_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
         }
         release {
+            resValue 'string', 'news_interstitial_id', 'ca-app-pub-5310204530716694/6970856469'
             manifestPlaceholders.adMobAppId = 'ca-app-pub-5310204530716694~2362903360'
             resValue 'string', 'news_banner_id', 'ca-app-pub-5310204530716694/5619622098'
             resValue 'string', 'news_detail_banner_id', 'ca-app-pub-5310204530716694/4475561817'

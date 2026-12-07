@@ -28,6 +28,7 @@ final class NewsBanner {
     private final LinearLayout space;
     private final Button privacyButton;
     private final ConsentInformation consent;
+    private final NewsInterstitial interstitial;
     private AdView ad;
     private String pageAddress;
     private boolean articlePage;
@@ -44,10 +45,12 @@ final class NewsBanner {
         this.space = space;
         this.privacyButton = privacyButton;
         consent = UserMessagingPlatform.getConsentInformation(activity);
+        interstitial = new NewsInterstitial(activity, consent);
         privacyButton.setOnClickListener(view ->
             UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
                 if (closed || error != null) return;
                 clear();
+                interstitial.clear();
                 applyConsent();
             }));
     }
@@ -88,8 +91,18 @@ final class NewsBanner {
             if (closed || !"true".equals(result) || !checkedAddress.equals(pageAddress)
                 || !checkedAddress.equals(view.getUrl())) return;
             articleEndReached = true;
-            if (ready) show();
+            if (ready) showEligibleAds();
         });
+    }
+
+    boolean showAfterReading(String previousAddress, Runnable returnToList) {
+        return articleEndReached && "https://www.keepioo.com/news".equals(previousAddress)
+            && interstitial.show(pageAddress, returnToList);
+    }
+
+    private void showEligibleAds() {
+        show();
+        if (articleEndReached) interstitial.prepare();
     }
 
     private void applyConsent() {
@@ -98,7 +111,7 @@ final class NewsBanner {
             == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED ? View.VISIBLE : View.GONE);
         if (!consent.canRequestAds()) return;
         if (ready) {
-            show();
+            showEligibleAds();
             return;
         }
         if (initializing) return;
@@ -106,7 +119,7 @@ final class NewsBanner {
         new Thread(() -> MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> {
             if (closed) return;
             ready = true;
-            show();
+            showEligibleAds();
         }))).start();
     }
 
@@ -155,6 +168,7 @@ final class NewsBanner {
 
     void close() {
         closed = true;
+        interstitial.close();
         clear();
     }
 }
