@@ -133,7 +133,7 @@ public class MainActivity extends BridgeActivity {
 
     private void openIncoming(Intent intent) {
         if (website == null || intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
-        String address = PolicyLinks.detail(intent.getDataString());
+        String address = PolicyLinks.incoming(intent.getDataString());
         if (address != null) open(address);
     }
 

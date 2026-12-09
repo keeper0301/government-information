@@ -27,6 +27,7 @@
                 <data android:scheme="https" android:host="www.keepioo.com" android:pathPrefix="/welfare/" />
                 <data android:scheme="https" android:host="www.keepioo.com" android:pathPrefix="/loan/" />
                 <data android:scheme="https" android:host="www.keepioo.com" android:pathPrefix="/policy/" />
+                <data android:scheme="https" android:host="www.keepioo.com" android:pathPrefix="/news/" />
             </intent-filter>
         </activity>
         <receiver android:name=".PolicyReminder" android:exported="false">
