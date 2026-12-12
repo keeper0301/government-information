@@ -32,7 +32,7 @@ export default function CorrectionPolicyPage() {
   return (
     <main className="container mx-auto max-w-3xl px-4 py-10">
       <header className="mb-8">
-        <p className="text-sm font-semibold text-blue-600 mb-2">keepioo trust</p>
+        <p className="text-sm font-semibold text-blue-600 mb-2">운영 기준</p>
         <h1 className="text-3xl font-bold mb-3">정정·수정 정책</h1>
         <p className="text-gray-700 leading-relaxed">
           정책 정보는 접수 기간, 예산, 대상 조건이 바뀔 수 있습니다. 정책알리미는 오류 제보와 자체 점검을 통해 사용자가 잘못된 정보로 신청 판단을 하지 않도록 정정 절차를 운영합니다.

@@ -72,6 +72,8 @@ describe("자동 뉴스 자료사진", () => {
       expect(html).toContain("기사 현장 사진이 아닙니다");
     }
     expect(detail).toContain('"image":"https://www.keepioo.com/images/news/tour-guide.webp"');
+    expect(detail).toContain("키피오 발행·확인일");
+    expect(detail).not.toContain("키피오 발행·검수일");
   });
   it("상세의 해상도 선언은 실제 사진 크기와 일치한다", async () => {
     for (const url of EDITORIAL_PHOTO_URLS) {

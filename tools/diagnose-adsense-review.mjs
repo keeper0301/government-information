@@ -99,10 +99,31 @@ const sitemap = await fetchText("/sitemap.xml");
 if (sitemap.status !== 200) failures.push(`sitemap HTTP ${sitemap.status}`);
 const locs = [...sitemap.text.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
 lines.push(`sitemap.loc_count=${locs.length}`);
+function sitemapPath(url) {
+  return new URL(url).pathname;
+}
+function isMassListingPath(pathname, family) {
+  if (family === "/blog") return pathname === "/blog" || pathname.startsWith("/blog/category");
+  if (family === "/welfare") return pathname === "/welfare" || pathname.startsWith("/welfare/age/") || pathname.startsWith("/welfare/region/");
+  if (family === "/loan") return pathname === "/loan" || pathname.startsWith("/loan/age/") || pathname.startsWith("/loan/region/");
+  return pathname === family || pathname.startsWith(`${family}/`);
+}
 for (const path of DISALLOWED_SITEMAP_PATHS) {
-  const count = locs.filter((url) => new URL(url).pathname.startsWith(path)).length;
+  const count = locs.filter((url) => isMassListingPath(sitemapPath(url), path)).length;
   lines.push(`sitemap.${path}=${count}`);
   if (count !== 0) failures.push(`sitemap includes ${path}: ${count}`);
+}
+for (const url of locs) {
+  const name = sitemapPath(url);
+  const reviewedDetail = (name.startsWith("/blog/") && !name.startsWith("/blog/category"))
+    || /^\/welfare\/[^/]+$/.test(name)
+    || /^\/loan\/[^/]+$/.test(name);
+  if (!reviewedDetail) continue;
+  const page = await fetchText(name);
+  const robotsMeta = extractRobots(page.text);
+  if (page.status !== 200 || robotsMeta.includes("noindex") || !robotsMeta.includes("index")) {
+    failures.push(`검수되지 않은 상세가 사이트맵에 포함됨: ${name}`);
+  }
 }
 lines.push(`sitemap./guides=${locs.filter((url) => new URL(url).pathname.startsWith("/guides")).length}`);
 lines.push(`sitemap./c=${locs.filter((url) => new URL(url).pathname.startsWith("/c/")).length}`);
@@ -134,7 +155,12 @@ for (const check of PAGE_CHECKS) {
   }
   const links = extractInternalLinks(page.text);
   for (const leakPath of REVIEW_LINK_LEAK_PATHS) {
-    const count = links.filter((href) => href === leakPath || href.startsWith(`${leakPath}/`) || href.startsWith(`${leakPath}?`)).length;
+    const count = links.filter((href) => {
+      const pathOnly = href.split("?")[0];
+      // 운영자 검수 뉴스 상세는 저가치 목록과 구분합니다. 자동 발행 주소는 그대로 누수로 봅니다.
+      if (leakPath === "/news" && /^\/news\/(?!policy-brief-\d{9}(?:\/|$))[^/]+$/.test(pathOnly)) return false;
+      return href === leakPath || href.startsWith(`${leakPath}/`) || href.startsWith(`${leakPath}?`);
+    }).length;
     lines.push(`${check.path}.links.${leakPath}=${count}`);
     if (STRICT_LINKS && count > 0 && ["/", "/help", "/c/youth", "/c/senior", "/c/business", "/c/housing"].includes(check.path)) {
       failures.push(`${check.path} review link leak ${leakPath}: ${count}`);

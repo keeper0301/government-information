@@ -29,7 +29,7 @@ export default function EditorialPolicyPage() {
   return (
     <main className="container mx-auto max-w-3xl px-4 py-10">
       <header className="mb-8">
-        <p className="text-sm font-semibold text-blue-600 mb-2">keepioo trust</p>
+        <p className="text-sm font-semibold text-blue-600 mb-2">운영 기준</p>
         <h1 className="text-3xl font-bold mb-3">편집 정책</h1>
         <p className="text-gray-700 leading-relaxed">
           정책알리미는 정부·지자체가 공개한 원문을 바탕으로 신청자가 실제로 확인해야 할 조건을 쉽게 풀어 쓰는 정보 서비스입니다. 공고를 그대로 복사해 나열하지 않고, 자격·서류·중복 제한·마감 리스크를 분리해 설명합니다.
