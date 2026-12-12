@@ -38,7 +38,7 @@ export function EditorialNewsIndex({ filters = {}, articles = getPublishedNews()
   return <main className="min-h-screen bg-grey-50 pt-28 pb-16"><div className="max-w-content mx-auto px-6 lg:px-10">
     <p className="text-sm text-blue-600 mb-3">키피오 · 정책 변화와 확인할 행동</p>
     <h1 className="text-3xl font-extrabold mb-5">정책뉴스</h1>
-    <p className="max-w-3xl text-grey-700 leading-relaxed mb-8">공식 발표에서 무엇이 바뀌었는지, 누구에게 해당하는지, 무엇을 확인해야 하는지 정리합니다. 공식 원문을 대조하고 편집 검수 또는 자동 근거 검사를 통과한 글을 공개합니다.</p>
+    <p className="max-w-3xl text-grey-700 leading-relaxed mb-8">공식 발표에서 무엇이 바뀌었는지, 누구에게 해당하는지, 무엇을 확인해야 하는지 정리합니다. 공식 원문을 대조하고 운영자가 검수한 글을 공개합니다.</p>
     <EditorialNewsFilters articles={articles} filters={selected} counts={result?.counts} />
     {result?.unavailable && <p role="alert" className="mb-5 rounded-xl bg-blue-50 p-4">자동 발행 뉴스 조회가 일시적으로 지연되고 있습니다. 아래는 조회 가능한 편집 뉴스이며, 전체 검색 결과가 아닙니다. 잠시 후 다시 확인해주세요.</p>}
     {allCount > 0 && <p role="status" className="text-sm text-grey-600 mb-5">검색 결과 {total}건 · 공개된 검수 뉴스 {allCount}건</p>}
@@ -66,9 +66,11 @@ export function UnreviewedNewsNotice() {
 
 export async function EditorialNewsDetail({ article }: { article: EditorialNews }) {
   const guide = (await getGuides(50, { publicationOnly: true })).find(item => item.slug === article.guideSlug);
-  const review = article.automaticPublication
-    ? { reviewedAt: article.automaticPublication.checkedAt, reviewer: "자동 근거 검사·사실 대조" }
-    : getPublishedNewsReview(article);
+  const humanReview = article.automaticPublication ? undefined : getPublishedNewsReview(article);
+  const review = humanReview
+    ?? (article.automaticPublication
+      ? { reviewedAt: article.automaticPublication.checkedAt, reviewer: "자동 근거 검사·사실 대조" }
+      : undefined);
   const photo = getEditorialNewsPhoto(article);
   const additionalSources = verifiedAdditionalSources(article);
   const publishedAt = review && ('publishedAt' in review ? review.publishedAt ?? review.reviewedAt : review.reviewedAt);
@@ -88,7 +90,8 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
       <h1 className="text-3xl font-extrabold leading-snug mb-5">{article.title}</h1>
       <EditorialNewsStatus article={article} detail />
       <p className="text-sm text-grey-600 mb-5">작성: 키피오 편집 · 공식 발표 {article.sourcePublishedAt} · 출처 확인 {article.checkedAt} · 내용 수정 {article.updatedAt}</p>
-      {review && <p className="text-sm text-grey-600 mb-5">키피오 발행·확인일: {review.reviewedAt.slice(0, 10)} · 확인: {review.reviewer}</p>}
+      {humanReview && <p className="text-sm text-grey-600 mb-5">키피오 발행·검수일: {humanReview.reviewedAt.slice(0, 10)} · 검수: {humanReview.reviewer}</p>}
+      {!humanReview && review && <p className="text-sm text-grey-600 mb-5">키피오 발행·확인일: {review.reviewedAt.slice(0, 10)} · 확인: {review.reviewer}</p>}
       {publishedAt && publishedAt !== review?.reviewedAt && <p className="text-sm text-grey-600 mb-5">최초 발행일: {publishedAt.slice(0, 10)}</p>}
       {article.editorialCorrection && <p className="text-sm text-grey-700 bg-blue-50 rounded-xl p-4 mb-5">
         원문 대조 정정 · {article.editorialCorrection.correctedAt.slice(0, 10)}: {article.editorialCorrection.summary}

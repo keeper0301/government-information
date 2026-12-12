@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAllKeywords } from "@/lib/news-keywords";
 import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 import { loadReviewedSearchPages } from "@/lib/search-sitemap";
-import { loadPublishedNews } from "@/lib/news-publication/feed";
+import { getPublishedNews } from "@/lib/editorial-news";
 import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-guide";
 import { cleanDescription } from "@/lib/utils";
 
@@ -122,7 +122,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 심사자는 sitemap 을 따라 얇은 정책/뉴스/검색성 페이지를 샘플링하므로,
   // 직접 작성형 가이드와 핵심 허브만 제출한다.
   if (SEARCH_REVIEW_MODE) {
-    const publishedNews = await loadPublishedNews(true);
+    // 자동 발행 뉴스는 운영자 검수 기록(isNewsPublished)이 없다.
+    // 사이트맵에 넣으면 검수자가 대량 자동 글을 표본으로 본다.
+    const publishedNews = getPublishedNews().filter((article) => !article.automaticPublication);
     const reviewedPages = await loadReviewedSearchPages(baseUrl);
     return [
       ...staticPages,

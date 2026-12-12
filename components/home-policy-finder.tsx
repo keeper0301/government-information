@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
 
 const preferenceKey = "keepioo:policy-search-preference";
 const regions = ["전체", "전국", "서울", "경기", "인천", "강원", "충북", "충남", "세종", "대전",
@@ -30,6 +31,22 @@ export function HomePolicyFinder() {
   const preferred = regionValue !== "전체" || categoryValue !== "전체";
   const filters = new URLSearchParams({ region: regionValue, category: categoryValue });
   const field = "mt-1 min-h-12 w-full rounded-xl border border-grey-300 bg-white px-3 text-base";
+  if (ADSENSE_REVIEW_MODE) {
+    const guideLinks = [
+      ["신청 가이드", "/guides"],
+      ["청년", "/c/youth"],
+      ["어르신", "/c/senior"],
+      ["소상공인", "/c/business"],
+      ["주거", "/c/housing"],
+    ];
+    return <div className="mb-5 max-w-2xl rounded-2xl border border-blue-100 bg-white p-4 sm:p-5">
+      <p className="text-sm font-semibold text-grey-900">신청 전에 확인할 기준</p>
+      <p className="mt-2 text-sm leading-relaxed text-grey-700">자격, 서류, 중복 제한, 마감 확인 순서는 대표 가이드에 정리되어 있습니다. 금액과 접수 상태는 담당 기관의 최신 공고가 기준입니다.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {guideLinks.map(([label, href]) => <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded-full bg-blue-50 px-4 text-sm font-semibold text-blue-800 no-underline">{label}</Link>)}
+      </div>
+    </div>;
+  }
   return <div className="mb-5 max-w-2xl rounded-2xl border border-blue-100 bg-white p-4 sm:p-5">
     <form key={saved} action="/welfare" method="get" role="search" aria-label="지원정책 찾기" onSubmit={event => {
       const data = new FormData(event.currentTarget);

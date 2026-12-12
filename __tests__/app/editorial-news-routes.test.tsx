@@ -92,6 +92,7 @@ describe("재심사 정책뉴스 화면", () => {
     expect(card).toContain('2026년 10월 5일');
     expect(card).not.toContain('2026년 10월 9일');
     const html = renderToStaticMarkup(await EditorialNewsDetail({ article: EDITORIAL_NEWS[0] }));
+    expect(html).toContain("키피오 발행·검수일");
     expect(html).toContain("할인 안내문을 붙이기 전에 확인할 순서");
     expect(html).toContain("상권별 발표 혜택 비교");
     expect(html).toContain(EDITORIAL_NEWS[0].sourceUrl.replaceAll("&", "&amp;"));

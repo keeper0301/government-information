@@ -32,6 +32,7 @@ import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
 import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 import { safeNewsThumbnailUrl } from "@/lib/news-thumbnail";
 import { loadPublishedNewsBySlug } from "@/lib/news-publication/feed";
+import { getPublishedNewsReview } from "@/lib/editorial-news";
 import { EDITORIAL_NEWS } from "@/lib/editorial-news-data";
 import { EditorialNewsDetail, UnreviewedNewsNotice } from "@/components/news/editorial-news-pages";
 
@@ -57,12 +58,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug: rawSlug } = await params;
   const slug = safeDecodeSlug(rawSlug);
   const editorial = slug ? await loadPublishedNewsBySlug(slug) : undefined;
-  if (editorial) return {
-    title: `${editorial.title} | 키피오`, description: editorial.answer,
-    alternates: { canonical: `/news/${editorial.slug}` },
-    robots: { index: true, follow: true },
-    openGraph: { title: editorial.title, description: editorial.answer, type: "article" },
-  };
+  if (editorial) {
+    // 자동 발행 글은 사람 검수 기록 없이 색인하지 않습니다.
+    const humanReviewed = !editorial.automaticPublication && !!getPublishedNewsReview(editorial);
+    return {
+      title: `${editorial.title} | 키피오`, description: editorial.answer,
+      alternates: { canonical: `/news/${editorial.slug}` },
+      robots: { index: humanReviewed, follow: true },
+      openGraph: { title: editorial.title, description: editorial.answer, type: "article" },
+    };
+  }
   if (SEARCH_REVIEW_MODE) return {
     title: "정책뉴스 검수 중 | 키피오", robots: { index: false, follow: true },
   };

@@ -168,6 +168,10 @@ function RegionCellFrame({
   className: string;
   children: React.ReactNode;
 }) {
+  // 재심사 중에는 지역 수를 보여 주되, 검수되지 않은 대량 공고 목록으로 보내지 않습니다.
+  if (ADSENSE_REVIEW_MODE) {
+    return <div title={title} aria-label={`${region} 지원 정보`} className={className}>{children}</div>;
+  }
   // 누르는 반응과 키보드 선택 표시를 모든 지역 버튼에 동일하게 적용합니다.
   return (
     <TrackedLink

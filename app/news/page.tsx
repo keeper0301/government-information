@@ -81,7 +81,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
   title: SEARCH_REVIEW_MODE ? "정책뉴스 | 키피오" : "정책 소식 | 정책알리미",
   description:
-    SEARCH_REVIEW_MODE ? "공식 정책 발표의 변화와 대상, 확인할 행동을 출처와 함께 정리합니다. 편집 검수 또는 자동 근거 검사를 통과한 정책뉴스를 공개합니다." : "정부 부처 정책뉴스와 정책자료를 날짜·출처·관심 분야별로 모아 보여주는 정책알리미 큐레이션 페이지입니다.",
+    SEARCH_REVIEW_MODE ? "공식 정책 발표의 변화와 대상, 확인할 행동을 출처와 함께 정리합니다. 운영자가 검수한 정책뉴스를 공개합니다." : "정부 부처 정책뉴스와 정책자료를 날짜·출처·관심 분야별로 모아 보여주는 정책알리미 큐레이션 페이지입니다.",
   alternates: { canonical: "/news" },
   robots: SEARCH_REVIEW_MODE
     ? {

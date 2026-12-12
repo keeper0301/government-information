@@ -32,7 +32,7 @@ export default function SourcePolicyPage() {
   return (
     <main className="container mx-auto max-w-3xl px-4 py-10">
       <header className="mb-8">
-        <p className="text-sm font-semibold text-blue-600 mb-2">keepioo trust</p>
+        <p className="text-sm font-semibold text-blue-600 mb-2">운영 기준</p>
         <h1 className="text-3xl font-bold mb-3">출처 정책</h1>
         <p className="text-gray-700 leading-relaxed">
           정책알리미는 공개된 정부·공공기관 자료를 바탕으로 정책 정보를 정리합니다. 출처가 불분명하거나 개인 블로그·커뮤니티에만 있는 내용은 핵심 사실의 기준으로 사용하지 않습니다.

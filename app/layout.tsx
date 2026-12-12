@@ -143,7 +143,7 @@ export default async function RootLayout({
           alternateName={["keepioo", "키피오"]}
           sameAs={["https://www.instagram.com/keepioo_official"]}
         />
-        <Nav hasPublishedNews={getPublishedNews().length > 0} />
+        <Nav hasPublishedNews={getPublishedNews().length >= 3} />
         <Suspense fallback={null}><ReconsentBannerContainer /></Suspense>
         {children}
         <Suspense fallback={null}><Footer /></Suspense>

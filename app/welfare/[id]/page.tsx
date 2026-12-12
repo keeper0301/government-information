@@ -247,7 +247,7 @@ export default async function WelfareDetailPage({ params }: Props) {
 
       <RelatedPrograms programs={related} />
       <p data-app-banner-content className="mt-8 mb-4 text-[12px] leading-[1.6] text-grey-500">
-        정보는 자동 수집·정리된 안내입니다. 최종 신청 조건은 공식 기관 공고에서 다시 확인하세요.
+        최종 신청 조건은 공식 기관 공고에서 다시 확인하세요.
       </p>
       </div>
     </main>

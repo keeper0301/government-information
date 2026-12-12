@@ -51,7 +51,7 @@ const items = [
   ...(ADSENSE_REVIEW_MODE
     ? ([
         { label: "운영 기준", href: "/editorial-policy", priority: "core" },
-        { label: "공고 찾기", href: "/welfare", priority: "extra" },
+        { label: "서비스 소개", href: "/about", priority: "extra" },
       ] as const)
     : ([
         { label: "달력", href: "/calendar", priority: "core" },
@@ -70,7 +70,6 @@ const items = [
 // 2026-04-26: "1분 진단" (/quiz) 익명 funnel 추가.
 const mobileExtraItems = ADSENSE_REVIEW_MODE ? [
   { label: "도움말", href: "/help" },
-  { label: "서비스 소개", href: "/about" },
   { label: "문의", href: "/contact" },
   { label: "이용약관", href: "/terms" },
 ] : [
