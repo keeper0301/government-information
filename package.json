@@ -43,7 +43,7 @@
     "@google/genai": "^1.0.0",
     "@next/third-parties": "16.2.6",
     "@ohah/hwpjs": "^0.1.0-rc.10",
-    "@sentry/nextjs": "^10.50.0",
+    "@sentry/nextjs": "^10.75.2",
     "@sparticuz/chromium": "^148.0.0",
     "@supabase/ssr": "0.10.2",
     "@supabase/supabase-js": "2.104.1",
