@@ -36,7 +36,7 @@
     "app:verify:android": "npm run app:sync:android && npm run app:doctor:android && git diff --exit-code -- android/app/capacitor.build.gradle android/capacitor.settings.gradle"
   },
   "dependencies": {
-    "@capacitor/android": "^8.4.0",
+    "@capacitor/android": "^8.4.3",
     "@capacitor/core": "^8.4.0",
     "@capacitor/share": "^8.0.1",
     "@capacitor/splash-screen": "^8.0.1",
