@@ -1,3 +1,5 @@
+import { restoreApproximateCounts } from './count-notation';
+
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value)
   && typeof value === 'object' && !Array.isArray(value);
 
@@ -44,12 +46,12 @@ export function restoreSourceAmounts(value: unknown, body: string): unknown {
     record(section) && Array.isArray(section.paragraphs) && section.paragraphs.every(text => typeof text === 'string')))
     return value;
   const sourceNumbers = new Set(body.replace(/\s/g, '').match(/\d+천만원/gu) ?? []);
-  const restore = (text: unknown) => typeof text !== 'string' ? text : text.replace(
+  const restore = (text: unknown) => typeof text !== 'string' ? text : restoreApproximateCounts(text.replace(
     /(?<![\d,.])(\d+)\s*천\s*만\s*원/gu, (original, digits: string, offset: number) => {
       if (!independentAmount(text, offset, original.length)) return original;
       if (sourceNumbers.has(`${digits}천만원`)) return original;
       return sourceAmountHint(`${digits}천만원`, body) ?? original;
-    });
+    }), body);
   // 공개 문장만 바꾸며 인용문·근거 번호와 입력 객체는 보존합니다.
   return { ...value, ...Object.fromEntries(['title', 'question', 'answer', 'audience'].map(key => [key, restore(value[key])])),
     sections: value.sections.map(section => ({ ...section as Record<string, unknown>, heading: restore(section.heading),

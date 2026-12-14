@@ -1,3 +1,4 @@
+import { extraPhotos, communityPhoto } from './editorial-news-community-images';
 import type { EditorialNews } from "@/lib/editorial-news-data";
 import { NEWS_TOPIC_PHOTOS } from './editorial-news-topic-images';
 import { NEWS_PLACE_PHOTOS } from './editorial-news-place-images';
@@ -58,6 +59,7 @@ export const EDITORIAL_NEWS_IMAGES: Record<string, EditorialNewsPhoto> = {
   'policy-brief-148973020': NEWS_TOPIC_PHOTOS.gyeongju,
 };
 export const EDITORIAL_PHOTO_URLS = [market.url, city.url, calculator.url,
+  ...Object.values(extraPhotos).map(photo => photo.url),
   ...Object.values(NEWS_ADDITIONAL_PHOTOS).map(photo => photo.url),
   ...Object.values(NEWS_FAMILY_PHOTOS).map(photo => photo.url),
   ...Object.values(NEWS_PLACE_PHOTOS).map(photo => photo.url),
@@ -67,6 +69,8 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (EDITORIAL_NEWS_IMAGES[article.slug]) return EDITORIAL_NEWS_IMAGES[article.slug];
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
+  const community = communityPhoto(article.slug, article.title);
+  if (community) return community;
   if (article.slug === 'policy-brief-148974407'
     || (/창덕궁/.test(article.title) && /성정각|왕세자의 하루/.test(`${article.title} ${article.answer ?? ''}`)))
     return NEWS_ADDITIONAL_PHOTOS.seongjeonggak;
