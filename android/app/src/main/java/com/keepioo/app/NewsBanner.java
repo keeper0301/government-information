@@ -1,5 +1,4 @@
 package com.keepioo.app;
-
 import android.net.Uri;
 import android.view.View;
 import android.webkit.WebView;
@@ -14,7 +13,6 @@ import com.google.android.gms.ads.MobileAds;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.UserMessagingPlatform;
-
 // 앱에서 허용한 화면과 도달 지점에서만 동의를 확인하고 배너를 요청합니다.
 final class NewsBanner {
     private static final String ARTICLE_END_CHECK = """
@@ -52,7 +50,7 @@ final class NewsBanner {
     private boolean initializing;
     private boolean ready;
     private boolean closed;
-
+    private final BannerRetry retry = new BannerRetry();
     NewsBanner(MainActivity activity, LinearLayout space, Button privacyButton) {
         this.activity = activity;
         this.space = space;
@@ -67,7 +65,6 @@ final class NewsBanner {
                 applyConsent();
             }));
     }
-
     void update(String address) {
         if (closed || java.util.Objects.equals(pageAddress, address)) return;
         pageAddress = address;
@@ -93,7 +90,6 @@ final class NewsBanner {
         if (ready) show();
         if (!home && !policyList && !policyDetail) requestConsent();
     }
-
     private void requestConsent() {
         if (!requestedConsent) {
             requestedConsent = true;
@@ -104,7 +100,6 @@ final class NewsBanner {
                 error -> applyConsent());
         }
     }
-
     void checkContentPosition(WebView view) {
         if (closed || contentCheck == null || contentReached || checkingContent
             || !java.util.Objects.equals(pageAddress, view.getUrl())) return;
@@ -120,13 +115,11 @@ final class NewsBanner {
             if (ready) showEligibleAds();
         });
     }
-
     boolean showAfterReading(String previousAddress, Runnable returnToList) {
         return contentReached && unitResource == R.string.news_detail_banner_id
             && "https://www.keepioo.com/news".equals(previousAddress)
             && interstitial.show(pageAddress, returnToList);
     }
-
     private void applyConsent() {
         if (closed) return;
         privacyButton.setVisibility(consent.getPrivacyOptionsRequirementStatus()
@@ -144,17 +137,15 @@ final class NewsBanner {
             showEligibleAds();
         }))).start();
     }
-
     private void showEligibleAds() {
         show();
         if (contentReached && unitResource == R.string.news_detail_banner_id) interstitial.prepare();
     }
-
     private void show() {
         if (closed || unitResource == 0 || (contentCheck != null && !contentReached)
             || ad != null || !consent.canRequestAds()) return;
         String unitId = activity.getString(unitResource);
-        if (unitId.isEmpty()) return;
+        if (unitId.isEmpty() || !retry.allowed(unitResource, android.os.SystemClock.elapsedRealtime())) return;
         int pixels = space.getParent() instanceof View ? ((View) space.getParent()).getWidth() : 0;
         if (pixels <= 0) {
             space.post(() -> {
@@ -168,13 +159,21 @@ final class NewsBanner {
         AdSize size = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, width);
         candidate.setAdSize(size);
         candidate.setAdUnitId(unitId);
+        String placement = activity.getResources().getResourceEntryName(unitResource);
         candidate.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
-                if (ad == candidate) candidate.setVisibility(View.VISIBLE);
+                if (ad != candidate) return;
+                AdDiagnostics.event(placement, "배정");
+                candidate.setVisibility(View.VISIBLE);
             }
-
             @Override public void onAdFailedToLoad(LoadAdError error) {
-                if (ad == candidate) clear();
+                if (ad != candidate) return;
+                retry.failed(unitResource, android.os.SystemClock.elapsedRealtime());
+                AdDiagnostics.failed(placement, error);
+                clear();
+            }
+            @Override public void onAdImpression() {
+                AdDiagnostics.event(placement, "노출");
             }
         });
         // 광고가 늦게 도착해도 뉴스와 메뉴 위치가 겹치거나 밀리지 않게 자리를 먼저 잡습니다.
@@ -184,7 +183,6 @@ final class NewsBanner {
         space.setVisibility(View.VISIBLE);
         candidate.loadAd(new AdRequest.Builder().build());
     }
-
     private void clear() {
         space.setVisibility(View.GONE);
         space.removeAllViews();
@@ -193,7 +191,6 @@ final class NewsBanner {
             ad = null;
         }
     }
-
     void close() {
         closed = true;
         interstitial.close();

@@ -55,6 +55,7 @@ final class NewsInterstitial {
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 if (closed || requestGeneration != generation) return;
                 loading = false;
+                AdDiagnostics.failed("전면 불러오기", error);
                 nextLoadAt = SystemClock.elapsedRealtime() + LOAD_RETRY_INTERVAL;
             }
         });
@@ -75,8 +76,12 @@ final class NewsInterstitial {
         loadedAd = null;
         showing = true;
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override public void onAdImpression() { AdDiagnostics.event("전면", "노출"); }
             @Override public void onAdDismissedFullScreenContent() { finish(); }
-            @Override public void onAdFailedToShowFullScreenContent(AdError error) { finish(); }
+            @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                AdDiagnostics.failed("전면 표시", error);
+                finish();
+            }
 
             private void finish() {
                 if (!showing) return;
