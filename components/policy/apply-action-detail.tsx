@@ -165,9 +165,13 @@ function ApplyHowSection({
 export function ApplyActionDetail(props: Props) {
   const model = buildApplyActionModel(props);
   const programTable = props.kind === "welfare" ? "welfare_programs" : "loan_programs";
+  // 신청 달력과 같은 마감일을 사용하고, 존재하지 않는 날짜는 예약에서 제외합니다.
+  const end = props.applyEnd;
+  const validEnd = end && /^\d{4}-\d{2}-\d{2}$/.test(end) && Number.isFinite(Date.parse(end))
+    && new Date(end).toISOString().slice(0, 10) === end;
   const appFacts = {
     path: props.sourcePage,
-    deadline: props.guide && !props.isClosed && /^\d{4}-\d{2}-\d{2}$/.test(props.applyEnd ?? "") ? props.applyEnd : null,
+    deadline: !props.isClosed && validEnd ? end : null,
     closed: props.isClosed,
     documents: [...new Set(props.guide?.sections.filter(section => /서류|제출자료|증빙/.test(section.label))
       .flatMap(section => section.text.split(/\r?\n/))

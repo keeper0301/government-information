@@ -46,6 +46,25 @@ const input: ApplyActionInput = {
 };
 
 describe("ApplyActionDetail", () => {
+  it.each([
+    ["loan", "2026-12-18", false, "2026-12-18"],
+    ["welfare", "2026-12-31", false, "2026-12-31"],
+    ["loan", "2026-12-18", true, null],
+    ["welfare", null, false, null],
+    ["welfare", "2026-02-30", false, null],
+    ["loan", "상시", false, null],
+  ] as const)("해설이 없는 %s의 마감일 %s과 종료 상태 %s를 앱에 전달한다", (kind, applyEnd, isClosed, expected) => {
+    const html = renderToStaticMarkup(
+      <ApplyActionDetail {...input} kind={kind} applyEnd={applyEnd} isClosed={isClosed}
+        programId="demo" sourcePage={`/${kind}/demo`} guide={null}
+        reviewCheckedAt={null} reviewReviewedAt={null} />,
+    );
+    const value = html.match(/data-keepio-policy-facts="([^"]+)"/)?.[1];
+    expect(JSON.parse((value ?? "").replaceAll("&quot;", '"'))).toMatchObject({
+      deadline: expected, closed: isClosed, documents: [],
+    });
+  });
+
   it("방문 카드에 전화와 알림톡, 접힌 원문을 렌더한다", () => {
     const html = renderToStaticMarkup(
       <ApplyActionDetail
