@@ -1,3 +1,4 @@
+import { reviewedCopy } from './reviewed-copy';
 import { cache } from 'react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPublishedNews } from '@/lib/editorial-news';
@@ -15,7 +16,7 @@ export const loadPublishedNews = cache(async (all = false): Promise<EditorialNew
         .eq('news_posts.is_hidden', false).order('published_at', { ascending: false }).order('source_id')
         .range(offset, offset + 99);
       if (error) return existing;
-      automatic.push(...(data ?? []).map(row => row.article as EditorialNews)
+      automatic.push(...(data ?? []).map(row => reviewedCopy(row.article as EditorialNews) ?? row.article as EditorialNews)
         .filter(article => article?.automaticPublication && /^policy-brief-\d{9}$/.test(article.slug)));
       if (!all || (data ?? []).length < 100) break;
     }
@@ -30,6 +31,6 @@ export async function loadPublishedNewsBySlug(slug: string) {
     const { data, error } = await createAdminClient().from('editorial_news_publications')
       .select('article, news_posts!inner(is_hidden)').eq('source_id', slug.replace('policy-brief-', ''))
       .eq('status', 'published').eq('news_posts.is_hidden', false).maybeSingle();
-    return !error && data?.article?.slug === slug ? data.article as EditorialNews : undefined;
+    return !error && data?.article?.slug === slug ? reviewedCopy(data.article) ?? data.article as EditorialNews : undefined;
   } catch { return undefined; }
 }

@@ -3,6 +3,25 @@ const quantity = String.raw`\d[\d,]*(?:\.\d+)?(?:\s*[억만천](?:\s*\d[\d,]*(?:
 const counts = new RegExp(String.raw`(?:(?:약|최대|최소)\s*)?${quantity}(?:\s*(?:건\s*)?(?:~|∼|～|–|-)\s*${quantity})?\s*여?\s*건(?:\s*(?:이상|이하|초과|미만|가량|정도|안팎))?`, 'gu');
 const compact = (text: string) => text.replace(/\s|,/gu, '');
 
+// 같은 수치가 원문에서 한 가지 근삿값으로만 쓰인 경우에 한해 빠진 표현을 되살립니다.
+export function restoreApproximateCounts(text: string, source: string) {
+  const originals = [...source.matchAll(counts)];
+  return text.replace(counts, (value, index: number) => {
+    const key = compact(value);
+    if (!/^\d[\d억만천.]*건$/u.test(key)) return value;
+    const unsafe = /[\d.,~∼～–+-]$|(?:이상|이하|최대|최소|대략|약|수|십|백|천|만|억)$/u;
+    if (unsafe.test(text.slice(0, index).trimEnd()) || /^(?:\s*[~∼～–+-]|\s*내외)/u.test(text.slice(index + value.length))) return value;
+    const mentions = originals.filter(m => compact(m[0]).includes(key.slice(0, -1)));
+    if (mentions.length !== 1) return value;
+    const match = mentions[0];
+    const raw = compact(match[0]);
+    if (raw !== '약' + key && raw !== key.slice(0, -1) + '여건') return value;
+    const before = source.slice(0, match.index);
+    if (unsafe.test(before.trimEnd()) || (raw.startsWith('약') && /[가-힣]$/u.test(before))) return value;
+    return match[0];
+  });
+}
+
 export function countNotationIssue(prose: string, source: string): string | null {
   const originals = source.match(counts) ?? [];
   const allowed = new Set(originals.map(compact));

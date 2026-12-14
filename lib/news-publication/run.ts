@@ -1,3 +1,4 @@
+import { listProof } from './list-proof';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { EditorialNews } from '@/lib/editorial-news-data';
 import { generateVerifiedNews } from './generate';
@@ -14,6 +15,9 @@ interface Candidate {
   updated_at: string | null; ministry: string | null; benefit_tags: string[] | null; lease_token: string;
 }
 
+// 오전과 오후 예약 실행에 각각 세 번씩 배분합니다. 하루 공개 한도는 저장소에서 별도로 확인합니다.
+const candidatesPerRun = 3;
+
 // 한 글이 실패해도 다음 후보를 처리합니다. 시간·한도·중복은 저장소와 함께 제한합니다.
 export async function runNewsPublication() {
   if (!process.env.GEMINI_API_KEY?.trim()) throw new Error('뉴스 작성 도구 설정이 없습니다.');
@@ -22,7 +26,7 @@ export async function runNewsPublication() {
   const started = Date.now();
   try {
     // 작성·재작성·검사 최대 90초와 원문 재확인 시간을 마지막 후보에도 남깁니다.
-    for (let index = 0; index < 6 && Date.now() - started < 100000; index++) {
+    for (let index = 0; index < candidatesPerRun && Date.now() - started < 100000; index++) {
       const claim = await admin.rpc('claim_editorial_news_with_status');
       if (claim.error) throw new Error('뉴스 발행 후보를 예약하지 못했습니다.');
       if (!claim.data) { result.stopReason = 'unknown'; break; }
@@ -54,6 +58,8 @@ export async function runNewsPublication() {
         const photo = await checkNewsPhoto(article);
         completedEvidence.photoReview = photo;
         if (photo.status !== 'passed') throw new Error(photo.reason ?? '자료사진 검사에서 보류했습니다.');
+        completedEvidence.listProof = listProof(article, draft.reviewAudit, photo);
+        if (!completedEvidence.listProof) throw new Error('목록 반영에 필요한 본문 또는 사진 검수 기록이 부족합니다.');
         const saved = await admin.rpc('finish_editorial_news', { p_source_id: item.source_id, p_token: item.lease_token,
           p_article: article, p_hash: source.hash, p_evidence: completedEvidence, p_reason: null,
           p_title: item.title, p_url: item.source_url, p_updated_at: item.updated_at });
@@ -76,6 +82,6 @@ export async function runNewsPublication() {
     // 다음 후보에서 실패해도 이미 공개한 건수와 화면 갱신 주소는 보존합니다.
     result.stopReason = 'failed';
   }
-  if (result.stopReason === 'candidate_limit' && result.attempted < 6) result.stopReason = 'time_budget';
+  if (result.stopReason === 'candidate_limit' && result.attempted < candidatesPerRun) result.stopReason = 'time_budget';
   return result;
 }
