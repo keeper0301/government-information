@@ -1,8 +1,32 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSyncExternalStore } from "react";
 import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+
+function AppHomeNotice({ failed = false }: { failed?: boolean }) {
+  return (
+    <section aria-label="맞춤 정책 준비" className="mb-6 rounded-3xl border border-blue-100 bg-white p-5">
+      <p role="status">{failed ? "맞춤 정책 화면을 열지 못했어요." : "내 관심 정책을 준비하고 있어요."}</p>
+      <div className="flex flex-wrap items-center gap-4 text-blue-700">
+        <Link className="inline-flex min-h-11 items-center" href="/welfare">전체 정책 찾기</Link>
+        {failed && <button type="button" className="min-h-11" onClick={() => window.location.reload()}>다시 시도</button>}
+      </div>
+    </section>
+  );
+}
+
+// 추천 화면 파일을 받지 못해도 기존 홈과 전체 정책 목록은 계속 이용할 수 있습니다.
+function AppHomeUnavailable() { return <AppHomeNotice failed />; }
+const AppPolicyHome = dynamic(
+  () => import("./app-policy-home").then(module => module.AppPolicyHome).catch(() => AppHomeUnavailable),
+  { loading: () => <AppHomeNotice /> },
+);
+function nativeApp() {
+  const cap = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return cap?.isNativePlatform?.() === true;
+}
 
 const preferenceKey = "keepioo:policy-search-preference";
 const regions = ["전체", "전국", "서울", "경기", "인천", "강원", "충북", "충남", "세종", "대전",
@@ -25,6 +49,8 @@ const readPreference = () => {
 
 export function HomePolicyFinder() {
   const saved = useSyncExternalStore(subscribe, readPreference, initialPreference);
+  const isApp = useSyncExternalStore(subscribe, nativeApp, () => false);
+  if (isApp) return <AppPolicyHome />;
   const [region, category] = saved.split("|");
   const regionValue = regions.includes(region) ? region : "전체";
   const categoryValue = categories.includes(category) ? category : "전체";

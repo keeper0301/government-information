@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { Suspense } from "react";
 import { Nav } from "@/components/nav";
 import { ConditionalGoogleAnalytics } from "@/components/conditional-google-analytics";
+import { AppInvite } from '@/components/app-invite';
 import { Footer } from "@/components/footer";
 import { AdsenseLazyLoader } from "@/components/adsense-lazy-loader";
 import { ReconsentBannerContainer } from "@/components/reconsent-banner-container";
@@ -146,6 +147,7 @@ export default async function RootLayout({
         <Nav hasPublishedNews={getPublishedNews().length >= 3} />
         <Suspense fallback={null}><ReconsentBannerContainer /></Suspense>
         {children}
+        <Suspense fallback={null}><AppInvite /></Suspense>
         <Suspense fallback={null}><Footer /></Suspense>
         {!ADSENSE_REVIEW_MODE && <ChatbotPanel />}
         {/* PWA service worker 등록 — offline 캐싱 + 향후 push 알림 listener.
