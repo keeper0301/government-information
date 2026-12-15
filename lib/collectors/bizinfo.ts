@@ -11,7 +11,7 @@
 
 import type { Collector, CollectedItem } from "./index";
 import { fetchWithTimeout } from "./index";
-import { inferRegionFromTitle } from "@/lib/regions";
+import { DISTRICTS_BY_PROVINCE, inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -58,6 +58,14 @@ export function classifyTable(item: BizinfoItem): "welfare" | "loan" {
   const text = `${item.title} ${item.bsnsSumryCn}`;
   if (/대출|융자|보증/.test(text)) return "loan";
   return "welfare";
+}
+
+// 제목 첫 시군과 본문 소재 조건이 일치할 때만 지역 판정용 문구를 바꾼다.
+export function regionalText(text: string, summary?: string | null): string {
+  const district = text.match(/^\[전남광주\]\s+([가-힣]+[시군])(?=\s|$)/)?.[1];
+  if (!district || !DISTRICTS_BY_PROVINCE.jeonnam.includes(district)) return text;
+  if (!summary?.includes(district + " 소재")) return text;
+  return text.replace(/^\[전남광주\]/, "[전남]");
 }
 
 async function fetchAll(): Promise<BizinfoItem[]> {
@@ -137,7 +145,8 @@ const collector: Collector = {
         .filter(Boolean)
         .join(" ");
 
-      const regionTags = Array.from(new Set([...hashRegions, ...extractRegionTags(textBlob)]));
+      const areaText = regionalText(textBlob, it.bsnsSumryCn);
+      const regionTags = Array.from(new Set([...hashRegions, ...extractRegionTags(areaText)]));
       if (regionTags.length === 0) regionTags.push("전국");
 
       const benefitTags = Array.from(new Set([...hashBenefits, ...extractBenefitTags(textBlob)]));
