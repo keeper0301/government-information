@@ -4,11 +4,9 @@ import android.view.View;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
-import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.ConsentInformation;
@@ -41,6 +39,7 @@ final class NewsBanner {
     private final ConsentInformation consent;
     private final NewsInterstitial interstitial;
     private AdView ad;
+    private Runnable finishTrace;
     private String pageAddress;
     private String contentCheck;
     private boolean contentReached;
@@ -160,21 +159,14 @@ final class NewsBanner {
         candidate.setAdSize(size);
         candidate.setAdUnitId(unitId);
         String placement = activity.getResources().getResourceEntryName(unitResource);
-        candidate.setAdListener(new AdListener() {
-            @Override public void onAdLoaded() {
-                if (ad != candidate) return;
-                AdDiagnostics.event(placement, "배정");
-                candidate.setVisibility(View.VISIBLE);
-            }
-            @Override public void onAdFailedToLoad(LoadAdError error) {
-                if (ad != candidate) return;
-                retry.failed(unitResource, android.os.SystemClock.elapsedRealtime());
-                AdDiagnostics.failed(placement, error);
-                clear();
-            }
-            @Override public void onAdImpression() {
-                AdDiagnostics.event(placement, "노출");
-            }
+        finishTrace = AdDiagnostics.observe(candidate, placement, () -> {
+            if (ad != candidate) return;
+            AdDiagnostics.event(placement, "배정");
+            candidate.setVisibility(View.VISIBLE);
+        }, () -> {
+            if (ad != candidate) return;
+            retry.failed(unitResource, android.os.SystemClock.elapsedRealtime());
+            clear();
         });
         // 광고가 늦게 도착해도 뉴스와 메뉴 위치가 겹치거나 밀리지 않게 자리를 먼저 잡습니다.
         candidate.setVisibility(View.INVISIBLE);
@@ -188,8 +180,11 @@ final class NewsBanner {
         space.setVisibility(View.GONE);
         space.removeAllViews();
         if (ad != null) {
-            ad.destroy();
+            if (finishTrace != null) finishTrace.run();
+            finishTrace = null;
+            AdView previous = ad;
             ad = null;
+            previous.destroy();
         }
     }
     void close() {

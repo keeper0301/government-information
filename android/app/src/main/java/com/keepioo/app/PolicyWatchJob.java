@@ -111,9 +111,11 @@ public final class PolicyWatchJob extends JobService {
         if (saved == null || current == null) return false;
         try {
             JSONObject facts = new JSONObject(current);
-            String old = new JSONObject(saved).optString("deadline");
+            // 예전 저장본에는 마감일이 없거나 비어 있습니다. 확인 중 바뀐 저장본은 그대로 둡니다.
+            String old = new JSONObject(saved).optString("deadline", "");
             if (facts.optBoolean("closed") || facts.optBoolean("unavailable")
-                || !ReminderWindow.changed(old, facts.optString("deadline"), next)) return false;
+                || (old.isEmpty() && (!saved.equals(current) || PolicyReminder.enabledDate(this, link) != null))
+                || !ReminderWindow.changed(old, facts.optString("deadline", ""), next)) return false;
             details().edit().putString(link, facts.put("deadline", next).toString()).apply();
             PolicyWidget.refresh(this);
             if (!old.equals(PolicyReminder.enabledDate(this, link))) return false;

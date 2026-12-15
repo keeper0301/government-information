@@ -16,7 +16,7 @@ const topics = [
   [/서류|등본|초본/, "documents-before-government-benefit"],
 ] as const;
 
-export const questions = ["대상과 조건", "준비할 서류", "신청 절차", "기한과 주의점"] as const;
+export const questions = ["대상과 조건", "준비할 서류", "신청 절차", "기한과 주의점", "소득·재산", "지원액·지급 범위", "금리"] as const;
 export function questionTopic(input: string) {
   const compact = input.replace(/\s/g, "");
   // 복수 사업의 동시 수급 가능성을 한쪽 사업의 조건만으로 설명하지 않습니다.
@@ -29,6 +29,15 @@ export function questionTopic(input: string) {
   if (policies.length > 1 && !combined && !/중복|동시/.test(compact)) return null;
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
+  // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
+  if (!/서류|등본|초본|준비물|구비|기한|언제|마감|주의/.test(compact)) {
+    if (match[1] === "youth-rent-checklist-2026") {
+      if (/소득|재산|중위소득/.test(compact)) return { slug: match[1], kind: 4 };
+      if (/지원액|지원금액|얼마|몇개월|월최대|지급액/.test(compact)) return { slug: match[1], kind: 5 };
+    }
+    if (match[1] === "small-business-policy-fund-mistakes" && /금리|이자율/.test(compact))
+      return { slug: match[1], kind: 6 };
+  }
   const kind = /서류|등본|초본|준비물|구비/.test(compact) ? 1 : /기한|언제|마감|주의/.test(compact) ? 3
     : /신청|방법|절차/.test(compact) ? 2 : 0;
   // 두 사업을 함께 신청할 수 있는지는 접수 절차보다 중복 제한 조건부터 안내합니다.
@@ -36,6 +45,8 @@ export function questionTopic(input: string) {
 }
 
 export function allowedTopic(slug: string, kind: number) {
+  if (kind === 4 || kind === 5) return slug === "youth-rent-checklist-2026";
+  if (kind === 6) return slug === "small-business-policy-fund-mistakes";
   return topics.some(([, value]) => slug === value) && Number.isInteger(kind) && kind >= 0 && kind < questions.length;
 }
 

@@ -1,6 +1,6 @@
 "use server";
 
-import { parsePeriod } from "./collectors/bizinfo-items";
+import { legacyPeriod } from "./app-policy-period";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "./supabase/public";
 import { getRegionMatchPatterns } from "./regions";
@@ -11,11 +11,8 @@ type Candidate = PolicyCard & { created_at: string; source_code: string; primary
 
 // 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
 function publicCard({ source_code, primary_period, period, ...card }: Candidate) {
-  if (source_code === "bizinfo" && card.apply_start === null && card.apply_end === null
-    && !primary_period?.trim() && period && /^20\d{2}-\d{2}-\d{2} *~ *20\d{2}-\d{2}-\d{2}$/.test(period)) {
-    const { start, end } = parsePeriod(period);
-    if (start && end) return { ...card, apply_start: start, apply_end: end };
-  }
+  if (card.apply_start === null && card.apply_end === null)
+    return { ...card, ...legacyPeriod(source_code, primary_period, period) };
   return card;
 }
 

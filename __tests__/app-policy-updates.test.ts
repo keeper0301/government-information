@@ -27,3 +27,17 @@ it("조회 실패를 새 정책 없음으로 처리하지 않는다", async () =
   vi.mocked(policyPool).mockRejectedValue(new Error("조회 실패"));
   expect((await read()).status).toBe(503);
 });
+
+// 한 번에 수집한 공고는 등록 시각이 같을 수 있다. 지역 묶음이 먼저 들어오는 순서를 재현한다.
+it.each([0, 1])("전국 공고가 지역 공고보다 %i밀리초 늦게 등록된 경우 한 건만 고른다", async 차이 => {
+  const national = {
+    ...sample, region: "전국", title: "전국 주거", id: "34ae2321-5677-4249-b44e-278c92180fae",
+    created_at: new Date(Date.parse(sample.created_at) + 차이).toISOString(),
+  };
+  vi.mocked(policyPool).mockResolvedValue({ today: "2026-12-15", cards: [sample, national] });
+  const expected = 차이 === 0 ? sample : national;
+  expect(await (await read()).json()).toEqual({
+    latest: { id: expected.id, title: expected.title, created: Date.parse(expected.created_at) },
+  });
+  expect(policyPool).toHaveBeenCalledWith("서울", "주거", true);
+});

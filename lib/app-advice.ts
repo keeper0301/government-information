@@ -33,11 +33,13 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
   const closed = evidence.status === "closed";
   // 검수된 항목 제목에 질문의 근거가 있을 때만 구체적인 내용을 덧붙입니다.
   const labels = [/자격|연령|대상|중복 제한 판단/, /서류|발급 서비스|증빙/, /신청 방법|안내 경로|신청 경로|직접·대리대출/, /기간|마감|기한/];
-  const related = evidence.conditions.find(condition => labels[kind].test(condition.item)) ?? null;
+  const matches = (item: string) => kind < labels.length ? labels[kind].test(item) : item === questions[kind];
+  const related = evidence.conditions.find(condition => matches(condition.item)) ?? null;
   // 생성 문장을 화면에 넣지 않고 승인된 내용과 출처만 사용합니다.
-  const index = !closed && requestAi === true ? await pickFact(guide.title, kind,
+  // 세부 질문은 해당하는 검수 항목이 하나로 정해져 있어 추가 호출을 하지 않습니다.
+  const aiAvailable = !closed && kind < labels.length && !!related && process.env.KEEPIO_APP_ADVICE_AI === "enabled" && !!process.env.GEMINI_API_KEY;
+  const index = aiAvailable && requestAi === true ? await pickFact(guide.title, kind,
     evidence.conditions.map(c => c.item + " · " + c.fact)) : -1;
-  const aiAvailable = !closed && evidence.conditions.length > 0 && process.env.KEEPIO_APP_ADVICE_AI === "enabled" && !!process.env.GEMINI_API_KEY;
   return { slug, closed, related, title: guide.title, answer: evidence.answer, sources: evidence.sources,
-    aiAvailable, selected: index < 0 ? null : evidence.conditions[index] };
+    aiAvailable, selected: index >= 0 && matches(evidence.conditions[index].item) ? evidence.conditions[index] : null };
 }

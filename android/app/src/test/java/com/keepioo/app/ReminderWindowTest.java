@@ -7,6 +7,14 @@ public class ReminderWindowTest {
     private final long morning = 1800000000000L;
     private final long midnight = morning + 15 * 60 * 60 * 1000L;
 
+    @Test public void fillOnlyUnchangedEmptyDeadline() {
+        String next = "2026-12-16";
+        org.junit.Assert.assertTrue(ReminderWindow.changed("", "", next));
+        org.junit.Assert.assertFalse(ReminderWindow.changed("", "2026-12-20", next));
+        org.junit.Assert.assertFalse(ReminderWindow.changed("", "", "2026-02-30"));
+        org.junit.Assert.assertFalse(ReminderWindow.changed("미정", "미정", next));
+    }
+
     @Test public void sameDateNewReservationRejectsOldResponse() {
         org.junit.Assert.assertTrue(ReminderWindow.sameReservation(0L, 0L));
         org.junit.Assert.assertTrue(ReminderWindow.sameReservation(41L, 41L));
