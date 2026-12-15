@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ParentBenefit } from "./parent-benefit";
 import Link from "next/link";
 import { AppPolicyAdvice } from "./app-policy-advice";
@@ -37,7 +37,29 @@ function Profile({ storage, family }: { storage: string; family: boolean }) {
   const [editing, setEditing] = useState(!Object.keys(prefs).length);
   const [warning, setWarning] = useState("");
   const selected = Object.values(prefs);
+  const panel = useRef<HTMLElement>(null);
+  // 입력칸이 접히면서 브라우저가 바꾼 위치는 사용자 이동으로 보지 않습니다.
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  function requestReveal() {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    for (const event of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+      window.addEventListener(event, () => controller.abort(), { signal: controller.signal, passive: true });
+    }
+  }
+  const reveal = useCallback(() => {
+    if (!pending.current || pending.current.signal.aborted || !panel.current) return;
+    pending.current.abort();
+    panel.current.focus({ preventScroll: true });
+    panel.current.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, []);
+  useEffect(() => {
+    if (editing) reveal();
+  }, [editing, prefs, reveal]);
   function save(next: Preferences) {
+    requestReveal();
     setPrefs(next);
     setEditing(!Object.keys(next).length);
     try {
@@ -46,10 +68,10 @@ function Profile({ storage, family }: { storage: string; family: boolean }) {
     } catch { setWarning("기기에 저장하지 못해 이번 화면에서만 적용됩니다."); }
   }
 
-  return <section aria-label="맞춤 정책" className="mb-6 max-w-2xl rounded-3xl border border-blue-100 bg-white p-5 text-grey-900 shadow-sm">
+  return <section ref={panel} tabIndex={-1} aria-label="맞춤 정책" className={`${editing && selected.length ? "scroll-mt-32" : "scroll-mt-24"} mb-6 max-w-2xl rounded-3xl border border-blue-100 bg-white p-5 text-grey-900 shadow-sm`}>
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-xl font-bold">{family ? "가족 관심 정책" : "내 관심 정책"}</h2>
-      {!!selected.length && <button className="min-h-11 text-sm text-blue-700" onClick={() => setEditing(!editing)}>
+      {!!selected.length && <button className="min-h-11 text-sm text-blue-700" onClick={() => { requestReveal(); setEditing(!editing); }}>
         {editing ? "취소" : "조건 변경"}</button>}
     </div>
     {warning && <p role="status">{warning}</p>}
@@ -70,7 +92,7 @@ function Profile({ storage, family }: { storage: string; family: boolean }) {
       </div>
       <button className="mt-4 min-h-12 w-full rounded-xl bg-blue-700 font-semibold text-white">이 기기에 저장하고 추천 보기</button>
       {!!selected.length && <button type="button" className="min-h-11 text-sm underline" onClick={() => save({})}>추천 조건 지우기</button>}
-    </form> : <Matches key={JSON.stringify(prefs)} prefs={prefs} />}
+    </form> : <Matches key={JSON.stringify(prefs)} prefs={prefs} onReady={reveal} />}
     <nav className="mt-3 flex flex-wrap gap-x-5 text-sm font-semibold text-blue-700">
       <Link className="inline-flex min-h-11 items-center" href="/welfare">전체 정책 찾기</Link>
       <Link className="inline-flex min-h-11 items-center" href="/news">정책뉴스</Link>
@@ -81,10 +103,13 @@ function Profile({ storage, family }: { storage: string; family: boolean }) {
   </section>;
 }
 
-function Matches({ prefs }: { prefs: Preferences }) {
+function Matches({ prefs, onReady }: { prefs: Preferences; onReady: () => void }) {
   const [result, setResult] = useState<ReturnType<typeof rankPolicies> | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (failed || result) onReady();
+  }, [failed, result, onReady]);
   useEffect(() => {
     let active = true;
     policyPool(prefs.지역 ?? "", prefs.분야 ?? "").then(({ cards, today }) => {

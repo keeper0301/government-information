@@ -1,3 +1,5 @@
+import { DISTRICTS_BY_PROVINCE, PROVINCE_SHORT_TO_FULL } from "./regions";
+
 // 기기에서 질문을 분류합니다. 입력 문장이나 저장된 개인 조건은 전송하지 않습니다.
 const programs = [
   [/근로장려금/, "geunjang-earned-income-tax-credit-check"],
@@ -19,14 +21,32 @@ export function questionTopic(input: string) {
   const compact = input.replace(/\s/g, "");
   // 복수 사업의 동시 수급 가능성을 한쪽 사업의 조건만으로 설명하지 않습니다.
   const policies = programs.filter(([pattern]) => pattern.test(compact));
-  if (policies.length > 1 && !/중복|동시/.test(compact)) return null;
-  const match = policies.length > 1 ? duplicate : topics.find(([pattern]) => pattern.test(compact));
+  // 다른 사업이 목록에 없어도 중복 수급 질문은 단일 사업의 마감 안내보다 먼저 처리합니다.
+  const combined = /중복(?:수급|수령|지원|가능|제한|으로받|해서받)|(?:동시(?:에)?|함께|같이)(?:받|수급|수령|지원)/.test(compact);
+  if (policies.length > 1 && !combined && !/중복|동시/.test(compact)) return null;
+  const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
-  const kind = /서류|등본|초본|준비물/.test(compact) ? 1 : /기한|언제|마감|주의/.test(compact) ? 3
+  const kind = /서류|등본|초본|준비물|구비/.test(compact) ? 1 : /기한|언제|마감|주의/.test(compact) ? 3
     : /신청|방법|절차/.test(compact) ? 2 : 0;
   return { slug: match[1], kind };
 }
 
 export function allowedTopic(slug: string, kind: number) {
   return topics.some(([, value]) => slug === value) && Number.isInteger(kind) && kind >= 0 && kind < questions.length;
+}
+
+// 지역 사업이나 다른 모집 회차에 전국 사업의 마감 판단을 적용하지 않습니다.
+export function outsideRentGuide(input: string) {
+  const text = input.replace(/\s/g, "");
+  if (/내년|작년|올해|지난해|(다음|추가|후속)(회차|모집|신청|접수)|\d+회?차(?!례)|지자체|지역별/.test(text)) return true;
+  if ([...text.matchAll(/\b(?:20\d{2}(?!\d|만|천|원)|\d{2}(?=년))/g)].some(([year]) => year !== "2026" && year !== "26")) return true;
+  // 공백을 지우면 ‘계약서 구비’가 ‘서구’로 읽히므로 지명은 원문에서 확인합니다.
+  // 시 이름은 독립된 단어일 때만 줄임말로 인정합니다. 수원지 등을 수원시로 읽지 않습니다.
+  // 붙여 쓴 서류 준비 표현만 분리해 실제 서구·중구 지명은 보존합니다.
+  const locationText = input.replace(/(계약서|신청서|증명서|확인서|서류\s*중)구비/g, "$1 구비");
+  const words = new Set(locationText.split(/[^가-힣]+/));
+  return Object.entries(PROVINCE_SHORT_TO_FULL).some(([short, full]) => locationText.includes(short) || locationText.includes(full))
+    || Object.values(DISTRICTS_BY_PROVINCE).some(names => names.some(name =>
+      locationText.includes(name) || (name.endsWith("시") && words.has(name.slice(0, -1)))
+    ));
 }

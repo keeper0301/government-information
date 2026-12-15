@@ -11,6 +11,7 @@ function shareAddress() {
 }
 
 export function ShareButton() {
+  const [sharing, setSharing] = useState(false);
   const [alternative, setAlternative] = useState<"none" | "copy" | "done" | "select">("none");
 
   async function copyLink() {
@@ -23,6 +24,8 @@ export function ShareButton() {
   }
 
   async function handleShare() {
+    if (sharing) return;
+    setSharing(true);
     setAlternative("none");
     const url = shareAddress();
     const title = document.title;
@@ -40,13 +43,16 @@ export function ShareButton() {
       // 취소 또는 실패 시 자동 복사로 기존 내용을 덮어쓰지 않습니다.
       if (error instanceof DOMException && error.name === "AbortError") return;
       setAlternative("copy");
+    } finally {
+      // 공유창이 닫히면 취소한 경우에도 다시 시도할 수 있다.
+      setSharing(false);
     }
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={handleShare}
-        className="px-5 py-3 bg-grey-100 text-grey-700 text-[15px] font-semibold rounded-xl hover:bg-grey-200 transition-colors cursor-pointer">
+      <button type="button" onClick={handleShare} disabled={sharing} aria-busy={sharing}
+        className="px-5 py-3 bg-grey-100 text-grey-700 text-[15px] font-semibold rounded-xl hover:bg-grey-200 transition-colors cursor-pointer disabled:opacity-60">
         공유하기
       </button>
       {alternative === "copy" && (

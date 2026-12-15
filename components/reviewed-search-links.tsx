@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { hasSupabaseAnonEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { isBlogSearchPublic, type SearchBlog } from "@/lib/search-publication";
 import reviews from "@/lib/blog-search-reviews.json";
 
 export async function ReviewedSearchLinks() {
   const slugs = Object.keys(reviews);
-  if (!slugs.length) return null;
+  // 가이드 본문과 같은 설정 검사를 적용하며 운영 설정 누락은 오류로 남깁니다.
+  if (!slugs.length || !hasSupabaseAnonEnv()) return null;
   const client = await createClient();
   const { data, error } = await client.from("blog_posts")
     .select("slug, title, content, meta_description, faqs, published_at")

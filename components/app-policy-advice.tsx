@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { appAdvice } from "@/lib/app-advice";
-import { questionTopic } from "@/lib/app-question";
+import { outsideRentGuide, questionTopic } from "@/lib/app-question";
+
+const rentScope = "검수된 안내는 전국 사업의 2026년 신규 모집에만 해당합니다. 지역이나 모집 연도가 다르면 해당 공고에서 신청 기간과 서류를 확인하세요.";
 
 export function AppPolicyAdvice() {
   const [answer, setAnswer] = useState<Awaited<ReturnType<typeof appAdvice>>>(null);
@@ -17,6 +19,11 @@ export function AppPolicyAdvice() {
     setNotice("");
     if (!topic) {
       setNotice("사업 이름을 하나씩 입력하거나 전체 정책에서 찾아보세요.");
+      return;
+    }
+    if (topic.slug === "youth-rent-checklist-2026" && outsideRentGuide(text)) {
+      setAnswer(null);
+      setNotice(rentScope);
       return;
     }
     setBusy(true);
@@ -41,6 +48,7 @@ export function AppPolicyAdvice() {
       <button disabled={busy || !text.trim()} className="min-h-11 rounded-xl bg-blue-700 px-4 text-white">조회</button>
     </form>
     <p role="status" className="text-sm">{busy ? "공식 근거를 확인하고 있어요." : notice}</p>
+    {notice === rentScope && <Link className="inline-block py-3 text-blue-700 underline" href="/welfare">전체 정책에서 공고 찾기</Link>}
     {answer && <div className="space-y-3 text-sm leading-relaxed">
       {answer.closed && <strong className="block text-amber-900">마감된 모집입니다. 아래 조건과 서류는 지난 회차 기준이며 다음 모집에서는 달라질 수 있습니다.</strong>}
       <strong className="block text-base">{answer.title}</strong>
@@ -56,8 +64,11 @@ export function AppPolicyAdvice() {
         <p>{answer.selected.fact}</p><p>{answer.selected.interpretation}</p>
       </div>}
       <p>신청 자격과 현재 접수 여부는 담당 기관의 최신 공고에서 확인하세요.</p>
-      {answer.sources.map(source => <a key={source.url + source.title} href={source.url} target="_blank" rel="noopener noreferrer"
-        className="block py-2 text-blue-700 underline">{source.agency} · {source.title} ({source.checkedAt} 확인)</a>)}
+      {answer.sources.map(source => <div key={source.url + source.title}>
+        <a href={source.url} target="_blank" rel="noopener noreferrer"
+        className="block py-2 text-blue-700 underline">{source.agency} · {source.title} ({source.checkedAt} 확인)</a>
+        <p className="text-grey-700">{source.scope}</p>
+      </div>)}
       <Link className="inline-block py-3 font-semibold text-blue-700" href={"/guides/" + answer.slug}>검수한 안내 전체 보기 →</Link>
     </div>}
   </details>;

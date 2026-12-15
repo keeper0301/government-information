@@ -1,3 +1,4 @@
+import { AppInvite } from "./app-invite";
 import { ProgramRow } from "./program-row";
 import type { DisplayProgram } from "@/lib/programs";
 
@@ -14,9 +15,8 @@ export function RelatedPrograms({
   title = "비슷한 프로그램",
   hint,
 }: Props) {
-  if (programs.length === 0) return null;
-
-  return (
+  // 상세 본문이 있는 경우에만 표시하며 연관 정책 건수와는 무관합니다.
+  const related = programs.length > 0 && (
     <section className="mt-12 pt-8 border-t border-grey-100">
       <h2 className="text-lg font-bold text-grey-900 mb-1">{title}</h2>
       {hint && (
@@ -29,4 +29,5 @@ export function RelatedPrograms({
       </div>
     </section>
   );
+  return <>{related}<AppInvite /></>;
 }

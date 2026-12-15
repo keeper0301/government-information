@@ -6,12 +6,13 @@ import { useSyncExternalStore, useState } from "react";
 const hideUntil = "keepioo:install:hide-until";
 const packageId = "com.keepioo.app";
 
-export function AppInvite() {
+export function AppInvite({ newsArticle = false }: { newsArticle?: boolean }) {
   const path = usePathname();
   const [closed, setClosed] = useState(false);
   const visible = useSyncExternalStore(subscribe, shouldShow, () => false);
   const kind = /^\/(news|welfare|loan|policy)\/[a-zA-Z0-9_-]+\/?$/.exec(path)?.[1];
-  if (closed || !visible || !kind) return null;
+  // 오류·비공개 화면도 기사 주소를 사용하므로 실제 기사 본문에서만 뉴스 설치 안내를 표시합니다.
+  if (closed || !visible || !kind || (kind === "news") !== newsArticle) return null;
   // 설치 유입을 구분하되 정책 번호나 사용자의 검색 조건은 보내지 않습니다.
   const campaign = kind === "news" ? "news" : "policy";
   const referrer = encodeURIComponent("utm_source=keepioo&utm_medium=web&utm_campaign=" + campaign);

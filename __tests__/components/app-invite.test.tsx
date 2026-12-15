@@ -11,21 +11,22 @@ afterEach(() => {
 });
 
 it.each([
-  ["Android Chrome", "/news/policy-brief-148973472", true],
+  ["Android Chrome", "/news/policy-brief-148973472", true, true],
+  ["Android Chrome", "/news/policy-brief-148973472", false, false],
   ["Android Chrome", "/welfare/abc-123", true],
   ["Android Chrome", "/admin/news", false],
   ["Android Chrome", "/news/a;other", false],
-  ["Android wv", "/news/abc", false],
-  ["iPhone", "/news/abc", false],
+  ["Android wv", "/news/abc", false, true],
+  ["iPhone", "/news/abc", false, true],
   ["Android Chrome", "/news", false],
-])("앱 안내 노출과 연결 주소 검사 %s %s", (userAgent, path, show) => {
+])("앱 안내 노출과 연결 주소 검사 %s %s", (userAgent, path, show, newsArticle = false) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("navigator", { userAgent });
   vi.mocked(usePathname).mockReturnValue(path);
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
-    act(() => root.render(<AppInvite />));
+    act(() => root.render(<AppInvite newsArticle={newsArticle} />));
     expect(Boolean(host.querySelector("aside"))).toBe(show);
     if (!show) return;
     const [open, store] = host.querySelectorAll("a");
@@ -33,7 +34,32 @@ it.each([
     expect(open.href).toContain(encodeURIComponent(store.href));
     expect(store.href).not.toContain(path.split("/").pop());
     act(() => host.querySelector("button")!.click());
-    act(() => root.render(<AppInvite key="다시 열기" />));
+    act(() => root.render(<AppInvite newsArticle={newsArticle} key="다시 열기" />));
     expect(host.querySelector("aside")).toBeNull();
+  } finally { act(() => root.unmount()); }
+});
+
+it("없는 정책의 오류 화면까지 감싸는 공통 영역에서는 설치를 유도하지 않는다", async () => {
+  const { readFileSync } = await import("node:fs");
+  expect(readFileSync("app/layout.tsx", "utf8").includes("<AppInvite")).toBe(false);
+});
+
+it.each(["welfare", "loan", "news"])("%s 상세 하단은 연관 자료가 없어도 안내를 구분한다", async kind => {
+  const { RelatedPrograms } = await import("@/components/related-programs");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("navigator", { userAgent: "Android Chrome" });
+  vi.mocked(usePathname).mockReturnValue("/" + kind + "/abc-123");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<RelatedPrograms programs={[]} />));
+    const links = host.querySelectorAll("a");
+    // 검수 뉴스 안내는 기사 본문에서 따로 표시한다.
+    expect(links.length).toBe(kind === "news" ? 0 : 2);
+    if (kind === "news") return;
+    const store = new URL(links[1].href);
+    expect(store.searchParams.get("id")).toBe("com.keepioo.app");
+    expect(store.searchParams.get("referrer")).toBe("utm_source=keepioo&utm_medium=web&utm_campaign=policy");
+    expect(links[0].href).toContain(encodeURIComponent(store.href));
   } finally { act(() => root.unmount()); }
 });

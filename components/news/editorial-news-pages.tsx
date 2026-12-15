@@ -1,3 +1,5 @@
+import { ShareButton } from "@/components/share-button";
+import { AppInvite } from "@/components/app-invite";
 import Link from "next/link";
 import { getPublishedNews, getPublishedNewsReview } from "@/lib/editorial-news";
 import type { EditorialNews } from "@/lib/editorial-news-data";
@@ -40,8 +42,10 @@ export function EditorialNewsIndex({ filters = {}, articles = getPublishedNews()
     <h1 className="text-3xl font-extrabold mb-5">정책뉴스</h1>
     <p className="max-w-3xl text-grey-700 leading-relaxed mb-8">공식 발표에서 무엇이 바뀌었는지, 누구에게 해당하는지, 무엇을 확인해야 하는지 정리합니다. 공식 원문을 대조하고 운영자가 검수한 글을 공개합니다.</p>
     <EditorialNewsFilters articles={articles} filters={selected} counts={result?.counts} />
-    {result?.unavailable && <p role="alert" className="mb-5 rounded-xl bg-blue-50 p-4">자동 발행 뉴스 조회가 일시적으로 지연되고 있습니다. 아래는 조회 가능한 편집 뉴스이며, 전체 검색 결과가 아닙니다. 잠시 후 다시 확인해주세요.</p>}
-    {allCount > 0 && <p role="status" className="text-sm text-grey-600 mb-5">검색 결과 {total}건 · 공개된 검수 뉴스 {allCount}건</p>}
+    <div id="news-results" tabIndex={-1} className="scroll-mt-28">
+      {result?.unavailable && <p role="alert" className="mb-5 rounded-xl bg-blue-50 p-4">자동 발행 뉴스 조회가 일시적으로 지연되고 있습니다. 아래는 조회 가능한 편집 뉴스이며, 전체 검색 결과가 아닙니다. 잠시 후 다시 확인해주세요.</p>}
+      {allCount > 0 && <p role="status" className="text-sm text-grey-600 mb-5">검색 결과 {total}건 · 공개된 검수 뉴스 {allCount}건</p>}
+    </div>
     {filtered.length ? <EditorialNewsCards articles={filtered} /> : allCount ? <section className="rounded-2xl bg-white p-6 border border-grey-200">
       <h2 className="text-xl font-bold mb-3">조건에 맞는 정책뉴스가 없습니다</h2>
       <p className="text-grey-700 mb-4">다른 검색어를 입력하거나 분야·지역 선택을 해제해보세요.</p>
@@ -80,7 +84,7 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
     ...(photo ? { image: `https://www.keepioo.com${photo.url}` } : {}),
     datePublished: publishedAt, dateModified: article.editorialCorrection?.correctedAt ?? review.reviewedAt,
     author: { "@type": "Organization", name: "키피오 편집", url: "https://keepioo.com/about" },
-    mainEntityOfPage: `https://keepioo.com/news/${article.slug}`,
+    mainEntityOfPage: `https://www.keepioo.com/news/${article.slug}`,
     citation: additionalSources.length ? [article.sourceUrl, ...additionalSources.map(source => source.url)] : article.sourceUrl,
   } : null;
   return <main className="max-w-3xl mx-auto px-6 pt-28 pb-16">
@@ -89,6 +93,7 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
     <article className="mt-6">
       <h1 className="text-3xl font-extrabold leading-snug mb-5">{article.title}</h1>
       <EditorialNewsStatus article={article} detail />
+      <div className="mb-5"><ShareButton /></div>
       <p className="text-sm text-grey-600 mb-5">작성: 키피오 편집 · 공식 발표 {article.sourcePublishedAt} · 출처 확인 {article.checkedAt} · 내용 수정 {article.updatedAt}</p>
       {humanReview && <p className="text-sm text-grey-600 mb-5">키피오 발행·검수일: {humanReview.reviewedAt.slice(0, 10)} · 검수: {humanReview.reviewer}</p>}
       {!humanReview && review && <p className="text-sm text-grey-600 mb-5">키피오 발행·확인일: {review.reviewedAt.slice(0, 10)} · 확인: {review.reviewer}</p>}
@@ -113,5 +118,6 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
         {guide && <p className="mt-6"><Link href={`/guides/${guide.slug}`} className="text-blue-600 underline">함께 확인할 가이드: {guide.title}</Link></p>}
       </aside>
     </article>
+    <AppInvite newsArticle />
   </main>;
 }

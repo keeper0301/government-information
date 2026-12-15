@@ -38,9 +38,11 @@ export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: 
         && !/대학생|대학\s*재학|대학원생|학자금/.test(card.title + " " + (card.target ?? ""))) return false;
     }
     if (!selected.지역 || card.region === "전국") return true;
-    // 경기도 광주시가 광주광역시 추천에 섞이지 않도록 지역의 첫 이름만 봅니다.
-    if (!card.region || card.region.startsWith("광주시")) return false;
-    return patterns.some(prefix => card.region?.startsWith(prefix));
+    // 각 지역의 시작만 비교해 경기도 광주시와 광주광역시를 구분한다.
+    return card.region?.split(",").some(value => {
+      const area = value.trim();
+      return !area.startsWith("광주시") && patterns.some(prefix => area.startsWith(prefix));
+    });
   }).map(card => {
     const family = [...(card.household_tags ?? []), ...(card.household_target_tags ?? [])];
     const reasons: string[] = [];
