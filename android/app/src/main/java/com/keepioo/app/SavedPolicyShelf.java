@@ -15,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,6 +43,7 @@ final class SavedPolicyShelf {
         });
         notificationSettings = activity.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> refresh());
         view = new ScrollView(activity);
+        view.addOnAttachStateChangeListener(new ShelfUpdates(view, details, this::refresh));
         view.setFillViewport(true);
         rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -81,9 +81,9 @@ final class SavedPolicyShelf {
     void updateDetails(String address, JSONObject data) {
         if (!contains(address)) return;
         PolicyReminder.checkChange(activity, address, data);
-        if (Objects.equals(details.getString(address, null), data.toString())) return;
+        if (data.toString().equals(details.getString(address, null))) return;
         details.edit().putString(address, data.toString()).apply();
-        if (view.getVisibility() == View.VISIBLE) refresh(); else PolicyWidget.refresh(activity);
+        if (view.getVisibility() != View.VISIBLE) PolicyWidget.refresh(activity);
     }
     void markUnavailable(String address) {
         if (!contains(address)) return;

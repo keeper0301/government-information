@@ -9,10 +9,10 @@ const packageId = "com.keepioo.app";
 export function AppInvite({ newsArticle = false }: { newsArticle?: boolean }) {
   const path = usePathname();
   const [closed, setClosed] = useState(false);
-  const visible = useSyncExternalStore(subscribe, shouldShow, () => false);
+  const visibility = useSyncExternalStore(subscribe, inviteVisibility, () => "hidden" as const);
   const kind = /^\/(news|welfare|loan|policy)\/[a-zA-Z0-9_-]+\/?$/.exec(path)?.[1];
   // 오류·비공개 화면도 기사 주소를 사용하므로 실제 기사 본문에서만 뉴스 설치 안내를 표시합니다.
-  if (closed || !visible || !kind || (kind === "news") !== newsArticle) return null;
+  if (closed || visibility === "hidden" || !kind || (kind === "news") !== newsArticle) return null;
   // 설치 유입을 구분하되 정책 번호나 사용자의 검색 조건은 보내지 않습니다.
   const campaign = kind === "news" ? "news" : "policy";
   const referrer = encodeURIComponent("utm_source=keepioo&utm_medium=web&utm_campaign=" + campaign);
@@ -23,11 +23,13 @@ export function AppInvite({ newsArticle = false }: { newsArticle?: boolean }) {
     <aside aria-label="키피오 앱 안내" className="mx-auto my-6 max-w-lg rounded-2xl bg-blue-50 p-5 text-slate-900">
       <div className="flex items-center justify-between gap-3">
         <strong>{kind === "news" ? "이 기사를 키피오 앱에서 읽어보세요" : "관심 정책을 휴대폰에 저장하세요"}</strong>
-        <button className="min-h-11 min-w-11 text-sm" aria-label="앱 안내 7일간 닫기" onClick={() => {
+        <button className="min-h-11 min-w-11 shrink-0 text-sm"
+          aria-label={visibility === "screen" ? "현재 화면에서 앱 안내 닫기" : "앱 안내 7일간 닫기"} onClick={() => {
           setClosed(true);
+          if (visibility === "screen") return;
           try { localStorage.setItem(hideUntil, String(Date.now() + 7 * 86400000)); }
           catch { /* 현재 화면에서는 닫힌 상태를 유지합니다. */ }
-        }}>닫기</button>
+        }}>{visibility === "screen" ? "이 화면에서 닫기" : "닫기"}</button>
       </div>
       <p className="mb-4 text-sm">로그인 없이 관심 정책과 신청 상태를 관리할 수 있어요.</p>
       <div className="flex flex-wrap items-center gap-3">
@@ -43,10 +45,11 @@ function subscribe(refresh: () => void) {
   return () => window.removeEventListener("storage", refresh);
 }
 
-function shouldShow() {
+function inviteVisibility(): "hidden" | "screen" | "normal" {
   const cap = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   if (!/Android/i.test(navigator.userAgent) || /\bwv\b/i.test(navigator.userAgent)
-    || cap?.isNativePlatform?.()) return false;
-  try { return Number(localStorage.getItem(hideUntil)) <= Date.now(); }
-  catch { return false; }
+    || cap?.isNativePlatform?.()) return "hidden";
+  try { return Number(localStorage.getItem(hideUntil)) > Date.now() ? "hidden" : "normal"; }
+  // 저장소 접근이 차단돼도 사용자가 직접 누르는 앱 연결은 유지합니다.
+  catch { return "screen"; }
 }

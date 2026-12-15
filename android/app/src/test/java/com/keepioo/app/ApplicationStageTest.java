@@ -4,6 +4,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ApplicationStageTest {
+    @Test public void singleDayCalendarDraftEndsOnDeadline() {
+        for (String date : new String[]{"2026-12-18", "2026-12-31", "2028-02-29"}) {
+            long start = ApplicationStage.calendarDay(date);
+            long end = ApplicationStage.calendarDraftEnd(start);
+            assertTrue(start >= 0 && end > start);
+            assertEquals(date, ApplicationStage.today(end));
+            assertEquals(start / 86400000L, end / 86400000L);
+        }
+    }
+
     @Test public void oldBackupKeepsBothStates() {
         assertEquals("신청 전", ApplicationStage.LABELS[ApplicationStage.read(-1, false)]);
         assertEquals("신청 완료", ApplicationStage.LABELS[ApplicationStage.read(-1, true)]);

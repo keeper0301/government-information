@@ -12,6 +12,15 @@ const card: PolicyCard = {
   household_target_tags: ["single_parent"], income_target_level: "mid_low",
 };
 const today = "2026-12-15";
+it("조건 수와 마감일이 같을 때만 선택 지역을 전국보다 앞에 둔다", () => {
+  const national = { ...card, region: "전국", id: "national" };
+  const prefs = { 지역: "서울", 직업: "직장인" };
+  const first = (next: typeof national) => rankPolicies([next, card], prefs, today)[0].card.id;
+  expect(first(national)).toBe(card.id);
+  expect(first({ ...national, apply_end: "2026-12-16" })).toBe("national");
+  expect(rankPolicies([national, card], { 직업: "직장인" }, today)[0].card.id).toBe("national");
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();

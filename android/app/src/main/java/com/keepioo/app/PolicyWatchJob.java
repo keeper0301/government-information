@@ -62,8 +62,15 @@ public final class PolicyWatchJob extends JobService {
                 String link = item.getKey();
                 if (PolicyLinks.compareType(link) == null || !(item.getValue() instanceof String before)) continue;
                 try {
-                    String after = fetch(link);
-                    main.post(() -> compare(job, link, before, after));
+                    long reservation = PolicyReminder.reservation(this, link);
+                    String saved = details().getString(link, null);
+                    JSONObject data = fetch(link);
+                    String after = data.getString("schedule") + ":" + data.getString("amount") + ":" + data.getString("conditions");
+                    if (!after.matches("[a-f0-9]{64}(:[a-f0-9]{64}){2}")) continue;
+                    main.post(() -> {
+                        if (!ReminderWindow.sameReservation(reservation, PolicyReminder.reservation(this, link))) return;
+                        compare(job, link, before, after, saved, data.optString("deadline"));
+                    });
                 } catch (Exception ignored) { /* 통신 오류는 변경으로 안내하지 않습니다. */ }
             }
             main.post(() -> {
@@ -80,7 +87,11 @@ public final class PolicyWatchJob extends JobService {
         return false;
     }
 
-    private String fetch(String link) throws Exception {
+    private SharedPreferences details() {
+        return getSharedPreferences("policy_shelf_details", MODE_PRIVATE);
+    }
+
+    private JSONObject fetch(String link) throws Exception {
         var url = Uri.parse(PolicyLinks.SITE + "/api/app-policy-updates/change").buildUpon()
             .appendQueryParameter("path", Uri.parse(link).getPath()).build();
         var connection = (HttpsURLConnection) new java.net.URL(url.toString()).openConnection();
@@ -90,26 +101,41 @@ public final class PolicyWatchJob extends JobService {
         try {
             if (connection.getResponseCode() != 200) throw new IOException();
             try (var reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                JSONObject data = new JSONObject(reader.readLine());
-                String result = data.getString("schedule") + ":" + data.getString("amount") + ":" + data.getString("conditions");
-                if (!result.matches("[a-f0-9]{64}(:[a-f0-9]{64}){2}")) throw new IOException();
-                return result;
+                return new JSONObject(reader.readLine());
             }
         } finally { connection.disconnect(); }
     }
 
-    private void compare(JobParameters job, String link, String before, String after) {
+    private boolean updateDeadline(String link, String saved, String next) {
+        String current = details().getString(link, null);
+        if (saved == null || current == null) return false;
+        try {
+            JSONObject facts = new JSONObject(current);
+            String old = new JSONObject(saved).optString("deadline");
+            if (facts.optBoolean("closed") || facts.optBoolean("unavailable")
+                || !ReminderWindow.changed(old, facts.optString("deadline"), next)) return false;
+            details().edit().putString(link, facts.put("deadline", next).toString()).apply();
+            PolicyWidget.refresh(this);
+            if (!old.equals(PolicyReminder.enabledDate(this, link))) return false;
+            PolicyReminder.cancel(this, link);
+            return true;
+        } catch (org.json.JSONException ignored) { return false; }
+    }
+
+    private void compare(JobParameters job, String link, String before, String after, String saved, String deadline) {
         if (active != job || !before.equals(watches(this).getString(link, null)) || !allowed(this)) return;
         if (!getSharedPreferences("saved_policies", MODE_PRIVATE).contains(link)) {
             disable(this, link);
             return;
         }
-        if (before.equals(after)) return;
+        boolean cancelled = updateDeadline(link, saved, deadline);
+        if (before.equals(after) && !cancelled) return;
         String[] old = before.split(":"), next = after.split(":");
-        if (old.length == 3) {
+        if (old.length == 3 || cancelled) {
             var labels = new String[]{"일정", "지원 내용", "신청 조건·서류"};
             var changed = new ArrayList<String>();
-            for (int i = 0; i < labels.length; i++) if (!old[i].equals(next[i])) changed.add(labels[i]);
+            if (cancelled) changed.add("마감일 변경으로 기존 알림 취소");
+            for (int i = 0; i < labels.length && old.length == 3; i++) if (!old[i].equals(next[i])) changed.add(labels[i]);
             var manager = getSystemService(NotificationManager.class);
             var open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(link));
             var tap = PendingIntent.getActivity(this, JOB, open, PendingIntent.FLAG_IMMUTABLE);

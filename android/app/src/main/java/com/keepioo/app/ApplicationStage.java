@@ -23,6 +23,12 @@ final class ApplicationStage {
         return format.format(new java.util.Date(now));
     }
 
+    // 종일 일정 입력창에서 삼성 달력은 다음 날 자정을 다음 날짜로 표시합니다.
+    // 구글 달력도 종료값이 필요하므로 같은 날 세계 표준시 정오를 전달합니다.
+    static long calendarDraftEnd(long start) {
+        return start + 12 * 60 * 60 * 1000L;
+    }
+
     // 안드로이드 종일 일정은 세계 표준시 자정 기준입니다.
     static long calendarDay(String date) {
         if (date == null || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return -1;

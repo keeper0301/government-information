@@ -107,6 +107,17 @@ it.each(["청년월세와 근로장려금을 함께 받을 수 있나요?", "청
     expect(result?.sources.length).toBeGreaterThan(0);
   });
 
+it.each(["주거급여를 받으면 청년월세도 받을 수 있나요?", "청년월세 받고 있는데 주거급여도 신청 가능한가요?",
+  "근로장려금 수급 중인데 자녀장려금도 받을 수 있나요?", "청년월세와 근로장려금 둘 다 받을 수 있나요?"])
+  ("%s는 두 사업의 동시 수급을 묻는 질문이다", input => {
+    expect(questionTopic(input)?.slug).toBe("policy-duplicate-benefit-limits");
+  });
+
+it.each(["청년월세 신청서와 등본 둘 다 받을 수 있나요?", "청년월세 받으면 다음 달에도 받을 수 있나요?"])
+  ("%s는 한 사업에 대한 질문이다", input => {
+    expect(questionTopic(input)?.slug).toBe("youth-rent-checklist-2026");
+  });
+
 it("중복 제출은 중복 수급으로 해석하지 않는다", () => {
   expect(questionTopic("청년월세 서류 중복 제출해야 하나요?")).toEqual({
     slug: "youth-rent-checklist-2026", kind: 1,

@@ -62,6 +62,11 @@ public final class PolicyReminder extends BroadcastReceiver {
         return store(context).getString(address, null);
     }
 
+    // 이전 버전에서 만든 알림은 0으로 읽어 기존 예약을 유지합니다.
+    static long reservation(Context context, String address) {
+        return store(context).getLong("예약번호:" + address, 0L);
+    }
+
     // 이미 예약한 날짜가 새 공고와 다르면 알림을 해제합니다.
     static void checkChange(Context context, String address, org.json.JSONObject data) {
         String enabled = enabledDate(context, address);
@@ -76,7 +81,9 @@ public final class PolicyReminder extends BroadcastReceiver {
     static boolean schedule(Context context, String address, String deadline) {
         long time = reminderTime(deadline);
         if (time <= System.currentTimeMillis() || !permitted(context)) return false;
-        store(context).edit().putString(address, deadline).apply();
+        // 같은 날짜로 다시 예약해도 조회 중인 이전 예약과 구분합니다.
+        store(context).edit().putString(address, deadline)
+            .putLong("예약번호:" + address, android.os.SystemClock.elapsedRealtimeNanos()).apply();
         register(context, address, deadline, time);
         return true;
     }
@@ -86,7 +93,7 @@ public final class PolicyReminder extends BroadcastReceiver {
     }
 
     static void cancel(Context context, String address) {
-        store(context).edit().remove(address).apply();
+        store(context).edit().remove(address).remove("예약번호:" + address).apply();
         PendingIntent existing = alarm(context, address, null, PendingIntent.FLAG_NO_CREATE);
         if (existing != null) {
             context.getSystemService(AlarmManager.class).cancel(existing);
@@ -162,6 +169,6 @@ public final class PolicyReminder extends BroadcastReceiver {
             .setContentTitle("내일 마감 예정인 정책")
             .setContentText(title + " · 변경 여부는 공식 공고에서 확인하세요")
             .setContentIntent(tap).setAutoCancel(true).build());
-        store(context).edit().remove(address).apply();
+        store(context).edit().remove(address).remove("예약번호:" + address).apply();
     }
 }
