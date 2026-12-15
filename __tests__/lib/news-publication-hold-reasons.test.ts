@@ -83,7 +83,7 @@ it('정상 근거의 공백 차이는 허용하고 원본 검사 결과를 바�
   expect(sourceCheckIssue(checks, 3, body)).toBeNull();
   expect(JSON.stringify(checks)).toBe(before);
 });
-it.each([{ supported: false }, { originalValue: false }, { issues: ['원문과 다른 상태를 설명했습니다.'] },
+it.each([{ supported: false }, { originalValue: undefined }, { originalValue: false, supported: false }, { issues: ['원문과 다른 상태를 설명했습니다.'] },
   { issues: undefined }, { issues: {} }])('모든 부분이 통과해도 전체 판정 실패는 계속 보류한다: %j', async patch => {
   mock.call.mockResolvedValueOnce(JSON.stringify(draft)).mockResolvedValueOnce(JSON.stringify({ ...judgment, ...patch }));
   await expect(generateVerifiedNews(source)).rejects.toThrow('별도 사실 대조');
@@ -102,4 +102,31 @@ it('고정 사례 근거 검사 실패는 참·거짓 대신 한국어 설명으
   expect(error.message).toContain('고정 참가 사례·현장 설명의 원문 근거 번호가 맞지 않습니다.');
   expect(error.message).not.toContain('true');
   expect(mock.call).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])('자체 해설만 부족할 때 한 번 다시 쓰고 전부 재검사한다 %s', async pass => {
+  for (const item of [draft, { ...judgment, originalValue: false }, draft, { ...judgment, originalValue: pass }])
+    mock.call.mockResolvedValueOnce(JSON.stringify(item));
+  const result = await generateVerifiedNews(source).catch(error => error);
+  if (!pass) expect(result.message).toContain('자체 해설');
+  const audit = pass ? result.reviewAudit : result.evidence.reviewAudit;
+  expect(audit.events).toContainEqual(expect.objectContaining({ attempt: 1, stage: 'quality', status: 'held' }));
+  expect(audit.events).toContainEqual({ attempt: 2, stage: 'facts', status: 'passed' });
+  expect(audit.status).toBe(pass ? 'passed' : 'held');
+  expect(mock.call).toHaveBeenCalledTimes(4);
+});
+
+it('첫 판정이 늦으면 재작성과 검수 시간을 무리하게 쓰지 않고 근거를 보존한다', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    mock.call.mockResolvedValueOnce(JSON.stringify(draft)).mockImplementationOnce(async () => {
+      clock.mockReturnValue(42000);
+      return JSON.stringify({ ...judgment, originalValue: false });
+    });
+    const result = await generateVerifiedNews(source).catch(error => error);
+    expect(mock.call).toHaveBeenCalledTimes(2);
+    expect(result.message).toContain('재검수 시간');
+    expect(result.evidence.judgment.originalValue).toBe(false);
+    expect(result.evidence.reviewAudit.events.at(-1)).toMatchObject({ attempt: 1, stage: 'quality', status: 'held' });
+  } finally { clock.mockRestore(); }
 });

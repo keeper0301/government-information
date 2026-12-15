@@ -9,7 +9,7 @@ const packageId = "com.keepioo.app";
 export function AppInvite({ newsArticle = false }: { newsArticle?: boolean }) {
   const path = usePathname();
   const [closed, setClosed] = useState(false);
-  const visibility = useSyncExternalStore(subscribe, inviteVisibility, () => "hidden" as const);
+  const visibility = useSyncExternalStore(subscribe, () => inviteVisibility(newsArticle), () => "hidden" as const);
   const kind = /^\/(news|welfare|loan|policy)\/[a-zA-Z0-9_-]+\/?$/.exec(path)?.[1];
   // 오류·비공개 화면도 기사 주소를 사용하므로 실제 기사 본문에서만 뉴스 설치 안내를 표시합니다.
   if (closed || visibility === "hidden" || !kind || (kind === "news") !== newsArticle) return null;
@@ -32,6 +32,8 @@ export function AppInvite({ newsArticle = false }: { newsArticle?: boolean }) {
         }}>{visibility === "screen" ? "이 화면에서 닫기" : "닫기"}</button>
       </div>
       <p className="mb-4 text-sm">로그인 없이 관심 정책과 신청 상태를 관리할 수 있어요.</p>
+      {newsArticle && /\bwv\b/i.test(navigator.userAgent) &&
+        <p className="mb-3 text-sm">앱이 열리지 않으면 메신저 메뉴에서 외부 브라우저로 열어 주세요.</p>}
       <div className="flex flex-wrap items-center gap-3">
         <a href={open} className="rounded-xl bg-blue-700 px-4 py-3 text-white">앱에서 열기</a>
         <a href={store} className="p-3 font-medium text-blue-800">구글 플레이에서 설치</a>
@@ -45,10 +47,12 @@ function subscribe(refresh: () => void) {
   return () => window.removeEventListener("storage", refresh);
 }
 
-function inviteVisibility(): "hidden" | "screen" | "normal" {
+function inviteVisibility(newsArticle: boolean): "hidden" | "screen" | "normal" {
   const cap = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  if (!/Android/i.test(navigator.userAgent) || /\bwv\b/i.test(navigator.userAgent)
+  if (!/Android/i.test(navigator.userAgent)
     || cap?.isNativePlatform?.()) return "hidden";
+  if (/\bwv\b/i.test(navigator.userAgent)
+    && !(newsArticle && /\b(KAKAOTALK|Telegram)\b/i.test(navigator.userAgent))) return "hidden";
   try { return Number(localStorage.getItem(hideUntil)) > Date.now() ? "hidden" : "normal"; }
   // 저장소 접근이 차단돼도 사용자가 직접 누르는 앱 연결은 유지합니다.
   catch { return "screen"; }

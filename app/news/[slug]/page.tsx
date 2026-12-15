@@ -1,21 +1,8 @@
-// ============================================================
-// /news/[slug] — 정책 뉴스 상세 페이지
-// ============================================================
-// 본문 표시 + 공공누리 출처 표기 + 원문 링크 CTA + 공유 버튼 + 조회수 증가.
-// 이미지 재호스팅 금지 (공공누리 제1유형) — 썸네일은 korea.kr 절대경로 그대로.
-// Phase 2-B 에서 관련 공고 매칭 · JSON-LD · AdSense 추가 예정.
-// ============================================================
-
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminUser } from "@/lib/admin-auth";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ShareButton } from "@/components/share-button";
-import { RelatedPrograms } from "@/components/related-programs";
-import { NewsCommentaryBox } from "@/components/news/NewsCommentaryBox";
-import { AdSlot } from "@/components/ad-slot";
 import { BreadcrumbSchema } from "@/components/json-ld";
 import {
   NEWS_CATEGORY_LABEL,
@@ -28,131 +15,22 @@ import { safeJsonLd } from "@/lib/json-ld-safe";
 import { HideNewsButton } from "./HideNewsButton";
 import { HiddenNewsNotice } from "./HiddenNewsNotice";
 import { AdminRestoreBanner } from "./AdminRestoreBanner";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
 import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 import { safeNewsThumbnailUrl } from "@/lib/news-thumbnail";
 import { loadPublishedNewsBySlug } from "@/lib/news-publication/feed";
-import { getPublishedNewsReview } from "@/lib/editorial-news";
 import { EDITORIAL_NEWS } from "@/lib/editorial-news-data";
 import { EditorialNewsDetail, UnreviewedNewsNotice } from "@/components/news/editorial-news-pages";
 
+import { NewsDetailBody } from "@/components/news/news-detail-body";
+import { newsMetadata, safeDecodeSlug } from "@/lib/news-metadata";
 export const revalidate = 3600; // 상세는 갱신 적어 1시간 ISR
 
 type Props = {
   params: Promise<{ slug: string }>;
 };
 
-// 한글 slug 처리: Next.js 16 의 params.slug 가 percent-encoded 형태로 들어오면
-// DB 의 raw 한글 slug 와 매칭 실패 → 404. 반드시 decode 한 번 거쳐야 함.
-// CP949 등 비정상 인코딩(오래된 봇) 은 throw → null → notFound (500 대신 404).
-// blog/[slug]/page.tsx 와 동일 패턴. 2026-04-24 404 버그 수정으로 추가됨.
-function safeDecodeSlug(raw: string): string | null {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug: rawSlug } = await params;
-  const slug = safeDecodeSlug(rawSlug);
-  const editorial = slug ? await loadPublishedNewsBySlug(slug) : undefined;
-  if (editorial) {
-    // 자동 발행 글은 사람 검수 기록 없이 색인하지 않습니다.
-    const humanReviewed = !editorial.automaticPublication && !!getPublishedNewsReview(editorial);
-    return {
-      title: `${editorial.title} | 키피오`, description: editorial.answer,
-      alternates: { canonical: `/news/${editorial.slug}` },
-      robots: { index: humanReviewed, follow: true },
-      openGraph: { title: editorial.title, description: editorial.answer, type: "article" },
-    };
-  }
-  if (SEARCH_REVIEW_MODE) return {
-    title: "정책뉴스 검수 중 | 키피오", robots: { index: false, follow: true },
-  };
-  if (!slug) {
-    return {
-      title: "정책 소식 — 정책알리미",
-      robots: SEARCH_REVIEW_MODE ? { index: false, follow: true } : undefined,
-    };
-  }
-
-  // hidden 포함 모든 row 를 조회해야 metadata 단계에서도 노출 정책을 정확히 판단
-  // (anon RLS 로 createClient 를 쓰면 hidden 은 NULL 로 떨어져 404 와 구별 불가).
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("news_posts")
-    .select("title, summary, thumbnail_url, source_outlet, category, is_hidden, classified_at, ai_commentary, body")
-    .eq("slug", slug)
-    .maybeSingle();
-
-  // 2026-04-24 보도자료(press) 는 비노출 정책 — 404 와 동일 취급
-  if (!data || data.category === "press") {
-    return {
-      title: "정책 소식 — 정책알리미",
-      robots: SEARCH_REVIEW_MODE ? { index: false, follow: true } : undefined,
-    };
-  }
-
-  // 2026-05-30 selective noindex — AdSense review mode off 시점에 "갑작스러운 대량
-  // thin page" 위험 차단. summary + classified_at + ai_commentary(P2) 셋 다 채워진
-  // row 만 index. ai_commentary NULL = "외부 보도자료 단순 복제" 평가 표면 → noindex 유지.
-  // 2026-06-02 — 본문 250자 미만(카드뉴스·짧은 공지)도 thin 으로 noindex. korea.kr 등
-  // RSS 요약·전문부재 글이 분류만 완료돼 색인되던 것 차단 (body 보강 불가한 카드 포함).
-  // body 길이는 화면 렌더(cleanDescription = HTML 태그·entity 제거)와 동일 기준으로 측정 —
-  // 원본 body 에 태그가 섞여 길어도 실제 본문이 250 미만이면 thin 으로 판정(리뷰 P1).
-  const isThin =
-    !data.summary ||
-    !data.classified_at ||
-    !data.ai_commentary ||
-    cleanDescription(data.body ?? "").length < 250;
-
-  // 모더레이션으로 비공개된 뉴스: 검색엔진 인덱스 제거 신호 noindex,nofollow
-  // + canonical 제거. status 는 200 이지만 robots 가 검색 결과에서 빼도록 함.
-  if (data.is_hidden) {
-    return {
-      title: "비공개 뉴스 — 정책알리미",
-      robots: { index: false, follow: false },
-    };
-  }
-
-  // 썸네일 없는 뉴스는 사이트 기본 OG 이미지로 fallback — 카카오톡·페이스북 공유
-  // 미리보기가 빈 회색 박스 안 나오게. 기본 OG 는 /opengraph-image (Next.js 자동).
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com";
-  const safeThumbnail = safeNewsThumbnailUrl(data.thumbnail_url, data.source_outlet);
-  const ogImage = safeThumbnail || `${siteUrl}/opengraph-image`;
-  // summary 는 collector 가 raw body 앞부분을 잘라 저장 → &middot;/&hellip; 등 엔티티가
-  // 남을 수 있음(특히 helper 비사용 collector). SEO/OG description 은 화면 cleanDescription
-  // 을 안 거치므로 여기서 stripHtmlTags 로 엔티티 디코드 + 한 줄 정리(2026-06-03).
-  const metaDesc = data.summary ? stripHtmlTags(data.summary) : undefined;
-  // 제목도 일부 collector 가 &quot;/&#039;/&nbsp; 엔티티를 raw 로 남김 → 검색결과·OG·
-  // twitter 카드에 그대로 노출. title 은 표시 정제 경로가 없어 여기서 stripHtmlTags 적용.
-  const metaTitle = stripHtmlTags(data.title);
-  return {
-    title: `${metaTitle} | 정책알리미`,
-    description: metaDesc,
-    alternates: { canonical: `/news/${slug}` },
-    // SEARCH_REVIEW_MODE 또는 isThin(분류·summary 미완) 시 noindex follow.
-    robots: SEARCH_REVIEW_MODE || isThin
-      ? {
-          index: false,
-          follow: true,
-        }
-      : undefined,
-    openGraph: {
-      title: metaTitle,
-      description: metaDesc,
-      images: [{ url: ogImage }],
-      type: "article",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: metaTitle,
-      description: metaDesc,
-      images: [ogImage],
-    },
-  };
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  return newsMetadata(props);
 }
 
 export default async function NewsDetailPage({ params }: Props) {
@@ -294,173 +172,8 @@ export default async function NewsDetailPage({ params }: Props) {
         </div>
       )}
 
-      {/* Breadcrumb */}
-      <nav className="text-sm text-grey-700 mb-6">
-        <Link
-          href="/news"
-          className="font-medium no-underline hover:text-blue-500 transition-colors"
-        >
-          정책 소식
-        </Link>
-        <span className="mx-2 text-grey-600">&gt;</span>
-        <span className="text-grey-900 font-medium">
-          {cleanTitle.length > 30
-            ? cleanTitle.substring(0, 30) + "..."
-            : cleanTitle}
-        </span>
-      </nav>
-
-      {/* 배지: 카테고리 + 부처 + 원 언론사(네이버 검색 수집분).
-          저작권법 제37조(출처 명시) — 원 언론사 도메인을 시각적으로 노출. */}
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <span
-          className={`text-[13px] font-semibold px-2.5 py-1 rounded-md ${categoryColor}`}
-        >
-          {categoryLabel}
-        </span>
-        {post.ministry && (
-          <span className="text-[13px] font-semibold px-2.5 py-1 rounded-md bg-grey-100 text-grey-700">
-            {post.ministry}
-          </span>
-        )}
-        {post.source_outlet && (
-          <span className="text-[13px] font-semibold px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-100">
-            출처: {post.source_outlet}
-          </span>
-        )}
-      </div>
-
-      {/* 제목 */}
-      <h1 className="text-[32px] font-bold tracking-[-1.2px] text-grey-900 mb-3 max-md:text-[24px]">
-        {cleanTitle}
-      </h1>
-
-      {/* 메타: 발행일 + 조회수 */}
-      <div className="flex items-center gap-3 mb-8 flex-wrap text-[13px] text-grey-600">
-        <span>{dateLabel}</span>
-        {post.view_count > 0 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>조회 {post.view_count.toLocaleString()}회</span>
-          </>
-        )}
-      </div>
-
-      {/* 썸네일 — 안전한 first-party HTTPS 이미지만 렌더. 외부 언론사 이미지는 인증서/핫링크 실패 방지를 위해 생략 */}
-      {safeThumbnail && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={safeThumbnail}
-          alt={`${cleanTitle} 관련 이미지`}
-          className="w-full aspect-[16/9] object-cover rounded-2xl mb-8 bg-grey-100"
-        />
-      )}
-
-      {/* 2026-05-30 P2 — keepioo 자체 해설 박스 (ai_commentary 채워진 row 만 렌더). */}
-      <NewsCommentaryBox commentary={post.ai_commentary ?? null} />
-
-      {/* 본문 — cleanDescription + paragraphizeNewsBody 로 자동 단락 분할 후
-          단락별 <p> 렌더. RSS body 가 한 덩어리 평문이라 글자 벽 가독성 이슈 해소.
-          폰트는 본문 표준 17px / 모바일 16px, 줄간 1.85 (한국어 본문 권장치). */}
-      {bodyParagraphs.length > 0 && (
-        <div className="text-[17px] text-grey-900 leading-[1.85] tracking-[-0.1px] mb-10 max-md:text-[16px] max-md:leading-[1.8]">
-          {bodyParagraphs.map((para, idx) => (
-            <p
-              key={idx}
-              className="mb-5 last:mb-0 whitespace-pre-wrap break-keep"
-            >
-              {para}
-            </p>
-          ))}
-        </div>
-      )}
-
-      {/* 원문 CTA — license 별 분기.
-          - 공공누리(KOGL-Type1): 정책브리핑 안내 + "korea.kr 에서 보기"
-          - 네이버 검색(naver-news-api): 원 언론사 안내 + 도메인 노출
-          저작권법 제37조(출처 명시) + 네이버 OpenAPI 약관 준수. */}
-      <div className="bg-blue-50 border border-blue-100 rounded-2xl px-6 py-6 mb-8">
-        <div className="text-[15px] font-bold text-grey-900 mb-2">
-          원문 보기 · 자세한 정보
-        </div>
-        {post.license === "naver-news-api" ? (
-          <p className="text-[13px] text-grey-700 leading-[1.6] mb-4">
-            이 기사는 네이버 뉴스 검색을 통해 수집된{" "}
-            <b>{post.source_outlet ?? "원 언론사"}</b> 의 자료입니다. 원문 저작권은
-            해당 언론사에 있으며, 본문 일부는 keepioo 가 정책 키워드를 추출하기
-            위해 가공·요약했어요. 사진·영상 등 전체 내용은 원문에서 확인하세요.
-          </p>
-        ) : (
-          <p className="text-[13px] text-grey-700 leading-[1.6] mb-4">
-            이 뉴스는 공공누리 제1유형으로 개방된 정책브리핑(korea.kr) 자료를
-            활용했어요. 사진·영상·첨부파일 등 전체 자료는 원문에서 확인할 수 있어요.
-          </p>
-        )}
-        <a
-          href={post.source_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-5 bg-blue-500 text-white text-[14px] font-semibold rounded-lg no-underline hover:bg-blue-600"
-        >
-          {post.license === "naver-news-api"
-            ? `${post.source_outlet ?? "원문"} 에서 보기`
-            : "korea.kr 에서 보기"}
-          <span aria-hidden="true">↗</span>
-        </a>
-      </div>
-
-      {/* 공유 */}
-      <div className="mb-8">
-        <ShareButton />
-      </div>
-
-      {/* AdSense 슬롯 — 원문 CTA·공유 끝, 관련 공고 섹션 바로 위.
-          AdSense 정책상 "위치" 가 중요: 본문 전부 읽은 독자에게 자연스럽게 광고 →
-          키피오 USP 인 관련 공고 로 이어지는 흐름. 광고가 차단기 역할 안 하게 배치. */}
-      {!ADSENSE_REVIEW_MODE && (
-        <div className="my-8 -mx-10 max-md:-mx-6">
-          <AdSlot placement="detail" />
-        </div>
-      )}
-
-      {/* 관련 공고 — keepioo 의 진짜 차별점. 뉴스 읽고 바로 신청 가능한 공고로. */}
-      <RelatedPrograms
-        programs={relatedPrograms}
-        title="이 뉴스와 관련된 공고"
-        hint="지금 신청 가능한 공고 중 이 뉴스의 키워드와 연결된 것들이에요."
-      />
-
-      {/* 라이선스 표기 — license 별 분기.
-          - KOGL-Type1: 공공누리 의무 표기 (출처표시·상업이용·변형 허용)
-          - naver-news-api: 네이버 약관·저작권법 출처 명시 (원 언론사 + 네이버 검색) */}
-      {post.license === "naver-news-api" ? (
-        <p className="text-[12px] text-grey-600 leading-[1.6] text-center pt-8 border-t border-grey-100">
-          본 기사는 네이버 뉴스 검색 API 를 통해 수집된{" "}
-          <a
-            href={post.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-grey-700 underline hover:text-grey-900"
-          >
-            {post.source_outlet ?? "원 언론사"}
-          </a>
-          의 자료입니다. 원문 저작권은 해당 언론사에 있으며, 인용은 저작권법 제28조
-          정당 범위 내에서 출처를 명시하여 이루어집니다.
-        </p>
-      ) : (
-        <p className="text-[12px] text-grey-600 leading-[1.6] text-center pt-8 border-t border-grey-100">
-          본 자료는 공공누리 제1유형 (KOGL-Type1) 으로 개방된{" "}
-          <a
-            href={post.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-grey-700 underline hover:text-grey-900"
-          >
-            정책브리핑(korea.kr)
-          </a>
-          의 자료를 활용합니다. 출처표시 · 상업이용·변형 허용.
-        </p>
-      )}
+      <NewsDetailBody {...{ post, cleanTitle, categoryColor, categoryLabel, dateLabel,
+        safeThumbnail, bodyParagraphs, relatedPrograms }} />
     </main>
   );
 }

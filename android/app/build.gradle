@@ -7,8 +7,8 @@ android {
         applicationId "com.keepioo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 15
-        versionName "2.0.3"
+        versionCode 16
+        versionName "2.0.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -35,8 +35,8 @@ android {
             resValue 'string', 'news_banner_id', 'ca-app-pub-5310204530716694/5619622098'
             resValue 'string', 'news_detail_banner_id', 'ca-app-pub-5310204530716694/4475561817'
             resValue 'string', 'home_banner_id', 'ca-app-pub-5310204530716694/7056446944'
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
