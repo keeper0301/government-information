@@ -22,13 +22,17 @@ export function questionTopic(input: string) {
   // 복수 사업의 동시 수급 가능성을 한쪽 사업의 조건만으로 설명하지 않습니다.
   const policies = programs.filter(([pattern]) => pattern.test(compact));
   // 다른 사업이 목록에 없어도 중복 수급 질문은 단일 사업의 마감 안내보다 먼저 처리합니다.
-  const combined = /중복(?:수급|수령|지원|가능|제한|으로받|해서받)|(?:동시(?:에)?|함께|같이)(?:받|수급|수령|지원)/.test(compact);
+  // ‘둘 다’가 서류 두 종류나 같은 사업의 다음 달 지급을 가리킬 수도 있어 사업명도 확인합니다.
+  const twoBenefits = policies.length > 1 || (policies.length === 1 && /주거급여|자녀장려금/.test(compact));
+  const alsoClaim = twoBenefits && /둘다받|(?:받으면|받고|받으면서|수급중).+도(?:받|신청|수급)/.test(compact);
+  const combined = alsoClaim || /중복(?:수급|수령|지원|가능|제한|으로받|해서받)|(?:동시(?:에)?|함께|같이)(?:받|수급|수령|지원)/.test(compact);
   if (policies.length > 1 && !combined && !/중복|동시/.test(compact)) return null;
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
   const kind = /서류|등본|초본|준비물|구비/.test(compact) ? 1 : /기한|언제|마감|주의/.test(compact) ? 3
     : /신청|방법|절차/.test(compact) ? 2 : 0;
-  return { slug: match[1], kind };
+  // 두 사업을 함께 신청할 수 있는지는 접수 절차보다 중복 제한 조건부터 안내합니다.
+  return { slug: match[1], kind: match === duplicate && kind === 2 ? 0 : kind };
 }
 
 export function allowedTopic(slug: string, kind: number) {

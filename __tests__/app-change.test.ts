@@ -32,6 +32,15 @@ it("공백은 무시하고 금액과 일정 및 조건을 따로 비교한다", 
   expect(b.conditions).not.toBe(c.conditions);
   expect(JSON.stringify(a)).not.toContain("서울");
 });
+it("시작일만 변경되면 마감일은 유지하고 미정인 날짜는 비워 둔다", async () => {
+  for (const apply_start of ["2026-07-01", "2026-07-02"]) {
+    result.mockResolvedValueOnce({data:{apply_start,apply_end:"2026-12-18"}});
+    expect((await (await request("loan")).json()).deadline).toBe("2026-12-18");
+  }
+  result.mockResolvedValueOnce({data:{apply_end:null}});
+  expect((await (await request()).json()).deadline).toBeNull();
+});
+
 it("대출은 금리와 한도를 조회하고 복지 전용 열을 제외한다", async () => {
   result.mockResolvedValueOnce({data:{interest_rate:"금리"}});
   expect((await request("loan")).status).toBe(200);

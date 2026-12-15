@@ -39,6 +39,32 @@ it.each([
   } finally { act(() => root.unmount()); }
 });
 
+it("저장소가 차단돼도 현재 기사를 앱으로 열고 화면에서 안내를 닫을 수 있다", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("navigator", { userAgent: "Android Chrome" });
+  vi.mocked(usePathname).mockReturnValue("/news/policy-brief-148973472");
+  const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("차단"); });
+  const write = vi.spyOn(Storage.prototype, "setItem");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<AppInvite newsArticle />));
+    expect(host.querySelector("a")?.href).toContain("intent://www.keepioo.com/news/policy-brief-148973472#Intent;");
+    const close = host.querySelector("button")!;
+    expect(close.getAttribute("aria-label")).toContain("현재 화면");
+    act(() => close.click());
+    expect(host.querySelector("aside")).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    act(() => root.render(<AppInvite newsArticle key="앱 내부" />));
+    expect(host.querySelector("aside")).toBeNull();
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+    act(() => root.unmount());
+  }
+});
+
 it("없는 정책의 오류 화면까지 감싸는 공통 영역에서는 설치를 유도하지 않는다", async () => {
   const { readFileSync } = await import("node:fs");
   expect(readFileSync("app/layout.tsx", "utf8").includes("<AppInvite")).toBe(false);

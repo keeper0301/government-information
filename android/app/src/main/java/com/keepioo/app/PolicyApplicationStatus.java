@@ -63,7 +63,7 @@ final class PolicyApplicationStatus {
             .putExtra(CalendarContract.Events.DESCRIPTION, item.address())
             .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
-            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 86400000L);
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, ApplicationStage.calendarDraftEnd(start));
         try { context.startActivity(add); }
         catch (android.content.ActivityNotFoundException error) {
             Toast.makeText(context, "일정을 추가할 달력 앱을 찾지 못했습니다.", Toast.LENGTH_LONG).show();

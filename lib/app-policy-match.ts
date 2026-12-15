@@ -66,5 +66,7 @@ export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: 
     return { card, reasons, schedule };
   }).filter(item => item.reasons.length > 0)
     .sort((a, b) => b.reasons.length - a.reasons.length ||
-      (a.card.apply_end || "9999").localeCompare(b.card.apply_end || "9999"));
+      (a.card.apply_end || "9999").localeCompare(b.card.apply_end || "9999") ||
+      // 같은 조건과 마감일이면 선택한 지역의 공고를 먼저 보여 줍니다.
+      (selected.지역 ? Number(a.card.region === "전국") - Number(b.card.region === "전국") : 0));
 }

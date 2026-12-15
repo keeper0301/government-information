@@ -21,6 +21,8 @@ export async function GET(request: Request) {
     if (!data) return new Response(null, { status: 404 });
     const row = data as unknown as Record<string, string | null>;
     return Response.json({
+      // 시작일 변경만으로 마감 알림을 취소하지 않도록 공개 마감일을 따로 보냅니다.
+      deadline: row.apply_end || null,
       schedule: stamp(row.apply_start, row.apply_end),
       amount: loan ? stamp(row.loan_amount, row.interest_rate) : stamp(row.benefits),
       conditions: stamp(row.target, row.eligibility, row.selection_criteria, row.required_documents),

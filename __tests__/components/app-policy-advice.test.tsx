@@ -30,6 +30,18 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
     expect(content).not.toContain("상담 1회 사용");
     expect(host.querySelector('a[href^="https://"]')).toBeTruthy();
     expect(content).toContain("별도 서울시 사업");
+    // 같은 화면에서 다른 질문을 입력할 때 지난 회차의 답과 출처를 지워야 합니다.
+    await act(async () => {
+      set.call(input, "청년월세 받고 있는데 주거급여도 신청 가능한가요?");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).not.toContain("마감된 모집입니다");
+    expect(host.querySelector('a[href^="https://"]')).toBeNull();
+    await act(async () => host.querySelector("button")!.click());
+    expect(host.textContent).toContain("두 사업의 기관");
+    expect(host.textContent).toContain("특정 사업의 중복 수급 기준을 확인한 자료는 아닙니다");
+    expect(host.querySelector('a[href^="https://www.bokjiro.go.kr/"]')).toBeTruthy();
+    expect(host.textContent).toContain("기수혜자 제외·동일 비용·지원액 차감");
     for (const question of ["서울시 청년월세 서류", "전주시 청년 월세 마감", "2027년 청년월세 신청", "내년 청년 월세 서류", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차"]) {
       await act(async () => {
         set.call(input, question);
