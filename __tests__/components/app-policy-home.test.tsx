@@ -1,0 +1,107 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { AppPolicyHome } from "@/components/app-policy-home";
+import { cleanPreferences, rankPolicies, type PolicyCard } from "@/lib/app-policy-match";
+import { policyPool } from "@/lib/app-policy-pool";
+
+vi.mock("@/lib/app-policy-pool", () => ({ policyPool: vi.fn() }));
+const card: PolicyCard = {
+  id: "one", title: "청년 주거 지원", region: "서울", category: "주거", apply_end: "2026-12-18",
+  age_tags: ["청년"], occupation_tags: ["직장인"], household_tags: null,
+  household_target_tags: ["single_parent"], income_target_level: "mid_low",
+};
+const today = "2026-12-15";
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+
+it("잘못된 지역·직업과 임의 입력을 제외한다", () => {
+  expect(cleanPreferences({ 지역: "서울,부산", 직업: "기타", 비고: 1, 분야: "교육" })).toEqual({ 분야: "교육" });
+  expect(cleanPreferences(null)).toEqual({});
+});
+
+it("오늘 마감은 유지하고 지난 정책과 무관한 주제를 뺀다", () => {
+  const cards = [card, { ...card, apply_end: today }, { ...card, apply_end: "2026-12-14" },
+    { ...card, age_tags: null }];
+  expect(rankPolicies(cards, { 나이대: "청년" }, today).map(item => item.card.apply_end)).toEqual([today, card.apply_end]);
+});
+
+it("지역, 직업, 한부모, 소득 분류를 추천 근거로 사용한다", () => {
+  const prefs = { 지역: "서울", 직업: "직장인", 가구: "한부모", "소득 조건": "차상위" };
+  const ranked = rankPolicies([{ ...card, region: "전국", occupation_tags: [] }, card], prefs, today);
+  expect(ranked[0].reasons).toEqual(["서울", "직장인", "한부모", "소득 조건"]);
+  expect(ranked[1].reasons).toContain("전국");
+});
+
+it("이전 지역·분야를 복원하고 개인 조건은 서버 요청에서 빼며 삭제 후 입력칸을 비운다", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(policyPool).mockResolvedValue({ cards: [{ ...card, created_at: "2026-12-14" }], today });
+  localStorage.setItem("keepioo:policy-search-preference", "서울|주거");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = async (text: string) => {
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent === text)!;
+    await act(async () => button.click());
+  };
+  document.body.append(host);
+  try {
+    await act(async () => root.render(<AppPolicyHome />));
+    expect(host.textContent).toContain(card.title);
+    await click("조건 변경");
+    host.querySelector<HTMLSelectElement>('[name="가구"]')!.value = "한부모";
+    await click("이 기기에 저장하고 추천 보기");
+    expect(policyPool).toHaveBeenLastCalledWith("서울", "주거");
+    expect(host.textContent).toContain("한부모");
+    await click("조건 변경");
+    await click("추천 조건 지우기");
+    expect([...host.querySelectorAll("select")].every(field => !field.value)).toBe(true);
+    expect(localStorage.getItem("keepioo:app-preferences:v1")).toBe("{}");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("광주광역시 추천에 경기도 광주시, 불명확한 지역, 다른 분야를 섞지 않는다", () => {
+  const cards = ["경기도 광주시", "광주광역시 북구", "광주시", "전남 순천시", "전국", null]
+    .map(region => ({ ...card, region }));
+  const ranked = rankPolicies([...cards, { ...card, region: "전국", category: "생계" }],
+    { 지역: "전남광주통합특별시", 분야: "주거" }, today);
+  expect(ranked.map(row => row.card.region)).toEqual(["광주광역시 북구", "전남 순천시", "전국"]);
+});
+
+it("대학생 추천에서 참여기업과 무관한 학교 공고를 제외하고 기관명 중복을 합친다", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const entries = [
+    ["대학생 직장체험 참여 기업체 모집", "강원", "중소기업"],
+    ["초등학교 입학 축하금", "제주", ""],
+    ["경기도 대학생 드림링크 직무실습", "경기도", "대학생"],
+    ["경기도 대학생 드림링크 직무실습", "경기도청", "대학생"],
+    ["대학생 학자금 대출이자 지원(경기도)", "경기도", ""],
+    ["정읍시 전입대학생 주거비용 지원사업 (전북특별자치도 정읍시)", "전북특별자치도 정읍시", ""],
+  ].map(([title, region, target], i) => ({ ...card, id: String(i), title, region, target,
+    occupation_tags: ["대학생"], created_at: today }));
+  vi.mocked(policyPool).mockResolvedValue({ cards: entries, today });
+  localStorage.setItem("keepioo:app-preferences:v1", JSON.stringify({ 직업: "대학생" }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppPolicyHome />));
+    expect([...host.querySelectorAll('a[href^="/welfare/"] strong')].map(el => el.textContent))
+      .toEqual(["경기도 대학생 드림링크 직무실습", "대학생 학자금 대출이자 지원(경기도)", "정읍시 전입대학생 주거비용 지원사업 (전북특별자치도 정읍시)"]);
+    expect(rankPolicies(entries, { 지역: "강원", 직업: "대학생" }, today)).toHaveLength(0);
+  } finally { act(() => root.unmount()); }
+});
+
+it("접수 시작 전에는 시작일과 마감일을 함께 안내한다", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const upcoming = { ...card, apply_start: "2026-12-16", created_at: today };
+  vi.mocked(policyPool).mockResolvedValue({ cards: [upcoming], today });
+  localStorage.setItem("keepioo:app-preferences:v1", JSON.stringify({ 지역: "서울" }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppPolicyHome />));
+    expect(host.textContent).toContain("접수 예정 2026-12-16 · 마감 2026-12-18");
+  } finally { act(() => root.unmount()); }
+});

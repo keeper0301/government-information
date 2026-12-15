@@ -1,3 +1,4 @@
+import { appDocuments } from "@/lib/app-documents";
 import { Suspense } from "react";
 import { ApplyClickTracker } from "@/components/analytics/apply-click-tracker";
 import { PhoneClickLink } from "@/components/analytics/phone-click-link";
@@ -173,10 +174,7 @@ export function ApplyActionDetail(props: Props) {
     path: props.sourcePage,
     deadline: !props.isClosed && validEnd ? end : null,
     closed: props.isClosed,
-    documents: [...new Set(props.guide?.sections.filter(section => /서류|제출자료|증빙/.test(section.label))
-      .flatMap(section => section.text.split(/\r?\n/))
-      .map(line => line.trim().replace(/^[-•]\s+/, ""))
-      .filter(Boolean) ?? [])].slice(0, 12),
+    documents: appDocuments(props.guide?.sections, props.requiredDocuments),
   };
   return (
     <>
