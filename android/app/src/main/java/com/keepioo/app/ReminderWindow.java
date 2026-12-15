@@ -9,7 +9,8 @@ final class ReminderWindow {
     // 조회 중 저장 정보가 갱신되거나 새 날짜를 확인할 수 없으면 예약을 보존합니다.
     static boolean changed(String before, String current, String next) {
         return before != null && before.equals(current) && !before.equals(next)
-            && ApplicationStage.calendarDay(before) >= 0 && ApplicationStage.calendarDay(next) >= 0;
+            && (before.isEmpty() || ApplicationStage.calendarDay(before) >= 0)
+            && ApplicationStage.calendarDay(next) >= 0;
     }
 
     // 권한을 확인하는 사이에 일정이 바뀌면 이전 날짜로 예약하지 않습니다.

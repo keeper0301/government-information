@@ -13,6 +13,27 @@ vi.mock("@/lib/llm/gemini-news", () => ({ callGeminiNews: vi.fn() }));
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 const slug = "documents-before-government-benefit";
+it.each([
+  ["청년월세 소득 기준은?", "소득·재산"],
+  ["청년 월세 얼마까지 지원해요?", "지원액·지급 범위"],
+  ["소상공인 정책자금 금리는 얼마예요?", "금리"],
+  ["청년월세 소득 증빙 서류는?", "서류·공식 안내 경로"],
+])("질문과 일치하는 검수 항목을 선택한다 %s", async (input, item) => {
+  const topic = questionTopic(input)!;
+  const answer = await appAdvice(topic.slug, topic.kind, false);
+  expect(answer?.related?.item).toBe(item);
+  expect(answer?.sources.length).toBeGreaterThan(0);
+  if (input.includes("청년")) expect(answer?.closed).toBe(true);
+});
+
+it("서류 질문에서 수수료 항목을 고르면 기본 안내를 유지한다", async () => {
+  vi.stubEnv("KEEPIO_APP_ADVICE_AI", "enabled");
+  vi.stubEnv("GEMINI_API_KEY", "시험");
+  vi.mocked(callGeminiNews).mockResolvedValueOnce('{"index":2}');
+  const answer = await appAdvice(slug, 1, true);
+  expect(answer?.selected).toBeNull();
+  expect(answer?.related?.item).toBe("발급 서비스·기관");
+});
 it("질문 원문과 개인 정보는 조회 조건에 포함하지 않는다", () => {
   expect(questionTopic("홍길동 010-0000-0000 서류 필요해요")).toEqual({ slug, kind: 1 });
   expect(questionTopic("내 통장에 얼마가 들어오나요")).toBeNull();

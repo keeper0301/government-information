@@ -46,4 +46,29 @@ it("대출은 금리와 한도를 조회하고 복지 전용 열을 제외한다
   expect((await request("loan")).status).toBe(200);
   expect(select.mock.lastCall?.[0]).toContain("loan_amount,interest_rate");
   expect(select.mock.lastCall?.[0]).not.toContain("selection_criteria");
+  expect(select.mock.lastCall?.[0]).not.toContain("raw_payload");
+});
+
+const legacy = { source_code: "bizinfo", apply_start: null, apply_end: null,
+  primary_period: null, period: "2026-12-10 ~ 2026-12-16" };
+
+it("기업마당 원자료의 마감 연장을 감지하고 같은 기간이 정식 날짜로 옮겨져도 중복 안내하지 않는다", async () => {
+  result.mockResolvedValueOnce({ data: legacy })
+    .mockResolvedValueOnce({ data: { ...legacy, period: "2026-12-10 ~ 2026-12-18" } })
+    .mockResolvedValueOnce({ data: { ...legacy, apply_start: "2026-12-10", apply_end: "2026-12-18" } });
+  const initial = await (await request()).json();
+  const extended = await (await request()).json();
+  const normalized = await (await request()).json();
+  expect(initial.deadline).toBe("2026-12-16");
+  expect(extended.deadline).toBe("2026-12-18");
+  expect(initial.schedule).not.toBe(extended.schedule);
+  expect(extended).toEqual(normalized);
+  expect(select.mock.lastCall?.[0]).toContain("period:raw_payload->>reqstBeginEndDe");
+});
+
+it.each([{ primary_period: "예산 소진 시까지" }, { source_code: "other" },
+  { apply_start: "2026-12-11" }, { period: "2026-12-10 ~ 2026-12-32" },
+  { period: "2026-12-18 ~ 2026-12-10" }])("불확실한 원자료를 마감일로 쓰지 않는다 %j", async change => {
+  result.mockResolvedValueOnce({ data: { ...legacy, ...change } });
+  expect((await (await request()).json()).deadline).toBeNull();
 });

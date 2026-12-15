@@ -153,8 +153,15 @@ public final class PolicyReminder extends BroadcastReceiver {
         String date = intent.getStringExtra(DEADLINE);
         if (address == null || date == null || !date.equals(enabledDate(context, address))) return;
         String title = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE).getString(address, null);
-        if (!permitted(context) || title == null || ReminderWindow.restoreAt(reminderTime(date), System.currentTimeMillis()) < 0) {
+        long now = System.currentTimeMillis();
+        long delivery = ReminderWindow.restoreAt(reminderTime(date), now);
+        if (!permitted(context) || title == null || delivery < 0) {
             cancel(context, address);
+            return;
+        }
+        // 시계가 뒤로 바뀌어 발송 시각이 아직 남았다면 같은 예약을 복구합니다.
+        if (delivery > now) {
+            register(context, address, date, delivery);
             return;
         }
         NotificationManager manager = context.getSystemService(NotificationManager.class);
