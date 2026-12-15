@@ -59,7 +59,10 @@ export function outsideRentGuide(input: string) {
   // 시 이름은 독립된 단어일 때만 줄임말로 인정합니다. 수원지 등을 수원시로 읽지 않습니다.
   // 붙여 쓴 서류 준비 표현만 분리해 실제 서구·중구 지명은 보존합니다.
   const locationText = input.replace(/(계약서|신청서|증명서|확인서|서류\s*중)구비/g, "$1 구비");
-  const words = new Set(locationText.split(/[^가-힣]+/));
+  // ‘수원에서’처럼 조사가 붙어도 알아보되 ‘수원지’ 같은 일반 단어는 유지합니다.
+  const words = new Set(locationText.split(/[^가-힣]+/).flatMap(word => [
+    word, word.replace(/(?:에서도|에서는|에서|에도|에는|에|은|는|도|의|으로|로)$/, ""),
+  ]));
   return Object.entries(PROVINCE_SHORT_TO_FULL).some(([short, full]) => locationText.includes(short) || locationText.includes(full))
     || Object.values(DISTRICTS_BY_PROVINCE).some(names => names.some(name =>
       locationText.includes(name) || (name.endsWith("시") && words.has(name.slice(0, -1)))
