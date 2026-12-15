@@ -1,5 +1,4 @@
 package com.keepioo.app;
-
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -14,7 +13,6 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import java.util.LinkedHashMap;
 import java.util.Objects;
-
 public class MainActivity extends BridgeActivity {
     private static final String SITE = PolicyLinks.SITE;
     private SavedPolicyShelf shelf;
@@ -25,7 +23,6 @@ public class MainActivity extends BridgeActivity {
     private String visibleAddress;
     private int restorePosition;
     private WebView website;
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -60,10 +57,18 @@ public class MainActivity extends BridgeActivity {
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // 화면의 목록 버튼도 실제 사용자 동작과 직전 목록을 확인합니다.
+                if (request.isForMainFrame() && request.hasGesture() && !request.isRedirect()) {
+                    var history = view.copyBackForwardList();
+                    int index = history.getCurrentIndex();
+                    var previous = index > 0 ? history.getItemAtIndex(index - 1) : null;
+                    String target = request.getUrl().toString();
+                    if (previous != null && ReadingGate.listTap(view.getUrl(), target, previous.getUrl(), true)
+                        && layout.banner.showAfterReading(previous.getUrl(), () -> view.loadUrl(target))) return true;
+                }
                 return SubscriptionNavigation.isBlocked(request.getUrl())
                     || super.shouldOverrideUrlLoading(view, request);
             }
-
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (SubscriptionNavigation.isBlocked(request.getUrl())) {
@@ -71,7 +76,6 @@ public class MainActivity extends BridgeActivity {
                 }
                 return super.shouldInterceptRequest(view, request);
             }
-
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 super.onPageCommitVisible(view, url);
@@ -80,13 +84,11 @@ public class MainActivity extends BridgeActivity {
                 readPolicyDetails(view, url);
                 restoreScroll(view, url);
             }
-
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (failedAddress == null) readPolicyDetails(view, url);
                 restoreScroll(view, url);
             }
-
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
                 super.doUpdateVisitedHistory(view, url, reload);
@@ -103,13 +105,11 @@ public class MainActivity extends BridgeActivity {
                     restoreScroll(view, url);
                 }, 180);
             }
-
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 super.onPageStarted(view, url, icon);
                 failedAddress = null;
                 layout.retry.setVisibility(View.GONE);
             }
-
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request.isForMainFrame()) {

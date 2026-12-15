@@ -67,4 +67,29 @@ public class ReadingGateTest {
         assertFalse(ReadingGate.returnsToNews(news + "/article#news-results"));
         assertFalse(ReadingGate.returnsToNews(news + "#news-results-extra"));
     }
+
+    @Test public void filteredNewsOnly() {
+        String base = "https://www.keepioo.com/news?";
+        ReadingGate gate = new ReadingGate();
+        for (String filter : new String[]{"benefit=문화", "province=seoul&page=2", "benefit=%EA%B8%B0%ED%83%80&status=ended"}) {
+            assertTrue(ReadingGate.returnsToNews(base + filter + "#news-results"));
+            gate.consume(filter, false);
+        }
+        assertTrue(gate.shouldPrepare("four", base + "province=unclassified"));
+        assertTrue(gate.consume("four", true));
+        for (String invalid : new String[]{"q=문화", "province=unknown", "page=2&page=3", "benefit=%", "status=",
+                "benefit=문화&", "status=all", "province=seoul#other", "page=0", "benefit=문화&utm=test"})
+            assertFalse(invalid, ReadingGate.returnsToNews(base + invalid));
+    }
+
+    @Test public void onlyDirectReturnFromReadArticle() {
+        String list = "https://www.keepioo.com/news";
+        String story = list + "/policy-brief-148973472";
+        assertTrue(ReadingGate.listTap(story, list, list + "?province=seoul#news-results", true));
+        assertFalse(ReadingGate.listTap(story, list, null, true));
+        assertFalse(ReadingGate.listTap(story, list, list, false));
+        assertFalse(ReadingGate.listTap(story, list, story, true));
+        assertFalse(ReadingGate.listTap(list, list, list, true));
+        assertFalse(ReadingGate.listTap(story, list + "?q=test", list, true));
+    }
 }

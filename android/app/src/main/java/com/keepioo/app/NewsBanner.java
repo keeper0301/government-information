@@ -75,20 +75,25 @@ final class NewsBanner {
             && "www.keepioo.com".equals(uri.getHost())
             && uri.getUserInfo() == null && uri.getPort() == -1;
         String path = trusted ? uri.getPath() : null;
+        boolean newsList = NewsListEligibility.accepts(address);
         boolean policyList = "/search".equals(path) || "/welfare".equals(path);
         if (!policyList && uri != null && uri.getQuery() != null) path = null;
         boolean policyDetail = path != null && path.matches("/welfare/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/?");
         boolean home = "/".equals(path);
         boolean article = path != null && path.matches("/news/[a-z0-9-]+/?");
-        contentCheck = policyList || policyDetail ? POLICY_CONTENT_CHECK
+        contentCheck = newsList ? NewsListEligibility.CONTENT_CHECK
+            : policyList || policyDetail ? POLICY_CONTENT_CHECK
             : home ? HOME_CONTENT_CHECK : article ? ARTICLE_END_CHECK : null;
         unitResource = home ? R.string.home_banner_id : article ? R.string.news_detail_banner_id
             : policyList ? R.string.policy_list_banner_id : policyDetail ? R.string.policy_detail_banner_id
-            : "/news".equals(path) ? R.string.news_banner_id : 0;
+            : newsList ? R.string.news_banner_id : 0;
         if (unitResource != 0 && activity.getString(unitResource).isEmpty()) unitResource = 0;
         if (unitResource == 0) return;
         if (ready) show();
-        if (!home && !policyList && !policyDetail) requestConsent();
+        if (article) requestConsent();
+        else if (newsList) space.postDelayed(() -> {
+            if (!closed && NewsListEligibility.accepts(pageAddress)) checkContentPosition(activity.getBridge().getWebView());
+        }, 350);
     }
     private void requestConsent() {
         if (!requestedConsent) {
@@ -102,13 +107,13 @@ final class NewsBanner {
     }
     void checkContentPosition(WebView view) {
         if (closed || contentCheck == null || contentReached
-            || !java.util.Objects.equals(pageAddress, view.getUrl()) || !scrollCheck.begin()) return;
+            || !java.util.Objects.equals(pageAddress, ReadingGate.listAddress(view.getUrl())) || !scrollCheck.begin()) return;
         String checkedAddress = pageAddress;
         // 화면별 콘텐츠 기준 지점까지 읽었을 때 광고 자리를 엽니다.
         view.evaluateJavascript(contentCheck, result -> {
             if (scrollCheck.finish() && !closed) view.postOnAnimation(() -> checkContentPosition(view));
             if (closed || !"true".equals(result) || !checkedAddress.equals(pageAddress)
-                || !checkedAddress.equals(view.getUrl())) return;
+                || !checkedAddress.equals(ReadingGate.listAddress(view.getUrl()))) return;
             contentReached = true;
             requestConsent();
             if (ready) showEligibleAds();

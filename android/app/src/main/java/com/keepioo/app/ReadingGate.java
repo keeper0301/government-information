@@ -24,7 +24,14 @@ final class ReadingGate {
     }
 
     private static boolean isList(String url) {
-        return url != null && url.matches("https://www[.]keepioo[.]com/news/?(?:[?]page=[1-9][0-9]{0,7})?");
+        return NewsListEligibility.accepts(url);
+    }
+
+    // 외부 공유, 자동 이동, 다른 기사에서 넘어온 경우에는 집계하지 않습니다.
+    static boolean listTap(String current, String target, String previous, boolean userTap) {
+        return userTap && "https://www.keepioo.com/news".equals(target)
+            && current != null && current.matches("https://www[.]keepioo[.]com/news/[a-z0-9-]+/?")
+            && returnsToNews(previous);
     }
 
     boolean consume(String path, boolean ready) {

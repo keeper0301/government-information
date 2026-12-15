@@ -14,26 +14,19 @@ import { reviewFixedClaims } from './claim-review';
 import { makePlannedRepair, applyPlannedRepair } from './planned-repair';
 import { restoreSourceAmounts } from './source-amounts';
 import { sourceCheckIssue, sourceAffinitySchema } from './source-check-issue';
-import { newsRetryGuidance } from './retry-guidance';
-const newsDraftResponse = { name: 'policy_news_draft', schema: {
-  type: 'object', additionalProperties: false,
-  required: ['skip', 'kind', 'title', 'question', 'answer', 'audience', 'sections'],
-  properties: {
-    skip: { type: 'boolean' }, kind: { type: 'string', enum: ['application', 'change', 'report'] },
-    title: { type: 'string' }, question: { type: 'string' }, answer: { type: 'string' }, audience: { type: 'string' },
-    sections: { type: 'array', minItems: 0, maxItems: 6, items: { type: 'object', additionalProperties: false,
-      required: ['heading', 'paragraphs', 'quoteIndex', 'caseIndex'], properties: {
-        heading: { type: 'string' }, paragraphs: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string' } },
-        quoteIndex: { type: 'integer' },
-        caseIndex: { type: 'integer' },
-      } } },
-  },
-} };
+import { newsRetryGuidance, newsDraftResponse, explanationIssue, draftRules } from './retry-guidance';
 export async function generateVerifiedNews(source: OfficialNewsSource) {
-  return withNewsReviewAudit(audit => generateNews(source, audit));
+  return withNewsReviewAudit(async audit => {
+    const first = await generateNews(source, audit);
+    if (!('rewrite' in first)) return first;
+    const second = await generateNews(source, audit, first.rewrite);
+    if ('rewrite' in second) throw new NewsDraftError(explanationIssue, { draft: second.rewrite });
+    return second;
+  });
 }
 
-async function generateNews(source: OfficialNewsSource, audit: NewsReviewAudit) {
+async function generateNews(source: OfficialNewsSource, audit: NewsReviewAudit, previous?: NewsDraft) {
+  const started = Date.now();
   const reviewDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
   // 인용문은 작성 도구가 다시 쓰지 않고 원문 문장 번호로 선택합니다.
   const quotes = source.body.split(/(?<=[.!?。])\s+|\n+/).map(text => text.trim())
@@ -65,29 +58,7 @@ async function generateNews(source: OfficialNewsSource, audit: NewsReviewAudit) 
 발표일과 검사일을 구분하고, 검사일에 이미 끝난 신청·행사는 현재 이용 가능하다고 안내하지 마세요.
 원문: ${JSON.stringify(source.body)}
 ${CONTENT_GENERATION_GUIDANCE}
-먼저 기사 종류를 구분하세요: application=현재 신청 안내, change=제도 변경, report=행사·사례 소개.
-이미 끝난 행사를 모집 중인 사업으로 바꾸지 마세요. 원문에 명시된 참여자 대상 후속 지원을 일반 구직자·시민에게 확대하지 마세요.
-원문의 '10월 중'을 '10월 한 달간·내내'로 늘리지 마세요. 참여자 대상이라는 안내를 '참여자만 이용 가능'이라는 배제 조건으로 바꾸지 마세요. 일반 구직자의 이용 가능 여부는 원문으로 확인되지 않으면 미확인으로 구분하세요.
-기사 종류에 맞는 구체적인 제목을 80자 이내로 작성하세요. 원문의 제목을 그대로 붙이거나 일괄적으로 '조건과 준비 순서'를 덧붙이지 마세요.
-핵심 답변은 80~120자, 한두 문장으로 작성하세요. 검사 상한인 180자에 맞춰 길게 쓰지 말고 자세한 숫자·직무 목록·배경은 본문에서 설명하세요. 신청형은 현재 이용 가능 여부와 대상, 변경형은 구체적 변경점과 적용 상태, 행사형은 현장에서 있었던 일과 후속 지원 범위를 첫 문장에 밝히세요.
-본문은 내용에 따라 3~6개 부분으로 구성하고 전체 글은 2600자 이내로 쓰세요. 부분별 최소 분량은 없습니다. 각 부분은 1~3개 문단, 한 문단은 240자 이내이며, 질문형 제목을 모든 부분에 강제하지 않습니다.
-제도 변경은 핵심 조치와 변경 전후의 차이, 적용 대상과 시행 상태를 보존하세요. 행사·사례는 진행 내용, 소개된 직무나 활동, 원문에 있는 참가 사례와 후속 지원을 보존하세요.
-원문 참가 사례는 사례 목록의 번호 caseIndex로 선택하세요. 일반 부분과 신청·변경형은 caseIndex=-1이며, 행사형 사례는 한 부분에 한 사람만 선택합니다. 모든 부분에 정수 caseIndex가 필요합니다. 경력의 '넘게' 같은 범위를 유지하고 참가자가 바란 교육·인턴십 등 원문 제언도 해당 사례에 보존하세요. 필요하면 사례 부분의 문단을 둘로 나누세요.
-선택한 사례 문단에는 코드가 원문 가명과 '원문에서 소개한' 표시를 붙입니다. 본문은 이름이나 취재 표시 대신 그 사람의 실제 경력·관심 직무·현장 경험을 설명하세요. 사례 부분의 quoteIndex는 해당 사례의 quoteIndexes에서 선택하세요. 사례 본문 문단은 190자 이내로 쓰세요. 이름·나이·가명이 명시된 사례를 빠뜨리지 마세요.
-키피오가 직접 인터뷰한 것처럼 쓰거나 사례를 일반적 결과로 확대하지 마세요. 참가자가 바란 교육·인턴십을 기관의 확정 계획으로 바꾸지 말고 발언 주체와 희망·제안·발표 상태를 유지하세요.
-신청형은 대상·지원 내용·기간·신청 방법을 원문으로 확인해야 합니다. 핵심 이용 정보를 확인할 수 없는 자료는 {"skip":true}.
-행사·사례형은 행사 종료 여부와 후속 지원 대상, 일반 독자의 이용 가능 여부를 구분하세요. 단순 행사 홍보만 있고 독자가 활용할 정보가 없으면 {"skip":true}.
-원문에 없는 지원금·대출·서류를 '확인되지 않음' 목록으로 길게 늘어놓지 마세요.
-국가적 과제·체계적 지원·로드맵 같은 배경 문구로 분량을 채우지 말고 해당 기사에서 확인할 수 있는 구체적 차이를 설명하세요.
-지원금과 대출, 발표와 시행, 신청과 선정, 최고 한도와 확정 금액을 구별하세요. 원문에 없는 '현재 시행 중·시행되고 있다·시행하고 있다' 상태를 추가하지 마세요. 시행 상태를 쓰려면 주체와 시행 절을 원문 그대로 짧게 보존하세요. 다른 사업의 시행 문장으로 해당 조치의 상태를 추측하지 마세요.
-원문의 예정·방침·개선안은 이미 시행 중인 혜택으로 단정하지 마세요. 별도 가입이 필요 없다는 설명을 신청·심사가 없다는 뜻으로 확대하지 마세요.
-시행 예정일이 있으면 제목·핵심 답변 첫 문장과 해당 본문에 날짜와 '예정'을 함께 쓰세요. 마지막 문장의 예정 안내로 앞 문장의 '이제는 지원받을 수 있다·확대가 이루어졌다·도입했습니다·지원합니다'를 보완하지 마세요. 예정일을 확정 시행일로 바꾸지 마세요.
-지원 연령 연장은 연령 제한 폐지가 아닙니다. 원문에 없는 '시행 전 세부 안내 예정' 같은 후속 공고 계획도 만들지 마세요.
-원문에 없는 계정·자격·추가 서류·협력 기관·인과성 제한을 만들지 마세요. 원문의 완화된 조건을 제한 조건으로 뒤집지 마세요.
-기존 지원과 개선안을 비교할 때 질환·인과성 제한을 생략하지 마세요. 원문에 중증·난치성 질환에 한한 본인부담금 50% 지원이 있으면 해당 설명 문장에 질환 조건도 함께 쓰세요. 서류·기간·기관·대상·숫자는 원문에 있는 것만. 원문 밖의 행동 제안은 '키피오의 제안'으로 구분하세요.
-숫자와 단위 표기는 원문 그대로 유지하세요. 원문의 '5000만 원'을 '5천만 원'으로 바꾸는 단위 변환은 금지합니다. 숫자의 천 단위 쉼표 추가만 허용하며 한글 숫자·금액 단위로 줄여 쓰지 마세요.
-각 부분에 해당 설명을 뒷받침하는 원문 근거 번호 quoteIndex를 선택하세요. 인용문을 직접 쓰거나 생략 표시를 넣지 마세요.
-마지막 부분까지 heading·paragraphs·quoteIndex를 모두 포함하세요. 원문 근거를 선택할 수 없는 단정은 쓰지 마세요. 글을 작성하면 skip=false, 활용 정보가 부족하면 skip=true와 빈 sections 및 빈 설명을 반환하세요. 보류 응답에도 필수 항목은 유지하세요.
+${draftRules}
 선택 가능한 원문 근거: ${JSON.stringify(quotes.map((quote, quoteIndex) => ({ quoteIndex, quote })))}
 원문에서 별도로 정리한 사실: ${JSON.stringify(sourceFacts)}. cases 배열의 위치가 사례 번호입니다. periods의 기간 표현을 그대로 유지하고 대상은 audienceQuoteIndexes가 가리키는 실제 원문으로 확인하세요. 이 목록에 없는 사실도 원문 전체와 대조해야 합니다.
 해설에서는 50자 이상 원문 복사 금지.
@@ -99,11 +70,11 @@ ${sourceList ? `직무 이름 전체는 코드가 '원문에서 확인한 직무
 JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "title":"기사에 맞는 구체적인 제목", "question":"핵심 질문", "answer":"질문에 대한 답변", "audience":"대상",
 "sections":${JSON.stringify(exampleSections)}}`;
   let draft = null;
-  let value: unknown;
-  let issue = '';
+  let value: unknown = previous, issue = previous ? explanationIssue : '';
   let copyRepair: CopyRepairPlan | null = null, plannedRepair: ReturnType<typeof makePlannedRepair> = null;
   // 오류 위치만 한 번 바로잡고 동일한 전체 검사를 적용합니다.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let attempt = previous ? 1 : 0;
+  for (; attempt < 2; attempt++) {
     audit.nextAttempt();
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
       maxTokens: copyRepair ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
@@ -199,7 +170,7 @@ coverage: 원문의 핵심 내용을 보존했는가? 변경형은 주요 조치
   const judgment = { ...rawJudgment, checks, quality };
   const sourceIssue = sourceCheckIssue(checks, draft.sections.length, source.body, draft)
     || (fixedCaseSourceIssue(checks, fixedCases, draft, quotes) ? '고정 참가 사례·현장 설명의 원문 근거 번호가 맞지 않습니다.' : null);
-  if (sourceIssue || judgment.supported !== true || judgment.originalValue !== true || !Array.isArray(judgment.issues) || judgment.issues.length)
+  if (sourceIssue || judgment.supported !== true || typeof judgment.originalValue !== 'boolean' || !Array.isArray(judgment.issues) || judgment.issues.length)
     throw new NewsDraftError(`별도 사실 대조에서 보류됐습니다.${sourceIssue ? ` ${sourceIssue}` : ''}`, { draft, judgment });
   audit.pass('facts');
   audit.start('quality');
@@ -208,6 +179,15 @@ coverage: 원문의 핵심 내용을 보존했는가? 변경형은 주요 조치
   if (reportCore && !reportAnalysisParagraphs(reportCore, draft).some(text =>
     text.includes(quality.usefulness.excerpt ?? '근거 없는 판정')))
     throw new NewsDraftError('독자의 활용 가치가 별도 해설 본문으로 입증되지 않았습니다.', { draft, judgment });
+  if (!judgment.originalValue) {
+    if (attempt || fixedCases || contentDepthIssue(rawJudgment.contentDepth, draft))
+      throw new NewsDraftError(explanationIssue, { draft, judgment });
+    // 기존 90초 중 재작성과 재검수에 각각 25초를 남길 수 있을 때만 다시 씁니다.
+    if (Date.now() - started > 40_000)
+      throw new NewsDraftError(explanationIssue + ' 재검수 시간이 부족합니다.', { draft, judgment });
+    audit.hold('quality', explanationIssue);
+    return { rewrite: draft };
+  }
   audit.pass('quality');
   audit.start('contentDepth');
   const depthIssue = contentDepthIssue(rawJudgment.contentDepth, draft);

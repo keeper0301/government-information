@@ -89,7 +89,9 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
   } : null;
   return <main className="max-w-3xl mx-auto px-6 pt-28 pb-16">
     {schema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(schema) }} />}
-    <Link href="/news" className="text-blue-600 underline">정책뉴스 목록 →</Link>
+    {/* 앱이 직접 누른 목록 이동을 구분하려면 브라우저의 기본 이동이 필요합니다. */}
+    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+    <a href="/news" className="text-blue-600 underline">정책뉴스 목록 →</a>
     <article className="mt-6">
       <h1 className="text-3xl font-extrabold leading-snug mb-5">{article.title}</h1>
       <EditorialNewsStatus article={article} detail />
