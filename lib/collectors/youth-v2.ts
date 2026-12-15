@@ -8,7 +8,7 @@
 
 import type { Collector } from "./index";
 import { fetchWithTimeout } from "./index";
-import { inferRegionFromTitle } from "@/lib/regions";
+import { DISTRICTS_BY_PROVINCE, PROVINCES, inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -100,6 +100,17 @@ function parseYouthPeriod(raw?: string): { start: string | null; end: string | n
   return { start, end };
 }
 
+// 모든 구군이 명시된 경우에만 시도 전체로 묶는다.
+function youthRegion(raw: string | undefined, title: string) {
+  const areas = new Set(raw?.split(",").map(area => area.trim()).filter(Boolean));
+  if (!areas.size) return inferRegionFromTitle(title) || "전국";
+  for (const { code, name } of PROVINCES) {
+    const districts = DISTRICTS_BY_PROVINCE[code];
+    if (districts.length === areas.size && districts.every(d => areas.has(name + " " + d))) return name;
+  }
+  return [...areas].join(", ");
+}
+
 const collector: Collector = {
   sourceCode: "youth-v2",
   label: "온통청년 공식 API",
@@ -137,7 +148,7 @@ const collector: Collector = {
         }
 
         const { start, end } = parseYouthPeriod(it.rqutPrdCn);
-        const region = (it.stdg_nm || "").split(",")[0] || inferRegionFromTitle(title) || "전국";
+        const region = youthRegion(it.stdg_nm, title);
         const textBlob = [title, it.polyItcnCn, it.sporCn, it.ageInfo, it.stdg_nm]
           .filter(Boolean)
           .join(" ");
@@ -145,8 +156,9 @@ const collector: Collector = {
         const regionTags = extractRegionTags(textBlob);
         if (regionTags.length === 0) regionTags.push("전국");
 
-        // 온통청년 데이터는 모두 청년 대상
-        const ageTags = Array.from(new Set(["청년", ...extractAgeTags(textBlob)]));
+        // 수집처 이름 대신 공고에 명시된 연령 조건을 사용한다.
+        const unrestricted = /^(?:연령|나이)?제한없음$/.test(it.ageInfo?.replace(/\s/g, "") || "");
+        const ageTags = extractAgeTags(unrestricted ? "전연령" : it.ageInfo);
 
         yield {
           sourceCode: "youth-v2",
@@ -154,7 +166,7 @@ const collector: Collector = {
           table: "welfare",
           title,
           category: it.polyRlmCd || "청년",
-          target: "청년",
+          target: unrestricted ? "연령 제한 없음" : it.ageInfo || "지원 대상은 원문 확인",
           description: it.polyItcnCn || null,
           benefits: it.sporCn || null,
           applyMethod: it.rqutProcCn || null,

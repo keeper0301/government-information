@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { appAdvice } from "@/lib/app-advice";
-import { questionTopic } from "@/lib/app-question";
+import { outsideRentGuide, questionTopic } from "@/lib/app-question";
 import { callGeminiNews } from "@/lib/llm/gemini-news";
 import { checkAndConsumeAiQuota } from "@/lib/quota";
 
@@ -80,4 +80,35 @@ it.each(["복지로", "전화 문의", "마감"])("%s 안내에 선택할 항목
   expect(result?.aiAvailable).toBe(false);
   expect(checkAndConsumeAiQuota).not.toHaveBeenCalled();
   expect(callGeminiNews).not.toHaveBeenCalled();
+});
+
+it.each(["2026년 청년 월세", "청년월세 보증금 2000만원", "청년월세 2026 신청 서류", "청년월세 임대차계약서 구비 방법", "청년월세 신청 서류 중 구비할 것", "청년월세 2차례 입금", "청년월세 신청 시 수원지 확인",
+  "청년월세 임대차계약서구비 방법", "청년월세 서류중구비할 것", "청년월세 신청서구비 서류"])("%s를 다른 연도나 지역의 요청으로 오인하지 않는다", text => {
+  expect(outsideRentGuide(text)).toBe(false);
+});
+
+it.each(["2027 청년월세", "27년 청년월세", "강원특별자치도 청년월세", "충청북도 청년월세", "고성군 청년월세", "서구 청년월세", "청년월세 추가 모집", "청년 월세 2차 접수", "청년월세 다음 신청 기간", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차",
+  "서구 청년월세 계약서구비", "대구 중구 청년월세 구비서류", "청년월세 서구비용 지원"])("%s에 지난 전국 모집을 적용하지 않는다", text => {
+  expect(outsideRentGuide(text)).toBe(true);
+});
+
+it.each(["청년월세 임대차계약서구비 방법", "청년 월세 신청서 구비 방법"])("%s는 서류 근거로 안내한다", input => {
+  expect(questionTopic(input)?.kind).toBe(1);
+});
+
+it.each(["청년월세와 근로장려금을 함께 받을 수 있나요?", "청년월세와 주거급여 중복 가능?", "근로장려금과 자녀장려금 동시에 받을 수 있나요?",
+  "주거급여 받으면서 청년월세도 함께 받을 수 있나요?", "청년월세 중복 수급 제한은?"])
+  ("%s는 특정 모집의 마감 여부 대신 중복 제한 확인 방법을 안내한다", async input => {
+    const topic = questionTopic(input)!;
+    expect(topic.slug).toBe("policy-duplicate-benefit-limits");
+    const result = await appAdvice(topic.slug, topic.kind, false);
+    expect(result?.answer).toContain("두 사업");
+    expect(result?.closed).toBeFalsy();
+    expect(result?.sources.length).toBeGreaterThan(0);
+  });
+
+it("중복 제출은 중복 수급으로 해석하지 않는다", () => {
+  expect(questionTopic("청년월세 서류 중복 제출해야 하나요?")).toEqual({
+    slug: "youth-rent-checklist-2026", kind: 1,
+  });
 });

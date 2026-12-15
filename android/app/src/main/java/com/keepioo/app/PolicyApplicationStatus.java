@@ -1,0 +1,72 @@
+package com.keepioo.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.provider.CalendarContract;
+import android.widget.Toast;
+import androidx.appcompat.app.AlertDialog;
+import org.json.JSONObject;
+
+final class PolicyApplicationStatus {
+    static String key(String address) { return address + "#application-completed"; }
+    private static String stageKey(String address) { return address + "#application-stage"; }
+
+    static int selected(SharedPreferences details, String address) {
+        return ApplicationStage.read(details.getInt(stageKey(address), -1), details.getBoolean(key(address), false));
+    }
+
+    static void write(SharedPreferences.Editor editor, String address, int stage) {
+        editor.putInt(stageKey(address), stage).putBoolean(key(address), ApplicationStage.applied(stage));
+    }
+
+    static void clear(SharedPreferences details, String address) {
+        details.edit().remove(address).remove(key(address)).remove(stageKey(address)).apply();
+    }
+
+    static String label(SharedPreferences details, String address) {
+        return "내 신청 상태 · " + ApplicationStage.LABELS[selected(details, address)];
+    }
+
+    static void choose(Context context, SharedPreferences details, String address, Runnable refresh) {
+        new AlertDialog.Builder(context)
+            .setTitle("내 신청 상태 변경")
+            .setSingleChoiceItems(ApplicationStage.LABELS, selected(details, address), (dialog, choice) -> {
+                var editor = details.edit();
+                write(editor, address, choice);
+                editor.apply();
+                dialog.dismiss();
+                refresh.run();
+            })
+            .setNegativeButton("취소", null)
+            .show();
+    }
+
+    static boolean closed(JSONObject facts) {
+        String date = facts.optString("deadline", "");
+        return facts.optBoolean("closed") || (ApplicationStage.calendarDay(date) >= 0
+            && date.compareTo(ApplicationStage.today(System.currentTimeMillis())) < 0);
+    }
+
+    static String sortKey(SharedPreferences details, String address, JSONObject facts) {
+        if (ApplicationStage.applied(selected(details, address)) || closed(facts)) return "2";
+        String deadline = facts.optString("deadline", "");
+        return !facts.optBoolean("unavailable") && ApplicationStage.calendarDay(deadline) >= 0
+            ? "0" + deadline : "1";
+    }
+
+    static void calendar(Context context, SavedPolicyShelf.Entry item, String date) {
+        long start = ApplicationStage.calendarDay(date);
+        if (start < 0 || date.compareTo(ApplicationStage.today(System.currentTimeMillis())) < 0) return;
+        Intent add = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, "신청 마감 · " + item.title())
+            .putExtra(CalendarContract.Events.DESCRIPTION, item.address())
+            .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 86400000L);
+        try { context.startActivity(add); }
+        catch (android.content.ActivityNotFoundException error) {
+            Toast.makeText(context, "일정을 추가할 달력 앱을 찾지 못했습니다.", Toast.LENGTH_LONG).show();
+        }
+    }
+}

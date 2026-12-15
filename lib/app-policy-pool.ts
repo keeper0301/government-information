@@ -1,28 +1,45 @@
 "use server";
 
+import { parsePeriod } from "./collectors/bizinfo-items";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "./supabase/public";
 import { getRegionMatchPatterns } from "./regions";
 import { WELFARE_EXCLUDED_FILTER } from "./listing-sources";
 import { cleanPreferences, type PolicyCard } from "./app-policy-match";
 
+type Candidate = PolicyCard & { created_at: string; source_code: string; primary_period: string | null; period: string | null };
+
+// 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
+function publicCard({ source_code, primary_period, period, ...card }: Candidate) {
+  if (source_code === "bizinfo" && card.apply_start === null && card.apply_end === null
+    && !primary_period?.trim() && period && /^20\d{2}-\d{2}-\d{2} *~ *20\d{2}-\d{2}-\d{2}$/.test(period)) {
+    const { start, end } = parsePeriod(period);
+    if (start && end) return { ...card, apply_start: start, apply_end: end };
+  }
+  return card;
+}
+
 // 공통 후보만 조회합니다. 개인 조건과 추천 순서는 서버로 전송하지 않습니다.
 const readPool = unstable_cache(async (region: string, category: string, today: string, latestOnly: boolean) => {
   const client = createPublicClient();
   function baseQuery(scope: string) {
     let query = client.from("welfare_programs")
-      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level")
+      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe")
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null)
       .or("apply_end.is.null,apply_end.gte." + today);
     if (category) query = query.eq("category", category);
     if (scope === "전국") query = query.or("region.eq.전국");
-    else if (scope) query = query.or(getRegionMatchPatterns(scope).map(pattern => "region.ilike." + pattern + "%").join(","));
+    else if (scope) {
+      // 허용 목록에서 확인한 시도 이름만 사용한다. 쉼표는 지역 구분자다.
+      const names = getRegionMatchPatterns(scope).join("|");
+      query = query.filter("region", "match", "(^|,)[[:space:]]*(" + names + ")");
+    }
     return query;
   }
   async function read(scope: string) {
     const { data, error } = await baseQuery(scope).order("created_at", { ascending: false }).order("id").limit(60);
     if (error) throw new Error("추천 후보를 불러오지 못했습니다.");
-    return data as (PolicyCard & { created_at: string })[];
+    return data as Candidate[];
   }
   const groups = await Promise.all((region && region !== "전국" ? [region, "전국"] : [region]).map(read));
   // 목록을 잘라낸 경우에만 대상별 대표 정책을 추가합니다. 알림은 신규 자료만 사용합니다.
@@ -39,8 +56,9 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
       groups.push(extra.data as typeof groups[number]);
     }
   }
-  return [...new Map(groups.flat().map(card => [card.id, card])).values()];
-}, ["app-policy-pool-v5"], { revalidate: 300 });
+  return [...new Map(groups.flat().map(card => [card.id, card])).values()]
+    .map(publicCard).filter(card => !card.apply_end || card.apply_end >= today);
+}, ["app-policy-pool-v7"], { revalidate: 300 });
 
 export async function policyPool(region: string, category: string, latestOnly = false) {
   const valid = cleanPreferences({ 지역: region, 분야: category });

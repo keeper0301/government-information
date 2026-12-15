@@ -7,8 +7,8 @@ android {
         applicationId "com.keepioo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 13
+        versionName "2.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,7 +17,24 @@ android {
         }
     }
     buildTypes {
+        debug {
+            resValue 'string', 'news_interstitial_id', 'ca-app-pub-3940256099942544/1033173712'
+            resValue 'string', 'policy_list_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'policy_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            manifestPlaceholders.adMobAppId = 'ca-app-pub-3940256099942544~3347511713'
+            resValue 'string', 'news_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'news_detail_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+            resValue 'string', 'home_banner_id', 'ca-app-pub-3940256099942544/9214589741'
+        }
         release {
+            resValue 'string', 'news_interstitial_id', 'ca-app-pub-5310204530716694/6970856469'
+            // 새 광고 단위가 등록된 경우에만 해당 위치에서 운영 광고를 요청합니다.
+            resValue 'string', 'policy_list_banner_id', 'ca-app-pub-5310204530716694/5364588761'
+            resValue 'string', 'policy_detail_banner_id', 'ca-app-pub-5310204530716694/1048445945'
+            manifestPlaceholders.adMobAppId = 'ca-app-pub-5310204530716694~2362903360'
+            resValue 'string', 'news_banner_id', 'ca-app-pub-5310204530716694/5619622098'
+            resValue 'string', 'news_detail_banner_id', 'ca-app-pub-5310204530716694/4475561817'
+            resValue 'string', 'home_banner_id', 'ca-app-pub-5310204530716694/7056446944'
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -31,10 +48,13 @@ repositories {
 }
 
 dependencies {
+    implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
@@ -51,4 +71,39 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// 시작 설정이나 첫 화면 파일이 빠진 앱은 출시용으로 만들 수 없습니다.
+def verifyReleaseStartup = tasks.register('verifyReleaseStartup') {
+    doLast {
+        def config = file('src/main/assets/capacitor.config.json')
+        def shell = file('src/main/assets/public/index.html')
+        if (!config.isFile() || !shell.isFile() || shell.length() == 0) {
+            throw new GradleException('앱 시작 파일이 없습니다. 저장소에서 cap copy android를 실행하세요.')
+        }
+        // 시작 파일 복사만으로는 공유 기능이 등록되지 않으므로 출시 전에 별도로 확인합니다.
+        def registry = file('src/main/assets/capacitor.plugins.json')
+        if (!registry.isFile()) {
+            throw new GradleException('공유 기능 등록 파일이 없습니다. 저장소에서 cap update android를 실행하세요.')
+        }
+        def plugins = new groovy.json.JsonSlurper().parse(registry)
+        if (!(plugins instanceof List) || !plugins.every { it instanceof Map && it.classpath instanceof String }
+            || !plugins.any { it.classpath == 'com.capacitorjs.plugins.share.SharePlugin' }) {
+            throw new GradleException('공유 기능 등록이 올바르지 않습니다. cap update android를 다시 실행하세요.')
+        }
+        if (!plugins.any { it.classpath == 'com.capacitorjs.plugins.splashscreen.SplashScreenPlugin' }) {
+            throw new GradleException('시작 화면 기능이 등록되지 않았습니다. cap update android를 다시 실행하세요.')
+        }
+        // 다른 앱에서 복사한 설정이 같은 웹 주소를 사용해도 출시 전에 차단합니다.
+        def settings = new groovy.json.JsonSlurper().parse(config)
+        if (settings?.appId != android.defaultConfig.applicationId) {
+            throw new GradleException('시작 설정의 앱 식별자가 안드로이드 앱과 다릅니다. cap copy android를 다시 실행하세요.')
+        }
+        if (settings?.server?.url != 'https://www.keepioo.com') {
+            throw new GradleException('앱 시작 주소가 키피오 운영 사이트와 다릅니다. cap copy android를 다시 실행하세요.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn verifyReleaseStartup
 }

@@ -29,6 +29,18 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
     expect(content.indexOf("임대차계약서")).toBeGreaterThan(content.indexOf("마감된 모집입니다"));
     expect(content).not.toContain("상담 1회 사용");
     expect(host.querySelector('a[href^="https://"]')).toBeTruthy();
+    expect(content).toContain("별도 서울시 사업");
+    for (const question of ["서울시 청년월세 서류", "전주시 청년 월세 마감", "2027년 청년월세 신청", "내년 청년 월세 서류", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차"]) {
+      await act(async () => {
+        set.call(input, question);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => host.querySelector("button")!.click());
+      expect(host.textContent).not.toContain("마감된 모집입니다");
+      expect(host.textContent).not.toContain("임대차계약서");
+      expect(host.textContent).toContain("전국 사업의 2026년 신규 모집");
+      expect(host.querySelector('a[href="/welfare"]')).toBeTruthy();
+    }
   } finally {
     act(() => root.unmount());
     host.remove();

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EDITORIAL_NEWS } from "@/lib/editorial-news-data";
-
 const state = vi.hoisted(() => ({ published: false, adsReview: true }));
 vi.mock("@/lib/adsense-review-mode", () => ({ get ADSENSE_REVIEW_MODE() { return state.adsReview; } }));
 vi.mock("@/lib/editorial-news", async () => {
@@ -22,6 +21,20 @@ vi.mock("@/lib/policy-guides", () => ({ getGuides: async () => [] }));
 afterEach(() => { state.published = false; state.adsReview = true; });
 
 describe("재심사 정책뉴스 화면", () => {
+  it("휴대폰에서 조건을 건너뛰고 검색 결과 또는 빈 결과 안내로 이동한다", async () => {
+    const { EditorialNewsIndex } = await import("@/components/news/editorial-news-pages");
+    for (const filters of [{}, { q: "검색결과없는문구123" }]) {
+      const html = renderToStaticMarkup(<EditorialNewsIndex articles={[EDITORIAL_NEWS[0]]} filters={filters} />);
+      const jump = html.indexOf('href="#news-results"');
+      const region = html.indexOf('aria-label="뉴스 지역 필터"');
+      const target = html.indexOf('id="news-results"');
+      expect(jump).toBeGreaterThan(-1);
+      expect(region).toBeGreaterThan(jump);
+      expect(target).toBeGreaterThan(region);
+      expect(html.indexOf('role="status"')).toBeGreaterThan(target);
+    }
+  });
+
   it("정정한 글은 정정 사유와 수정 시각을 표시하고 최초 발행일을 유지한다", async () => {
     state.published = true;
     const { EditorialNewsDetail } = await import("@/components/news/editorial-news-pages");
@@ -85,13 +98,17 @@ describe("재심사 정책뉴스 화면", () => {
   });
   it("승인된 목록과 상세에는 자체 안내와 공식 출처가 나온다", async () => {
     state.published = true;
-    const { EditorialNewsIndex, EditorialNewsDetail, EditorialNewsCards } = await import("@/components/news/editorial-news-pages");
+    const { EditorialNewsIndex, EditorialNewsDetail, EditorialNewsCards, UnreviewedNewsNotice } = await import("@/components/news/editorial-news-pages");
     expect(renderToStaticMarkup(<EditorialNewsIndex />)).toContain(EDITORIAL_NEWS[0].title);
     // 보호: 최초 발행일 유지. 실패: 확인일을 카드 날짜로 사용. 이유: 상세 검사로는 목록 누락을 못 잡음. 별도 시험 구조: 없음.
     const card = renderToStaticMarkup(<EditorialNewsCards articles={[EDITORIAL_NEWS[0]]} />);
     expect(card).toContain('2026년 10월 5일');
     expect(card).not.toContain('2026년 10월 9일');
     const html = renderToStaticMarkup(await EditorialNewsDetail({ article: EDITORIAL_NEWS[0] }));
+    expect(html).toContain(`"mainEntityOfPage":"https://www.keepioo.com/news/${EDITORIAL_NEWS[0].slug}"`);
+    expect(card).not.toContain("공유하기");
+    expect(renderToStaticMarkup(<UnreviewedNewsNotice />)).not.toContain("공유하기");
+    expect(html.match(/>공유하기<\/button>/g)).toHaveLength(1);
     expect(html).toContain("키피오 발행·검수일");
     expect(html).toContain("할인 안내문을 붙이기 전에 확인할 순서");
     expect(html).toContain("상권별 발표 혜택 비교");
@@ -124,4 +141,60 @@ it.each([true, false])("광고 심사 상태 %s에서도 검색 검수 기준을
   state.published = true;
   expect((await detail.generateMetadata({ params: Promise.resolve({ slug: EDITORIAL_NEWS[0].slug }) })).robots)
     .toEqual({ index: true, follow: true });
+});
+
+it("바로가기는 방문 기록을 만들지 않고 결과에 초점을 둔다", async () => {
+  const { NewsResultsLink } = await import("@/components/news/news-results-link");
+  const { createRoot } = await import("react-dom/client");
+  const { act } = await import("react");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  try {
+    await act(async () => root.render(<><NewsResultsLink /><div id="news-results" tabIndex={-1} /></>));
+    const results = host.querySelector<HTMLElement>("#news-results")!;
+    results.scrollIntoView = vi.fn();
+    const tap = new MouseEvent("click", { bubbles: true, cancelable: true });
+    host.querySelector("a")!.dispatchEvent(tap);
+    expect(tap.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(results);
+    expect(results.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+const sendArticle = vi.hoisted(() => vi.fn());
+vi.mock("@capacitor/share", () => ({ Share: { share: sendArticle } }));
+it("기사 공유를 연속으로 눌러도 한 번만 열고 취소 후 다시 공유한다", async () => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { EditorialNewsDetail } = await import("@/components/news/editorial-news-pages");
+  const article = EDITORIAL_NEWS[0];
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const previous = location.href;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+  history.replaceState({}, "", "/news/" + article.slug + "?from=private#detail");
+  let cancel!: () => void;
+  sendArticle.mockReturnValueOnce(new Promise((_, reject) => { cancel = () => reject(new Error("취소")); }));
+  try {
+    const detail = await EditorialNewsDetail({ article });
+    await act(async () => root.render(detail));
+    const button = Array.from(host.querySelectorAll("button")).find(b => b.textContent === "공유하기")!;
+    await act(async () => { button.click(); await vi.waitFor(() => expect(sendArticle).toHaveBeenCalled()); });
+    await act(async () => { button.click(); await vi.dynamicImportSettled(); });
+    expect(sendArticle).toHaveBeenCalledTimes(1);
+    expect(sendArticle).toHaveBeenCalledWith(expect.objectContaining({ url: "https://www.keepioo.com/news/" + article.slug }));
+    await act(async () => cancel());
+    await act(async () => { button.click(); await vi.dynamicImportSettled(); });
+    await vi.waitFor(() => expect(sendArticle).toHaveBeenCalledTimes(2));
+  } finally {
+    act(() => root.unmount());
+    history.replaceState({}, "", previous);
+    vi.unstubAllGlobals();
+  }
 });

@@ -1,3 +1,4 @@
+import { NewsResultsLink } from "./news-results-link";
 import Link from "next/link";
 import type { EditorialNews } from "@/lib/editorial-news-data";
 import { BENEFIT_TAGS } from "@/lib/tags/taxonomy";
@@ -18,6 +19,7 @@ export function EditorialNewsFilters({ articles, filters, counts }: { articles: 
       {selected.status && <input type="hidden" name="status" value={selected.status} />}
       <button type="submit" className="min-h-11 px-5 rounded-xl bg-blue-600 text-white font-semibold">검색</button>
       <Link href="/news" className="min-h-11 px-3 inline-flex items-center text-blue-600 underline">전체 보기</Link>
+      <NewsResultsLink />
     </form>
     <section aria-label="뉴스 분야 필터" className="mb-6 bg-white rounded-2xl border border-grey-100 p-5">
       <h2 className="text-lg font-bold mb-4">분야로 찾기</h2>

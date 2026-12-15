@@ -50,13 +50,23 @@ it("이전 지역·분야를 복원하고 개인 조건은 서버 요청에서 �
   try {
     await act(async () => root.render(<AppPolicyHome />));
     expect(host.textContent).toContain(card.title);
+    const panel = host.querySelector<HTMLElement>('section[aria-label="맞춤 정책"]')!;
+    const show = vi.fn();
+    panel.scrollIntoView = show;
+    expect(document.activeElement).not.toBe(panel);
     await click("조건 변경");
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(panel);
     host.querySelector<HTMLSelectElement>('[name="가구"]')!.value = "한부모";
     await click("이 기기에 저장하고 추천 보기");
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(show).toHaveBeenLastCalledWith({ block: "start", behavior: "instant" });
     expect(policyPool).toHaveBeenLastCalledWith("서울", "주거");
     expect(host.textContent).toContain("한부모");
     await click("조건 변경");
+    const before = show.mock.calls.length;
     await click("추천 조건 지우기");
+    expect(show).toHaveBeenCalledTimes(before + 1);
     expect([...host.querySelectorAll("select")].every(field => !field.value)).toBe(true);
     expect(localStorage.getItem("keepioo:app-preferences:v1")).toBe("{}");
   } finally { act(() => root.unmount()); host.remove(); }
@@ -104,4 +114,39 @@ it("접수 시작 전에는 시작일과 마감일을 함께 안내한다", asyn
     await act(async () => root.render(<AppPolicyHome />));
     expect(host.textContent).toContain("접수 예정 2026-12-16 · 마감 2026-12-18");
   } finally { act(() => root.unmount()); }
+});
+
+it.each(["자동", "wheel", "touchmove", "keydown"])("결과가 늦을 때 화면 이동 원인을 구분한다 %s", async input => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("scrollY", 100);
+  let finish!: () => void;
+  vi.mocked(policyPool).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ cards: [], today });
+  }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  document.body.append(host);
+  try {
+    await act(async () => root.render(<AppPolicyHome />));
+    const panel = host.querySelector<HTMLElement>('section[aria-label="맞춤 정책"]')!;
+    const show = vi.fn();
+    panel.scrollIntoView = show;
+    host.querySelector<HTMLSelectElement>('[name="지역"]')!.value = "서울";
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    if (input !== "자동") window.dispatchEvent(new Event(input));
+    vi.stubGlobal("scrollY", 500);
+    await act(async () => finish());
+    expect(panel.textContent).toContain("일치하는 정책을 찾지 못했어요");
+    expect(show).toHaveBeenCalledTimes(input === "자동" ? 1 : 0);
+    expect(document.activeElement === panel).toBe(input === "자동");
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("두 번째 시도도 추천하되 경기도 광주시를 광주광역시로 보지 않는다", () => {
+  const cards = [{ ...card, region: "경기도 광주시, 울산광역시 남구" }];
+  expect(rankPolicies(cards, { 지역: "울산" }, today)).toHaveLength(1);
+  expect(rankPolicies(cards, { 지역: "경기" }, today)).toHaveLength(1);
+  expect(rankPolicies(cards, { 지역: "전남광주통합특별시" }, today)).toHaveLength(0);
+  expect(rankPolicies([{ ...card, region: "광주시,광주광역시 북구" }],
+    { 지역: "전남광주통합특별시" }, today)).toHaveLength(1);
 });
