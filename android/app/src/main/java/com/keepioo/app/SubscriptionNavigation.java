@@ -22,6 +22,9 @@ final class SubscriptionNavigation {
             if (window.top !== window || window.keepioPurchaseNavigationInstalled) return;
             window.keepioPurchaseNavigationInstalled = true;
             const selector = 'a[href], form[action], button[formaction], input[formaction]';
+            // 앱에서는 가격 페이지로 이어질 수 있는 신청서 초안 버튼도 숨깁니다.
+            const paidLink = path => /^\\/(pricing|checkout)(\\/|$)/.test(path) ||
+                /^\\/(welfare|loan)\\/[^/]+\\/draft\\/?$/.test(path);
             const isPurchase = (value) => {
                 if (!value) return false;
                 try {
@@ -30,12 +33,12 @@ final class SubscriptionNavigation {
                     if (host === 'tosspayments.com' || host.endsWith('.tosspayments.com')) return true;
                     if (host !== 'keepioo.com' && host !== 'www.keepioo.com') return false;
                     const path = decodeURIComponent(url.pathname).toLowerCase();
-                    if (/^\\/(pricing|checkout)(\\/|$)/.test(path)) return true;
+                    if (paidLink(path)) return true;
                     const next = url.searchParams.get('next');
                     if (next) {
                         const target = new URL(next, url);
                         return /^(www\\.)?keepioo\\.com$/.test(target.hostname) &&
-                            /^\\/(pricing|checkout)(\\/|$)/.test(decodeURIComponent(target.pathname).toLowerCase());
+                            paidLink(decodeURIComponent(target.pathname).toLowerCase());
                     }
                 } catch {}
                 return false;

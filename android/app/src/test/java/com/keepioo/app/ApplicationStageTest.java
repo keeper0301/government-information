@@ -1,0 +1,28 @@
+package com.keepioo.app;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ApplicationStageTest {
+    @Test public void oldBackupKeepsBothStates() {
+        assertEquals("신청 전", ApplicationStage.LABELS[ApplicationStage.read(-1, false)]);
+        assertEquals("신청 완료", ApplicationStage.LABELS[ApplicationStage.read(-1, true)]);
+        assertEquals(2, ApplicationStage.read(100, true));
+    }
+
+    @Test public void allStagesSurviveRestore() {
+        for (int i = 0; i < 5; i++) {
+            assertEquals(i, ApplicationStage.read(i, ApplicationStage.applied(i)));
+            assertEquals(i >= 2, ApplicationStage.applied(i));
+        }
+    }
+
+    @Test public void calendarDayUsesUtcAndExpiryUsesKorea() {
+        long start = ApplicationStage.calendarDay("2026-12-18");
+        assertEquals(0, start % 86400000L);
+        assertEquals("2026-12-17", ApplicationStage.today(start - 9 * 3600000L - 1));
+        assertEquals("2026-12-18", ApplicationStage.today(start - 9 * 3600000L));
+        assertEquals(-1, ApplicationStage.calendarDay("2026-02-29"));
+        assertEquals(-1, ApplicationStage.calendarDay(null));
+    }
+}

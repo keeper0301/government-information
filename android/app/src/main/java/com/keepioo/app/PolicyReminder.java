@@ -34,14 +34,20 @@ public final class PolicyReminder extends BroadcastReceiver {
     }
 
     static Intent settingsIntent(Context context) {
+        return settingsIntent(context, CHANNEL);
+    }
+
+    // 휴대폰 전체 알림이 꺼져 있으면 앱 설정을, 특정 알림만 꺼져 있으면 해당 항목을 엽니다.
+    static Intent settingsIntent(Context context, String channelId) {
         if (Build.VERSION.SDK_INT < 26) return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.fromParts("package", context.getPackageName(), null));
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
-        if (manager.areNotificationsEnabled() && channelBlocked(manager)) {
+        var channel = manager.getNotificationChannel(channelId);
+        if (manager.areNotificationsEnabled() && channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
             settings.setAction(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL);
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channelId);
         }
         return settings;
     }
@@ -54,6 +60,17 @@ public final class PolicyReminder extends BroadcastReceiver {
 
     static String enabledDate(Context context, String address) {
         return store(context).getString(address, null);
+    }
+
+    // 이미 예약한 날짜가 새 공고와 다르면 알림을 해제합니다.
+    static void checkChange(Context context, String address, org.json.JSONObject data) {
+        String enabled = enabledDate(context, address);
+        if (enabled == null) return;
+        String date = data.isNull("deadline") ? null : data.optString("deadline");
+        if (ReminderWindow.canUseDate(enabled, date, data.optBoolean("closed"))) return;
+        cancel(context, address);
+        android.widget.Toast.makeText(context, "정책 일정이 바뀌어 기존 마감 알림을 취소했습니다.",
+            android.widget.Toast.LENGTH_LONG).show();
     }
 
     static boolean schedule(Context context, String address, String deadline) {
@@ -112,13 +129,13 @@ public final class PolicyReminder extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
             || Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
-            // 업데이트 뒤에도 이 기기에서 사용자가 이미 예약한 미래 알림을 복구합니다.
+            // 재부팅이나 업데이트로 놓친 알림은 아직 마감 전날일 때만 복구합니다.
             SharedPreferences saved = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE);
             for (var entry : store(context).getAll().entrySet()) {
                 if (!(entry.getValue() instanceof String) || PolicyLinks.detail(entry.getKey()) == null) continue;
                 String date = (String) entry.getValue();
-                long time = reminderTime(date);
-                if (saved.contains(entry.getKey()) && time > System.currentTimeMillis()) {
+                long time = ReminderWindow.restoreAt(reminderTime(date), System.currentTimeMillis());
+                if (saved.contains(entry.getKey()) && time >= 0) {
                     register(context, entry.getKey(), date, time);
                 } else cancel(context, entry.getKey());
             }
@@ -129,7 +146,7 @@ public final class PolicyReminder extends BroadcastReceiver {
         String date = intent.getStringExtra(DEADLINE);
         if (address == null || date == null || !date.equals(enabledDate(context, address))) return;
         String title = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE).getString(address, null);
-        if (!permitted(context) || title == null || System.currentTimeMillis() >= reminderTime(date) + 15 * 60 * 60 * 1000L) {
+        if (!permitted(context) || title == null || ReminderWindow.restoreAt(reminderTime(date), System.currentTimeMillis()) < 0) {
             cancel(context, address);
             return;
         }

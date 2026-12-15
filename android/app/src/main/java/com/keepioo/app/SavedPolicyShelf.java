@@ -1,5 +1,4 @@
 package com.keepioo.app;
-
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
@@ -13,7 +12,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -21,7 +20,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 final class SavedPolicyShelf {
     record Entry(String address, String title) {}
     private final MainActivity activity;
@@ -34,7 +32,6 @@ final class SavedPolicyShelf {
     private final ScrollView view;
     private final LinearLayout rows;
     private final SavedPolicyBackup backup;
-
     SavedPolicyShelf(MainActivity activity, Consumer<String> open) {
         this.activity = activity;
         this.open = open;
@@ -44,7 +41,7 @@ final class SavedPolicyShelf {
             Runnable action = onPermissionGranted;
             onPermissionGranted = null;
             if (granted && action != null) action.run();
-            else refresh();
+            else Toast.makeText(activity, "알림을 켜려면 휴대폰 알림 권한을 허용해 주세요.", Toast.LENGTH_LONG).show();
         });
         notificationSettings = activity.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> refresh());
         view = new ScrollView(activity);
@@ -57,18 +54,17 @@ final class SavedPolicyShelf {
         view.setBackgroundColor(Color.WHITE);
         backup = new SavedPolicyBackup(activity, saved, details, this::refresh);
     }
-
     View view() { return view; }
     boolean contains(String address) { return address != null && saved.contains(address); }
-
     void toggle(String address, String title) {
         if (contains(address)) {
             saved.edit().remove(address).apply();
-            details.edit().remove(address).remove(PolicyApplicationStatus.key(address)).apply();
+            PolicyApplicationStatus.clear(details, address);
+            PolicyWatchJob.disable(activity, address);
             PolicyReminder.cancel(activity, address);
         } else saved.edit().putString(address, title == null || title.trim().isEmpty() ? address : title).apply();
+        PolicyWidget.refresh(activity);
     }
-
     void remember(String address, String title) {
         if (title == null || title.trim().isEmpty()) return;
         JSONArray next = new JSONArray();
@@ -83,34 +79,35 @@ final class SavedPolicyShelf {
         }
         details.edit().putString("recent", next.toString()).apply();
     }
-
     void updateDetails(String address, JSONObject data) {
         if (!contains(address)) return;
-        String date = data.isNull("deadline") ? null : data.optString("deadline", null);
-        String enabled = PolicyReminder.enabledDate(activity, address);
-        if (enabled != null && (data.optBoolean("closed") || !Objects.equals(date, enabled))) {
-            PolicyReminder.cancel(activity, address);
-            Toast.makeText(activity, "정책 일정이 바뀌어 기존 마감 알림을 취소했습니다.", Toast.LENGTH_LONG).show();
-        }
+        PolicyReminder.checkChange(activity, address, data);
+        if (Objects.equals(details.getString(address, null), data.toString())) return;
         details.edit().putString(address, data.toString()).apply();
+        if (view.getVisibility() == View.VISIBLE) refresh(); else PolicyWidget.refresh(activity);
     }
-
     void markUnavailable(String address) {
         if (!contains(address)) return;
         try { updateDetails(address, new JSONObject().put("unavailable", true)); }
         catch (org.json.JSONException ignored) { /* 저장 자료의 제목과 주소는 유지합니다. */ }
     }
     void refresh() {
+        PolicyWidget.refresh(activity);
         rows.removeAllViews();
-        text("저장한 정책", 24);
         text("이 기기에 저장됩니다.", 15);
         List<Entry> entries = new ArrayList<>();
         saved.getAll().forEach((address, value) -> {
             if (PolicyLinks.detail(address) != null && value instanceof String) entries.add(new Entry(address, (String) value));
         });
+        text("저장한 정책 " + entries.size() + "건", 24);
         entries.sort(Comparator.comparing((Entry item) -> PolicyApplicationStatus.sortKey(details, item.address(), facts(item.address())))
             .thenComparing(Entry::title));
-        if (!entries.isEmpty() && !PolicyReminder.permitted(activity))
+        button(PolicyDigestSettings.label(activity), () -> PolicyDigestSettings.show(activity, this::askPermission, this::refresh));
+        boolean allOff = !activity.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+        if (allOff || !PolicyDigestSettings.allowed(activity))
+            button(allOff ? "키피오 알림이 꺼져 있어요 · 설정 열기" : "새 정책 알림 · 휴대폰 설정 열기", () -> notificationSettings.launch(
+                PolicyReminder.settingsIntent(activity, PolicyDigestJob.CHANNEL)));
+        if (!allOff && !entries.isEmpty() && !PolicyReminder.permitted(activity))
             button("마감 알림이 꺼져 있어요 · 설정 열기", () -> notificationSettings.launch(PolicyReminder.settingsIntent(activity)));
         if (entries.isEmpty()) text("정책 상세에서 ‘이 정책 저장’을 눌러 보세요.", 16);
         for (Entry item : entries) {
@@ -121,16 +118,23 @@ final class SavedPolicyShelf {
                 PolicyApplicationStatus.choose(activity, details, item.address(), this::refresh));
             String deadline = facts.isNull("deadline") ? null : facts.optString("deadline", null);
             if (facts.optBoolean("unavailable")) text("공식 공고를 다시 확인해야 합니다.", 14);
-            else if (facts.optBoolean("closed")) text("신청 마감", 14);
-            else if (deadline != null) text("확인된 마감일 " + deadline, 14);
+            else if (PolicyApplicationStatus.closed(facts)) text("신청 마감", 14);
+            else if (ApplicationStage.calendarDay(deadline) >= 0) button("마감 " + deadline + " · 달력에 추가", () -> PolicyApplicationStatus.calendar(activity, item, deadline));
             else text("신청 기간은 공식 공고에서 확인하세요.", 14);
             if (facts.optJSONArray("documents") != null && facts.optJSONArray("documents").length() > 0) {
-                button("준비 서류 확인", () -> checklist(item, facts.optJSONArray("documents")));
+                button("준비 서류 확인", () -> PolicyFollow.checklist(activity, details, item.address(), facts.optJSONArray("documents")));
+            }
+            if (PolicyApplicationStatus.closed(facts) && !ApplicationStage.applied(PolicyApplicationStatus.selected(details, item.address())))
+                button("지난 공고 · 다음 모집 찾기", () -> PolicyFollow.search(activity, item.title(), open));
+            if (PolicyLinks.compareType(item.address()) != null) {
+                boolean watching = PolicyWatchJob.watches(activity).contains(item.address());
+                button(watching ? "공고 변경 알림 끄기" : "공고 변경 알림 받기", () ->
+                    PolicyFollow.toggle(activity, item.address(), this::askPermission, this::refresh));
             }
             if (PolicyReminder.enabledDate(activity, item.address()) != null) {
                 button("마감 알림 끄기", () -> { PolicyReminder.cancel(activity, item.address()); refresh(); });
-            } else if (!facts.optBoolean("closed") && !facts.optBoolean("unavailable") && PolicyReminder.schedulable(deadline)) {
-                button("마감 전날 알림 받기", () -> enableReminder(item, deadline));
+            } else if (!PolicyApplicationStatus.closed(facts) && !facts.optBoolean("unavailable") && PolicyReminder.schedulable(deadline)) {
+                button("마감 전날 알림 받기", () -> askPermission(() -> enableReminder(item, deadline)));
             }
         }
         List<Entry> welfare = entries.stream().filter(item -> "welfare".equals(PolicyLinks.compareType(item.address()))).collect(java.util.stream.Collectors.toList());
@@ -152,31 +156,22 @@ final class SavedPolicyShelf {
         button("백업 파일에서 복원", backup::importFile);
         button("신청 일정 달력", () -> open.accept(PolicyLinks.SITE + "/calendar"));
     }
-
-    private void enableReminder(Entry item, String deadline) {
+    private void askPermission(Runnable action) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            onPermissionGranted = () -> enableReminder(item, deadline);
+            onPermissionGranted = action;
             permission.launch(Manifest.permission.POST_NOTIFICATIONS);
             return;
         }
-        if (!PolicyReminder.schedule(activity, item.address(), deadline))
+        action.run();
+    }
+    private void enableReminder(Entry item, String deadline) {
+        JSONObject latest = facts(item.address());
+        if (!contains(item.address()) || !ReminderWindow.canUseDate(deadline, latest.optString("deadline"), PolicyApplicationStatus.closed(latest))
+            || !PolicyReminder.schedule(activity, item.address(), deadline))
             Toast.makeText(activity, "알림 설정과 마감일을 확인해 주세요.", Toast.LENGTH_LONG).show();
         refresh();
     }
-    private void checklist(Entry item, JSONArray documents) {
-        String[] labels = new String[documents.length()];
-        boolean[] checked = new boolean[documents.length()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = documents.optString(i);
-            checked[i] = details.getBoolean(item.address() + "#document=" + labels[i], false);
-        }
-        new AlertDialog.Builder(activity).setTitle("준비 서류")
-            .setMultiChoiceItems(labels, checked, (dialog, index, value) ->
-                details.edit().putBoolean(item.address() + "#document=" + labels[index], value).apply())
-            .setPositiveButton("닫기", null).show();
-    }
-
     private JSONObject facts(String address) {
         try { return new JSONObject(details.getString(address, "{}")); } catch (Exception error) { return new JSONObject(); }
     }

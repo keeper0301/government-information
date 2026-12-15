@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/policy_panel" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="vertical" android:padding="12dp" android:background="#163865">
+    <TextView android:id="@+id/policy_date" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="키피오 · 마감 일정" android:textColor="#B8E5FF" android:textSize="14sp" />
+    <TextView android:id="@+id/policy_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:maxLines="2" android:ellipsize="end" android:textStyle="bold"
+        android:text="저장한 정책의 가까운 마감일" android:textColor="#FFFFFF" android:textSize="16sp" />
+</LinearLayout>

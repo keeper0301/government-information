@@ -81,6 +81,16 @@ def verifyReleaseStartup = tasks.register('verifyReleaseStartup') {
         if (!config.isFile() || !shell.isFile() || shell.length() == 0) {
             throw new GradleException('앱 시작 파일이 없습니다. 저장소에서 cap copy android를 실행하세요.')
         }
+        // 시작 파일 복사만으로는 공유 기능이 등록되지 않으므로 출시 전에 별도로 확인합니다.
+        def registry = file('src/main/assets/capacitor.plugins.json')
+        if (!registry.isFile()) {
+            throw new GradleException('공유 기능 등록 파일이 없습니다. 저장소에서 cap update android를 실행하세요.')
+        }
+        def plugins = new groovy.json.JsonSlurper().parse(registry)
+        if (!(plugins instanceof List) || !plugins.every { it instanceof Map && it.classpath instanceof String }
+            || !plugins.any { it.classpath == 'com.capacitorjs.plugins.share.SharePlugin' }) {
+            throw new GradleException('공유 기능 등록이 올바르지 않습니다. cap update android를 다시 실행하세요.')
+        }
         def settings = new groovy.json.JsonSlurper().parse(config)
         if (settings?.server?.url != 'https://www.keepioo.com') {
             throw new GradleException('앱 시작 주소가 키피오 운영 사이트와 다릅니다. cap copy android를 다시 실행하세요.')

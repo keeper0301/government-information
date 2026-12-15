@@ -43,7 +43,7 @@ public class MainActivity extends BridgeActivity {
         });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (shelf.view().getVisibility() == View.VISIBLE) showWeb();
+                if (shelf.view().getVisibility() == View.VISIBLE) showWeb(true);
                 else if (website.canGoBack()) {
                     var history = website.copyBackForwardList();
                     var previous = history.getItemAtIndex(history.getCurrentIndex() - 1);
@@ -83,6 +83,7 @@ public class MainActivity extends BridgeActivity {
 
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (failedAddress == null) readPolicyDetails(view, url);
                 restoreScroll(view, url);
             }
 
@@ -96,7 +97,7 @@ public class MainActivity extends BridgeActivity {
                 visibleAddress = url;
                 layout.select(visibleAddress);
                 updateSaveButton(url);
-                layout.banner.update(url);
+                layout.banner.update(shelf.view().getVisibility() == View.VISIBLE ? null : url);
                 view.postDelayed(() -> {
                     readPolicyDetails(view, url);
                     restoreScroll(view, url);
@@ -138,16 +139,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void open(String address) {
-        showWeb();
-        if (!address.equals(website.getUrl()) || failedAddress != null) website.loadUrl(address);
+        boolean navigate = !address.equals(website.getUrl()) || failedAddress != null;
+        showWeb(!navigate);
+        if (navigate) website.loadUrl(address);
     }
-
-    private void showWeb() {
+    private void showWeb(boolean restore) {
         layout.showShelf(false);
-        layout.banner.update(website.getUrl());
+        // 새 화면을 열 때는 이전 화면의 광고를 다시 요청하지 않습니다.
+        layout.banner.update(restore ? website.getUrl() : null);
         layout.select(visibleAddress);
     }
-
     private void showShelf() {
         shelf.refresh();
         layout.showShelf(true);
@@ -181,7 +182,7 @@ public class MainActivity extends BridgeActivity {
         shelf.remember(policy, view.getTitle());
         if (!shelf.contains(policy)) return;
         view.evaluateJavascript("document.querySelector('[data-keepio-policy-facts]')?.getAttribute('data-keepio-policy-facts') ?? null", value -> {
-            if (!Objects.equals(address, view.getUrl())) return;
+            if (value == null || !Objects.equals(address, view.getUrl())) return;
             try {
                 Object raw = new org.json.JSONTokener(value).nextValue();
                 if (!(raw instanceof String)) return;
@@ -190,7 +191,6 @@ public class MainActivity extends BridgeActivity {
             } catch (org.json.JSONException ignored) { /* 확인할 수 없는 자료는 저장하지 않습니다. */ }
         });
     }
-
     private void restoreScroll(WebView view, String address) {
         if (restoreAddress == null || !restoreAddress.equals(address) || !address.equals(view.getUrl())) return;
         if (view.getContentHeight() <= 0) return;

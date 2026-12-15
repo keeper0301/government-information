@@ -1,0 +1,28 @@
+package com.keepioo.app;
+
+import java.util.HashSet;
+import java.util.Set;
+
+final class ReadingGate {
+    private final Set<String> articles = new HashSet<>();
+
+    // 첫 기사를 읽은 뒤 다른 기사의 끝에 도달했을 때부터 준비합니다.
+    boolean shouldPrepare(String path, String previousAddress) {
+        if (!returnsToNews(previousAddress)) return false;
+        return articles.size() >= 2 || (articles.size() == 1 && !articles.contains(path));
+    }
+
+    static boolean returnsToNews(String url) {
+        return url != null && url.matches("https://www[.]keepioo[.]com/news/?(?:[?]page=[1-9][0-9]{0,7})?");
+    }
+
+    boolean consume(String path, boolean ready) {
+        // 준비가 늦어져도 세 편까지만 기억하고 다음 목록 복귀 때 다시 확인합니다.
+        if (articles.size() < 3) articles.add(path);
+        if (articles.size() < 3 || !ready) return false;
+        articles.clear();
+        return true;
+    }
+
+    void clear() { articles.clear(); }
+}

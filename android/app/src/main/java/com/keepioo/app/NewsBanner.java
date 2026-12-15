@@ -44,7 +44,7 @@ final class NewsBanner {
     private String pageAddress;
     private String contentCheck;
     private boolean contentReached;
-    private boolean checkingContent;
+    private final ScrollCheck scrollCheck = new ScrollCheck();
     private int unitResource;
     private boolean requestedConsent;
     private boolean initializing;
@@ -101,13 +101,12 @@ final class NewsBanner {
         }
     }
     void checkContentPosition(WebView view) {
-        if (closed || contentCheck == null || contentReached || checkingContent
-            || !java.util.Objects.equals(pageAddress, view.getUrl())) return;
+        if (closed || contentCheck == null || contentReached
+            || !java.util.Objects.equals(pageAddress, view.getUrl()) || !scrollCheck.begin()) return;
         String checkedAddress = pageAddress;
-        checkingContent = true;
         // 화면별 콘텐츠 기준 지점까지 읽었을 때 광고 자리를 엽니다.
         view.evaluateJavascript(contentCheck, result -> {
-            checkingContent = false;
+            if (scrollCheck.finish() && !closed) view.postOnAnimation(() -> checkContentPosition(view));
             if (closed || !"true".equals(result) || !checkedAddress.equals(pageAddress)
                 || !checkedAddress.equals(view.getUrl())) return;
             contentReached = true;
@@ -117,7 +116,7 @@ final class NewsBanner {
     }
     boolean showAfterReading(String previousAddress, Runnable returnToList) {
         return contentReached && unitResource == R.string.news_detail_banner_id
-            && "https://www.keepioo.com/news".equals(previousAddress)
+            && ReadingGate.returnsToNews(previousAddress)
             && interstitial.show(pageAddress, returnToList);
     }
     private void applyConsent() {
@@ -139,7 +138,7 @@ final class NewsBanner {
     }
     private void showEligibleAds() {
         show();
-        if (contentReached && unitResource == R.string.news_detail_banner_id) interstitial.prepare();
+        if (contentReached && unitResource == R.string.news_detail_banner_id) interstitial.prepare(pageAddress);
     }
     private void show() {
         if (closed || unitResource == 0 || (contentCheck != null && !contentReached)
@@ -181,6 +180,7 @@ final class NewsBanner {
         space.addView(candidate, new LinearLayout.LayoutParams(
             size.getWidthInPixels(activity), size.getHeightInPixels(activity)));
         space.setVisibility(View.VISIBLE);
+        AdDiagnostics.event(placement, "요청");
         candidate.loadAd(new AdRequest.Builder().build());
     }
     private void clear() {

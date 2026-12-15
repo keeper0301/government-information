@@ -25,7 +25,7 @@ final class SavedPolicyBackup {
     private final ActivityResultLauncher<String[]> openDocument;
     private boolean busy;
 
-    private record Item(String title, boolean applied) {}
+    private record Item(String title, int stage) {}
 
     SavedPolicyBackup(MainActivity activity, SharedPreferences saved, SharedPreferences details, Runnable refresh) {
         this.activity = activity;
@@ -56,6 +56,7 @@ final class SavedPolicyBackup {
                     String address = PolicyLinks.detail(entry.getKey());
                     if (address == null || !(entry.getValue() instanceof String title)) continue;
                     items.put(new JSONObject().put("address", address).put("title", title)
+                        .put("stage", PolicyApplicationStatus.selected(details, entry.getKey()))
                         .put("applied", details.getBoolean(PolicyApplicationStatus.key(entry.getKey()), false)));
                 }
                 byte[] data = new JSONObject().put("version", 1).put("policies", items)
@@ -103,7 +104,7 @@ final class SavedPolicyBackup {
             String address = PolicyLinks.detail(item.getString("address"));
             String title = item.getString("title").trim();
             if (address == null || title.isEmpty()) throw new JSONException("잘못된 정책 항목");
-            items.putIfAbsent(address, new Item(title, item.getBoolean("applied")));
+            items.putIfAbsent(address, new Item(title, ApplicationStage.read(item.optInt("stage", -1), item.getBoolean("applied"))));
         }
         return items;
     }
@@ -118,7 +119,7 @@ final class SavedPolicyBackup {
             // 같은 정책은 이 기기의 제목과 신청 상태를 우선합니다.
             if (saved.contains(address)) continue;
             savedEdit.putString(address, entry.getValue().title());
-            detailsEdit.putBoolean(PolicyApplicationStatus.key(address), entry.getValue().applied());
+            PolicyApplicationStatus.write(detailsEdit, address, entry.getValue().stage());
             added++;
         }
         detailsEdit.apply();
