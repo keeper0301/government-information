@@ -15,13 +15,26 @@ export async function GET(request: Request) {
   const loan = match[1].toLowerCase() === "loan";
   try {
     const fields = "apply_start,apply_end,target,eligibility,required_documents,";
-    const { data, error } = await createPublicClient().from(loan ? "loan_programs" : "welfare_programs")
-      .select(fields + (loan ? "loan_amount,interest_rate" :
-        "benefits,selection_criteria,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe")).eq("id", match[2])
-      .not("is_hidden", "is", true).is("duplicate_of_id", null).maybeSingle();
-    if (error) throw new Error("공고 조회 실패");
-    if (!data) return new Response(null, { status: 404 });
-    const row = data as unknown as Record<string, string | null>;
+    const client = createPublicClient();
+    async function read(id: string) {
+      const { data, error } = await client.from(loan ? "loan_programs" : "welfare_programs")
+        .select(fields + "duplicate_of_id," + (loan ? "loan_amount,interest_rate" :
+          "benefits,selection_criteria,source_code,source_id,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
+        .eq("id", id).not("is_hidden", "is", true).maybeSingle();
+      if (error) throw new Error("공고 조회 실패");
+      return data as unknown as Record<string, string | null> | null;
+    }
+    let row = await read(match[2]);
+    // 복지로 번호가 일치하는 공개 대표본 한 단계만 따라간다.
+    if (row?.duplicate_of_id) {
+      if (loan || row.source_code !== "local-welfare" || !/^WLF\d{8}$/.test(row.source_id ?? ""))
+        return new Response(null, { status: 404 });
+      const main = await read(row.duplicate_of_id);
+      if (!main || main.duplicate_of_id || main.source_code !== row.source_code || main.serv_id !== row.source_id)
+        return new Response(null, { status: 404 });
+      row = main;
+    }
+    if (!row) return new Response(null, { status: 404 });
     const dates = !loan && row.apply_start === null && row.apply_end === null
       ? legacyPeriod(row.source_code, row.primary_period, row.period) ?? row : row;
     return Response.json({

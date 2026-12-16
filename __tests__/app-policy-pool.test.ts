@@ -67,3 +67,26 @@ it.each([true, false])("기업마당 일정이 비면 마감 공고를 걸러 �
     expect(cards[3].apply_end).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+it.each([true,false])("지역명이 달라도 복지로 번호가 같으면 상세 자료를 우선한다 %s", async latest => {
+  const base = { source_code: "local-welfare", title: "수강권", region: "충북", apply_end: null };
+  rows.mockReturnValueOnce([
+    { ...base, id: "요약", source_id: "WLF00005950", region: "충청북도교육청" },
+    { ...base, id: "상세", serv_id: "WLF00005950" },
+    { ...base, id: "별개", source_id: "WLF00005951" },
+    { ...base, id: "다른회차", source_id: "WLF00005950", apply_end: "2099-01-01" },
+  ]);
+  const { cards } = await policyPool("", "", latest);
+  expect(cards.map(row => row.id)).toEqual(["상세", "별개", "다른회차"]);
+  expect(cards[0]).not.toHaveProperty("serv_id");
+  expect(cards[1]).not.toHaveProperty("source_id");
+});
+
+it("사업 번호가 같아도 사업명이 바뀐 경우 최신 명칭을 옛 글로 덮지 않는다", async () => {
+  const base = { source_code: "local-welfare", apply_end: null };
+  rows.mockReturnValueOnce([
+    { ...base, title: "올해 변경 사업", id: "최근", source_id: "WLF00005950" },
+    { ...base, title: "지난 사업", id: "이전", serv_id: "WLF00005950" },
+  ]);
+  expect((await policyPool("", "")).cards.map(row => row.id)).toEqual(["최근"]);
+});

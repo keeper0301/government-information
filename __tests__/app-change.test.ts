@@ -72,3 +72,18 @@ it.each([{ primary_period: "예산 소진 시까지" }, { source_code: "other" }
   result.mockResolvedValueOnce({ data: { ...legacy, ...change } });
   expect((await (await request()).json()).deadline).toBeNull();
 });
+
+it("공개된 같은 사업의 옛 주소로도 대표 정책 마감을 확인한다", async () => {
+  result.mockResolvedValueOnce({data:{source_code:"local-welfare", source_id:"WLF00005512",
+    duplicate_of_id:"12345678-1234-1234-1234-123456789abd"}})
+    .mockResolvedValueOnce({data:{source_code:"local-welfare",serv_id:"WLF00005512",apply_end:"2027-03-01"}});
+  expect((await (await request()).json()).deadline).toBe("2027-03-01");
+});
+
+it.each([null, { serv_id: "WLF00000000" }, { serv_id: "WLF00005512", duplicate_of_id: "다른주소" }])(
+  "사라졌거나 다른 사업이거나 재연결된 대표본은 사용하지 않는다", async main => {
+    result.mockResolvedValueOnce({ data: { source_code: "local-welfare", source_id: "WLF00005512",
+      duplicate_of_id: "12345678-1234-1234-1234-123456789abd" } })
+      .mockResolvedValueOnce({ data: main && { source_code: "local-welfare", ...main } });
+    expect((await request()).status).toBe(404);
+  });

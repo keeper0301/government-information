@@ -8,13 +8,30 @@ import type { Metadata } from "next";
 import { legacyPeriod } from "@/lib/app-policy-period";
 
 export async function readPublicProgram(id: string) {
-  const { data } = await createAdminClient()
+  const read = (key: string) => createAdminClient()
     .from("welfare_programs")
     .select("*")
     .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
     .not("is_hidden", "is", true)
-    .eq("id", id)
+    .eq("id", key)
     .single();
+  let { data } = await read(id);
+  // 저장 번호와 공유 주소는 보존한다. 연결이 끊기면 옛 글을 그대로 표시한다.
+  if (data?.duplicate_of_id && data.source_code === "local-welfare" && /^WLF\d{8}$/.test(data.source_id ?? "")) {
+    const { data: main } = await read(data.duplicate_of_id);
+    if (main && !main.duplicate_of_id && main.source_code === data.source_code &&
+        main.serv_id === data.source_id && main.source_url === data.source_url &&
+        main.title === data.title && main.apply_start === data.apply_start && main.apply_end === data.apply_end) {
+      data = {
+        ...data,
+        benefits: main.benefits || data.benefits,
+        apply_method: main.apply_method || data.apply_method,
+        required_documents: main.required_documents || data.required_documents,
+        eligibility: main.eligibility || data.eligibility,
+        selection_criteria: main.selection_criteria || data.selection_criteria,
+      };
+    }
+  }
   if (!data || data.apply_start !== null || data.apply_end !== null) return data;
   // 공고 원자료는 서버에서만 읽고 상세 화면과 검색 설명에 동일한 날짜를 쓴다.
   const dates = legacyPeriod(data.source_code, data.raw_payload?.reqstDt, data.raw_payload?.reqstBeginEndDe);
