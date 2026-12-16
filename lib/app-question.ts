@@ -30,7 +30,7 @@ export function questionTopic(input: string) {
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
   // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
-  const documents = /서류|등본|초본|준비물|구비/.test(compact);
+  const documents = /서류|등본|초본|준비물|구비|증빙|통장사본|임대차계약서/.test(compact);
   // 신청할 수 있는 기간과 실제로 지원금을 받는 기간은 구분합니다.
   const deadline = /기한|언제|마감|주의|(?:신청|접수|모집)(?:가능한?|할수있는)?기간/.test(compact);
   if (!documents && !deadline) {
@@ -41,8 +41,10 @@ export function questionTopic(input: string) {
     if (match[1] === "small-business-policy-fund-mistakes" && /금리|이자율/.test(compact))
       return { slug: match[1], kind: 6 };
   }
-  const eligibility = /신청(?:가능한?|할수있는)?(?:자격|대상|조건)/.test(compact);
-  const kind = documents ? 1 : deadline ? 3 : eligibility ? 0
+  // 서류 이름과 대상자가 함께 나와도 명시적으로 물은 기한이나 방법을 먼저 확인합니다.
+  const procedure = /(?:신청|제출)(?:하는)?(?:방법|절차)/.test(compact);
+  const eligibility = /자격|대상|신청(?:가능한?|할수있는)?조건/.test(compact);
+  const kind = deadline ? 3 : procedure ? 2 : documents ? 1 : eligibility ? 0
     : /신청|방법|절차/.test(compact) ? 2 : 0;
   // 두 사업을 함께 신청할 수 있는지는 접수 절차보다 중복 제한 조건부터 안내합니다.
   return { slug: match[1], kind: match === duplicate && kind === 2 ? 0 : kind };
@@ -57,14 +59,17 @@ export function allowedTopic(slug: string, kind: number) {
 // 지역 사업이나 다른 모집 회차에 전국 사업의 마감 판단을 적용하지 않습니다.
 export function outsideRentGuide(input: string) {
   const text = input.replace(/\s/g, "");
-  if (/내년|작년|올해|지난해|(다음|추가|후속)(회차|모집|신청|접수)|\d+회?차(?!례)|지자체|지역별/.test(text)) return true;
+  if (/내년|작년|올해|지난해|(다음|추가|후속)(회차|모집|신청|접수|공고)|\d+회?차(?!례)|지자체|지역별/.test(text)) return true;
   if ([...text.matchAll(/\b(?:20\d{2}(?!\d|만|천|원)|\d{2}(?=년))/g)].some(([year]) => year !== "2026" && year !== "26")) return true;
   // 공백을 지우면 ‘계약서 구비’가 ‘서구’로 읽히므로 지명은 원문에서 확인합니다.
   // 시 이름은 독립된 단어일 때만 줄임말로 인정합니다. 수원지 등을 수원시로 읽지 않습니다.
   // 붙여 쓴 서류 준비 표현만 분리해 실제 서구·중구 지명은 보존합니다.
   const locationText = input.replace(/(계약서|신청서|증명서|확인서|서류\s*중)구비/g, "$1 구비");
   // ‘수원에서’처럼 조사가 붙어도 알아보되 ‘수원지’ 같은 일반 단어는 유지합니다.
-  const words = new Set(locationText.split(/[^가-힣]+/).flatMap(word => [
+  const separated = locationText.replace(/청년\s*월세/g, " ");
+  const words = new Set(separated.split(/[^가-힣]+/).flatMap(word => [
+    // ‘청주지원’, ‘수원거주자’처럼 지역 뒤에 붙는 정책 표현만 분리합니다.
+    word.replace(/(?:지원|거주자).*$/, ""),
     word, word.replace(/(?:에서도|에서는|에서|에도|에는|에|은|는|도|의|으로|로)$/, ""),
   ]));
   return Object.entries(PROVINCE_SHORT_TO_FULL).some(([short, full]) => locationText.includes(short) || locationText.includes(full))
