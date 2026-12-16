@@ -42,7 +42,7 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
     expect(host.textContent).toContain("특정 사업의 중복 수급 기준을 확인한 자료는 아닙니다");
     expect(host.querySelector('a[href^="https://www.bokjiro.go.kr/"]')).toBeTruthy();
     expect(host.textContent).toContain("기수혜자 제외·동일 비용·지원액 차감");
-    for (const question of ["서울시 청년월세 서류", "전주시 청년 월세 마감", "2027년 청년월세 신청", "내년 청년 월세 서류", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차",
+    for (const question of ["청년월세 청주지원", "청년월세 추가 공고", "수원거주자 청년월세", "서울시 청년월세 서류", "전주시 청년 월세 마감", "2027년 청년월세 신청", "내년 청년 월세 서류", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차",
       "수원에서 청년월세 신청 가능해요?", "전주에 사는데 청년 월세 언제 신청하나요?", "청년월세 성남은 마감인가요?"]) {
       await act(async () => {
         set.call(input, question);

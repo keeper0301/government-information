@@ -1,3 +1,4 @@
+import { DISTRICTS_BY_PROVINCE } from "@/lib/regions";
 import { it, expect, vi, afterEach } from "vitest";
 import { appAdvice } from "@/lib/app-advice";
 import { outsideRentGuide, questionTopic } from "@/lib/app-question";
@@ -154,4 +155,33 @@ it("중복 제출은 중복 수급으로 해석하지 않는다", () => {
   expect(questionTopic("청년월세 서류 중복 제출해야 하나요?")).toEqual({
     slug: "youth-rent-checklist-2026", kind: 1,
   });
+});
+
+it("시 이름에 지원과 거주자를 붙여도 전국 모집으로 안내하지 않는다", () => {
+  const cities = Object.values(DISTRICTS_BY_PROVINCE).flat().filter(name => name.endsWith("시"));
+  expect(cities.length).toBeGreaterThan(70);
+  for (const city of cities) {
+    for (const tail of ["지원", "거주자"]) {
+      const query = "청년월세 " + city.slice(0, -1) + tail;
+      expect(outsideRentGuide(query), query).toBe(true);
+    }
+  }
+});
+
+it.each([
+  ["청년월세 신청하려는데 제가 대상인가요", 0],
+  ["청년 월세 신청할 때 통장 사본도 필요한가요", 1],
+  ["청년월세 입금 내역 증빙", 1],
+  ["청년 월세 임대차계약서 필요해요", 1],
+  ["청년 월세 신청 방법", 2],
+  ["청년월세 지원 대상자 신청 방법", 2],
+  ["청년월세 임대차계약서 제출 기한", 3],
+  ["청년월세 통장사본 제출방법", 2],
+  ["청년 월세 신청 기한", 3],
+] as const)("%s 문의 의도를 구분한다", (text, kind) => {
+  expect(questionTopic(text)?.kind).toBe(kind);
+});
+
+it.each(["청년월세청주지원", "청주청년월세", "청년월세수원거주자"])("%s도 지역 문의로 본다", text => {
+  expect(outsideRentGuide(text)).toBe(true);
 });
