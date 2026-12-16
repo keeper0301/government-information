@@ -35,6 +35,7 @@ final class PolicyApplicationStatus {
                 var editor = details.edit();
                 write(editor, address, choice);
                 editor.apply();
+                if (!ApplicationStage.allowsReminder(choice)) PolicyReminder.cancel(context, address);
                 dialog.dismiss();
                 refresh.run();
             })

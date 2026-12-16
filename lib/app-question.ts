@@ -30,7 +30,10 @@ export function questionTopic(input: string) {
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
   // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
-  if (!/서류|등본|초본|준비물|구비|기한|언제|마감|주의/.test(compact)) {
+  const documents = /서류|등본|초본|준비물|구비/.test(compact);
+  // 신청할 수 있는 기간과 실제로 지원금을 받는 기간은 구분합니다.
+  const deadline = /기한|언제|마감|주의|(?:신청|접수|모집)(?:가능한?|할수있는)?기간/.test(compact);
+  if (!documents && !deadline) {
     if (match[1] === "youth-rent-checklist-2026") {
       if (/소득|재산|중위소득/.test(compact)) return { slug: match[1], kind: 4 };
       if (/지원액|지원금액|얼마|몇개월|월최대|지급액/.test(compact)) return { slug: match[1], kind: 5 };
@@ -38,7 +41,8 @@ export function questionTopic(input: string) {
     if (match[1] === "small-business-policy-fund-mistakes" && /금리|이자율/.test(compact))
       return { slug: match[1], kind: 6 };
   }
-  const kind = /서류|등본|초본|준비물|구비/.test(compact) ? 1 : /기한|언제|마감|주의/.test(compact) ? 3
+  const eligibility = /신청(?:가능한?|할수있는)?(?:자격|대상|조건)/.test(compact);
+  const kind = documents ? 1 : deadline ? 3 : eligibility ? 0
     : /신청|방법|절차/.test(compact) ? 2 : 0;
   // 두 사업을 함께 신청할 수 있는지는 접수 절차보다 중복 제한 조건부터 안내합니다.
   return { slug: match[1], kind: match === duplicate && kind === 2 ? 0 : kind };

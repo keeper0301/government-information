@@ -10,7 +10,12 @@ final class BannerTrace {
         if (!closed) pending = "노출전종료";
     }
 
-    void impression() { pending = null; }
+    // 늦은 신호는 별도 기록으로 보존합니다. 도착 시각만으로 실제 노출 여부를 판단하지 않습니다.
+    String impression() {
+        if (closed) return "종료후노출";
+        pending = null;
+        return "노출";
+    }
     boolean failed() {
         if (closed) return false;
         pending = null;

@@ -17,6 +17,11 @@ final class ApplicationStage {
         return stage >= 2 && stage < LABELS.length;
     }
 
+    // 신청 전과 준비 중인 정책만 마감 알림을 사용합니다.
+    static boolean allowsReminder(int stage) {
+        return stage == 0 || stage == 1;
+    }
+
     static String today(long now) {
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
         format.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
