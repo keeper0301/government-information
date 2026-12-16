@@ -21,7 +21,9 @@ function parseXmlTag(block: string, tag: string): string | null {
   return m ? m[1].replace(/&amp;/g, "&").replace(/<[^>]*>/g, "").trim() : null;
 }
 
-function mapCategory(text: string): string {
+export function mapCategory(text: string, title = ""): string {
+  // 여러 주제가 섞여 있어도 방과후 수강료 사업은 교육비 지원이다.
+  if (/방과후학교\s*자유수강권/.test(title)) return "교육";
   if (!text) return "소득";
   if (/주거|임대|월세|주택/.test(text)) return "주거";
   if (/취업|고용|일자리/.test(text)) return "취업";
@@ -105,7 +107,7 @@ const collector: Collector = {
           sourceId: servId,
           table: "welfare",
           title: fullTitle,
-          category: mapCategory(theme),
+          category: mapCategory(theme, title),
           target,
           description: desc,
           benefits: parseXmlTag(b, "srvPvsnNm"),

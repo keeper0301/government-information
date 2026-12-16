@@ -175,6 +175,23 @@ export async function runOneCollector(
 
   async function flush() {
     if (buffer.length === 0) return;
+    if (collector.sourceCode === "local-welfare") {
+      // 대조가 실패한 자료를 개별 재시도로 다시 삽입하지 않는다.
+      const pending = buffer.splice(0);
+      const ids = pending.map(item => item.sourceId);
+      const find = (field: string) => supabase.from("welfare_programs")
+        .select("serv_id,source_id").eq("source_code", "local-welfare").in(field, ids);
+      const [legacy, current] = await Promise.all([find("serv_id"), find("source_id")]);
+      if (legacy.error || current.error || !legacy.data || !current.data)
+        throw new Error("복지로 사업 번호 대조 실패");
+      const oldIds = new Set(legacy.data.map(row => row.serv_id));
+      const currentIds = new Set(current.data.map(row => row.source_id));
+      for (const item of pending) {
+        if (oldIds.has(item.sourceId) && !currentIds.has(item.sourceId)) result.skipped++;
+        else buffer.push(item);
+      }
+      if (!buffer.length) return;
+    }
     try {
       await upsertItems(supabase, buffer);
       result.collected += buffer.length;

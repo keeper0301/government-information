@@ -7,10 +7,12 @@ import { getRegionMatchPatterns } from "./regions";
 import { WELFARE_EXCLUDED_FILTER } from "./listing-sources";
 import { cleanPreferences, type PolicyCard } from "./app-policy-match";
 
-type Candidate = PolicyCard & { created_at: string; source_code: string; primary_period: string | null; period: string | null };
+type Candidate = PolicyCard & { source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
 
 // 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
 function publicCard({ source_code, primary_period, period, ...card }: Candidate) {
+  delete card.source_id;
+  delete card.serv_id;
   if (card.apply_start === null && card.apply_end === null)
     return { ...card, ...legacyPeriod(source_code, primary_period, period) };
   return card;
@@ -21,7 +23,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   const client = createPublicClient();
   function baseQuery(scope: string) {
     let query = client.from("welfare_programs")
-      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe")
+      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe")
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null)
       .or("apply_end.is.null,apply_end.gte." + today);
     if (category) query = query.eq("category", category);
@@ -53,9 +55,20 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
       groups.push(extra.data as typeof groups[number]);
     }
   }
-  return [...new Map(groups.flat().map(card => [card.id, card])).values()]
+  const unique = new Map<string, Candidate>();
+  for (const card of groups.flat()) {
+    const code = card.serv_id || card.source_id;
+    const consistent = !card.serv_id || !card.source_id || card.serv_id === card.source_id;
+    const key = card.source_code === "local-welfare" && consistent && code && /^WLF\d{8}$/.test(code)
+      ? JSON.stringify([code, card.apply_start, card.apply_end]) : card.id;
+    // 목록 요약보다 금액과 신청 절차가 있는 상세본을 먼저 보여준다.
+    const previous = unique.get(key);
+    if (!previous || (previous.title === card.title ? !!card.serv_id : card.created_at > previous.created_at))
+      unique.set(key, card);
+  }
+  return [...unique.values()]
     .map(publicCard).filter(card => !card.apply_end || card.apply_end >= today);
-}, ["app-policy-pool-v7"], { revalidate: 300 });
+}, ["app-policy-pool-v8"], { revalidate: 300 });
 
 export async function policyPool(region: string, category: string, latestOnly = false) {
   const valid = cleanPreferences({ 지역: region, 분야: category });
