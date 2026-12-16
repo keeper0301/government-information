@@ -30,8 +30,7 @@ final class AdDiagnostics {
                 failed.run();
             }
             @Override public void onAdImpression() {
-                trace.impression();
-                event(placement, "노출");
+                event(placement, trace.impression());
             }
         });
         return () -> {

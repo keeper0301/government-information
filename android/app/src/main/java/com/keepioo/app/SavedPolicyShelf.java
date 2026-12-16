@@ -128,13 +128,13 @@ final class SavedPolicyShelf {
             if (facts.optJSONArray("documents") != null && facts.optJSONArray("documents").length() > 0) {
                 button("준비 서류 확인", () -> PolicyFollow.checklist(activity, details, item.address(), facts.optJSONArray("documents")));
             }
-            if (PolicyApplicationStatus.closed(facts) && !ApplicationStage.applied(PolicyApplicationStatus.selected(details, item.address())))
-                button("지난 공고 · 다음 모집 찾기", () -> PolicyFollow.search(activity, item.title(), open));
+            boolean pending = ApplicationStage.allowsReminder(PolicyApplicationStatus.selected(details, item.address()));
+            if (pending && PolicyApplicationStatus.closed(facts)) button("지난 공고 · 다음 모집 찾기", () -> PolicyFollow.search(activity, item.title(), open));
             if (PolicyLinks.compareType(item.address()) != null) {
                 boolean watching = PolicyWatchJob.watches(activity).contains(item.address());
-                button(watching ? "공고 변경 알림 끄기" : "공고 변경 알림 받기", () ->
-                    PolicyFollow.toggle(activity, item.address(), this::askPermission, this::refresh));
+                button(watching ? "공고 변경 알림 끄기" : "공고 변경 알림 받기", () -> PolicyFollow.toggle(activity, item.address(), this::askPermission, this::refresh));
             }
+            if (!pending) continue;
             if (PolicyReminder.enabledDate(activity, item.address()) != null) {
                 button("마감 알림 끄기", () -> { PolicyReminder.cancel(activity, item.address()); refresh(); });
             } else if (!PolicyApplicationStatus.closed(facts) && !facts.optBoolean("unavailable") && PolicyReminder.schedulable(deadline)) {

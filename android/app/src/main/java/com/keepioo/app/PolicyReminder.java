@@ -78,9 +78,15 @@ public final class PolicyReminder extends BroadcastReceiver {
             android.widget.Toast.LENGTH_LONG).show();
     }
 
+    // 권한 요청 후나 앱 업데이트 이후에도 저장함의 최신 신청 상태를 다시 읽습니다.
+    private static boolean pending(Context context, String address) {
+        var details = context.getSharedPreferences("policy_shelf_details", Context.MODE_PRIVATE);
+        return ApplicationStage.allowsReminder(PolicyApplicationStatus.selected(details, address));
+    }
+
     static boolean schedule(Context context, String address, String deadline) {
         long time = reminderTime(deadline);
-        if (time <= System.currentTimeMillis() || !permitted(context)) return false;
+        if (time <= System.currentTimeMillis() || !pending(context, address) || !permitted(context)) return false;
         // 같은 날짜로 다시 예약해도 조회 중인 이전 예약과 구분합니다.
         store(context).edit().putString(address, deadline)
             .putLong("예약번호:" + address, android.os.SystemClock.elapsedRealtimeNanos()).apply();
@@ -142,7 +148,7 @@ public final class PolicyReminder extends BroadcastReceiver {
                 if (!(entry.getValue() instanceof String) || PolicyLinks.detail(entry.getKey()) == null) continue;
                 String date = (String) entry.getValue();
                 long time = ReminderWindow.restoreAt(reminderTime(date), System.currentTimeMillis());
-                if (saved.contains(entry.getKey()) && time >= 0) {
+                if (saved.contains(entry.getKey()) && time >= 0 && pending(context, entry.getKey())) {
                     register(context, entry.getKey(), date, time);
                 } else cancel(context, entry.getKey());
             }
@@ -155,7 +161,7 @@ public final class PolicyReminder extends BroadcastReceiver {
         String title = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE).getString(address, null);
         long now = System.currentTimeMillis();
         long delivery = ReminderWindow.restoreAt(reminderTime(date), now);
-        if (!permitted(context) || title == null || delivery < 0) {
+        if (!permitted(context) || title == null || delivery < 0 || !pending(context, address)) {
             cancel(context, address);
             return;
         }
