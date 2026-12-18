@@ -1,3 +1,4 @@
+import { calendarEvents } from "@/lib/calendar-events";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
@@ -139,6 +140,7 @@ export default async function CalendarPage({
   // PostgREST max 1000행 — 월말·연말은 마감이 몰려 한 달 정책이 1000 을 넘으면 달력
   // 이벤트가 조용히 누락된다(코드리뷰 예방). .range() 페이지네이션으로 전량 수집.
   type CalRow = {
+    duplicate_of_id: string | null;
     id: string;
     title: string;
     source: string;
@@ -149,7 +151,8 @@ export default async function CalendarPage({
     fetchAllRows<CalRow>((from, to) =>
       supabase
         .from("welfare_programs")
-        .select("id, title, source, apply_start, apply_end")
+        .select("id, title, source, apply_start, apply_end, duplicate_of_id")
+        .not("is_hidden", "is", true)
         .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
         .or(dateFilter)
         .order("created_at", { ascending: false })
@@ -162,7 +165,8 @@ export default async function CalendarPage({
     fetchAllRows<CalRow>((from, to) =>
       supabase
         .from("loan_programs")
-        .select("id, title, source, apply_start, apply_end")
+        .select("id, title, source, apply_start, apply_end, duplicate_of_id")
+        .not("is_hidden", "is", true)
         .not("source_code", "in", LOAN_EXCLUDED_FILTER)
         .or(dateFilter)
         .order("created_at", { ascending: false })
@@ -173,48 +177,10 @@ export default async function CalendarPage({
         }>,
     ),
   ]);
-  const welfareRows = welfareRes.rows;
-  const loanRows = loanRes.rows;
-
-  // 프로그램 1건 → 최대 2개 이벤트 (start·end 가 둘 다 이번 달이면)
-  const events: CalendarEvent[] = [];
-  const pushEvents = (
-    rows: {
-      id: string;
-      title: string;
-      source: string;
-      apply_start: string | null;
-      apply_end: string | null;
-    }[],
-    type: "welfare" | "loan",
-  ) => {
-    for (const r of rows) {
-      if (r.apply_start && r.apply_start >= monthStart && r.apply_start <= monthEnd) {
-        events.push({
-          id: `${r.id}-start`,
-          programId: r.id,
-          title: r.title,
-          source: r.source,
-          date: r.apply_start,
-          type,
-          kind: "start",
-        });
-      }
-      if (r.apply_end && r.apply_end >= monthStart && r.apply_end <= monthEnd) {
-        events.push({
-          id: `${r.id}-end`,
-          programId: r.id,
-          title: r.title,
-          source: r.source,
-          date: r.apply_end,
-          type,
-          kind: "end",
-        });
-      }
-    }
-  };
-  pushEvents(welfareRows ?? [], "welfare");
-  pushEvents(loanRows ?? [], "loan");
+  const events: CalendarEvent[] = [
+    ...calendarEvents(welfareRes.rows, "welfare", monthStart, monthEnd),
+    ...calendarEvents(loanRes.rows, "loan", monthStart, monthEnd),
+  ];
 
   // day -> 이벤트 리스트 — 홈 preview 와 같은 UI (dot + 제목 + "+N")
   // e.date 는 "YYYY-MM-DD" 포맷 → new Date() 가 UTC 자정으로 파싱하므로

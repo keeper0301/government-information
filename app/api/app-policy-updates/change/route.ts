@@ -1,3 +1,4 @@
+import { officialUrl } from "@/lib/collectors/local-welfare-source";
 import { createHash } from "node:crypto";
 import { createPublicClient } from "@/lib/supabase/public";
 import { legacyPeriod } from "@/lib/app-policy-period";
@@ -6,6 +7,27 @@ import { legacyPeriod } from "@/lib/app-policy-period";
 function stamp(...values: unknown[]) {
   const fields = values.map(value => String(value ?? "").replace(/\s+/g, " ").trim());
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+}
+
+// 번호가 바뀐 경우 직접 확인한 옛 번호, 대표 번호, 현재 원문과 대표 주소를 함께 대조한다.
+const verified: Record<string, [string, string, string]> = {
+  WLF00006363: ["WLF00003704", "WLF00006363", "89d4f827-a38f-4069-84ff-be706d9d7459"],
+  WLF00002394: ["WLF00001341", "WLF00001341", "c3ba0617-3285-4a73-a01c-867f73e1962d"],
+  WLF00004624: ["WLF00005351", "WLF00005351", "7444c4b5-26eb-4925-a73d-3fd09f019844"],
+  WLF00006147: ["WLF00004920", "WLF00006683", "f7cb4fb4-3afe-4c28-a9a7-7c67bf209c8c"],
+  WLF00002858: ["WLF00000583", "WLF00000583", "a5145e3d-f1ea-45b8-b3cc-1e818e540047"],
+  WLF00000889: ["WLF00005875", "WLF00000889", "7d75fdaa-2c58-445b-86b4-8277eb3f5ee2"],
+  WLF00001882: ["WLF00005689", "WLF00001882", "be820263-e50d-4368-a334-27863e9b791e"],
+};
+
+type Row = Record<string, string | null>;
+function matches(row: Row, main: Row) {
+  if (row.source_id && row.serv_id && row.source_id !== row.serv_id) return false;
+  if (main.source_id && main.source_id !== main.serv_id) return false;
+  if (row.source_id && row.source_id === main.serv_id) return true;
+  const rule = verified[row.source_id || row.serv_id || ""];
+  return !!rule && main.serv_id === rule[0] && row.duplicate_of_id === rule[2]
+    && row.source_url === officialUrl(rule[1]) && main.source_url === row.source_url;
 }
 
 export async function GET(request: Request) {
@@ -19,7 +41,7 @@ export async function GET(request: Request) {
     async function read(id: string) {
       const { data, error } = await client.from(loan ? "loan_programs" : "welfare_programs")
         .select(fields + "duplicate_of_id," + (loan ? "loan_amount,interest_rate" :
-          "benefits,selection_criteria,source_code,source_id,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
+          "benefits,selection_criteria,source_url,source_code,source_id,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
         .eq("id", id).not("is_hidden", "is", true).maybeSingle();
       if (error) throw new Error("공고 조회 실패");
       return data as unknown as Record<string, string | null> | null;
@@ -27,10 +49,10 @@ export async function GET(request: Request) {
     let row = await read(match[2]);
     // 복지로 번호가 일치하는 공개 대표본 한 단계만 따라간다.
     if (row?.duplicate_of_id) {
-      if (loan || row.source_code !== "local-welfare" || !/^WLF\d{8}$/.test(row.source_id ?? ""))
+      if (loan || row.source_code !== "local-welfare" || !/^WLF\d{8}$/.test(row.source_id || row.serv_id || ""))
         return new Response(null, { status: 404 });
       const main = await read(row.duplicate_of_id);
-      if (!main || main.duplicate_of_id || main.source_code !== row.source_code || main.serv_id !== row.source_id)
+      if (!main || main.duplicate_of_id || main.source_code !== row.source_code || !matches(row, main))
         return new Response(null, { status: 404 });
       row = main;
     }

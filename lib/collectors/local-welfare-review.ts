@@ -1,3 +1,4 @@
+import { expectedArea, titleVariants } from "./local-welfare-jurisdiction";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectedItem } from "./index";
 import { checkDetail, officialUrl, readOfficial, validLink } from "./local-welfare-source";
@@ -56,25 +57,47 @@ export function localReview(db: SupabaseClient) {
       lookup(db, "serv_id", ids), lookup(db, "source_id", ids),
     ]);
     const saved = [...legacy, ...current];
-    const newTitles = items.filter(item => !saved.some(row => key(row) === item.sourceId))
-      .map(item => item.title);
+    const fresh = items.filter(item => !saved.some(row => key(row) === item.sourceId));
+    const newTitles = fresh.flatMap(titleVariants);
     // 긴 한글 주소가 조회 한도를 넘지 않도록 나눈다.
     const related: Saved[] = [];
     for (let i = 0; i < newTitles.length; i += 15)
       related.push(...await lookup(db, "title", newTitles.slice(i, i + 15)));
 
+    // 같은 원문을 가리키는 기존 글은 행정구역 이름이 바뀌어도 보존한다.
+    const linked = new Set<string>();
+    for (let i = 0; i < fresh.length; i += 25) {
+      const urls = fresh.slice(i, i + 25).map(item => officialUrl(item.sourceId));
+      for (const row of await lookup(db, "source_url", urls))
+        if (row.source_url) linked.add(row.source_url);
+    }
     const ready: CollectedItem[] = [];
     const pending: Array<() => Promise<void>> = [];
     const tasks: Array<() => Promise<void>> = [];
     for (const item of items) {
       const rows = saved.filter(row => row.serv_id === item.sourceId || row.source_id === item.sourceId);
-      const reason = conflict(item, rows);
+      const area = expectedArea(item);
+      const scoped = area && area !== item.region ? { ...item, region: area,
+        regionTags: [area.startsWith("광주") ? "광주" : "전남"] } : item;
+      const reason = conflict(scoped, rows);
       if (reason) { hold(item, reason); continue; }
+      if (!rows.length && linked.has(officialUrl(item.sourceId))) {
+        hold(item, "기존 원문 연결");
+        continue;
+      }
+      if (item.sourceId === "WLF00006719") {
+        hold(item, "정읍시 기존 육아용품 사업과 지급 기준 확인");
+        continue;
+      }
       const name = norm(item.title);
-      const prior = seen.get(name);
-      seen.set(name, item.sourceId);
+      const scope = norm(scoped.region);
+      const scopedName = scope + "|" + name;
+      const prior = seen.get(scopedName);
+      seen.set(scopedName, item.sourceId);
       if ((prior && prior !== item.sourceId) ||
-          related.some(row => norm(row.title) === name && key(row) !== item.sourceId)) {
+          related.some(row => norm(row.title) === name && key(row) !== item.sourceId &&
+            (!row.region || norm(row.region) === scope || scoped.region?.startsWith(row.region + " ") ||
+              row.region.startsWith(scoped.region + " ")))) {
         hold(item, "같은 사업의 다른 번호");
         continue;
       }
@@ -96,12 +119,12 @@ export function localReview(db: SupabaseClient) {
       const priorRow = rows[0];
       const merge = (a?: string[], b?: string[]) => [...new Set([...(a || []), ...(b || [])])];
       const url = officialUrl(item.sourceId);
-      const verified = { ...item, sourceUrl: url, applyUrl: url,
-        ageTags: merge(item.ageTags, priorRow?.age_tags), regionTags: merge(item.regionTags, priorRow?.region_tags),
+      const verified = { ...scoped, sourceUrl: url, applyUrl: url,
+        ageTags: merge(item.ageTags, priorRow?.age_tags), regionTags: merge(scoped.regionTags, priorRow?.region_tags),
         occupationTags: merge(item.occupationTags, priorRow?.occupation_tags),
         householdTags: merge(item.householdTags, priorRow?.household_tags),
         benefitTags: merge(item.benefitTags, priorRow?.benefit_tags) };
-      const needsReview = protectedRow || !rows.length || rows.some(row =>
+      const needsReview = !!area || protectedRow || !rows.length || rows.some(row =>
         row.detailed_content || row.description !== item.description || row.benefits !== item.benefits ||
         row.apply_method !== item.applyMethod);
       if (!needsReview) {

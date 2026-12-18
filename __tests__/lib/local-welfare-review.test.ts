@@ -99,3 +99,44 @@ it.each([
 ])("관할 근거가 부족한 교육청은 보류한다 %s %s %s", (province, addr, bizChrDeptNm) => {
   expect(checkIdentity({ ...item, title, region: province }, { ...source, addr, bizChrDeptNm })).toBeTruthy();
 });
+
+it("주소가 공백인 검수 사업은 담당 부서와 원문 근거가 일치해야 한다", () => {
+  const row = {sourceId:"WLF00006766",region:"전북특별자치도",title:"외국인 자녀 보육료 지원"};
+  const detail = {...source,wlfareInfoId:row.sourceId,wlfareInfoNm:row.title,addr:" ",
+    bizChrDeptNm:"전북특별자치도 복지여성보건국 사회복지정책과",wlfareSprtTrgtCn:"전북특별자치도내 어린이집을 이용하는 외국인 영유아"};
+  expect(checkIdentity(row,detail)).toBeNull();
+  for (const change of [{addr:"정읍시"},{bizChrDeptNm:"전북특별자치도 정읍시 복지과"},{wlfareSprtTrgtCn:"타 지역"}])
+    expect(checkIdentity(row,{...detail,...change})).toBeTruthy();
+});
+
+it("교육청 통합 표기는 광주 동부교육지원청과 대상 학군이 함께 확인돼야 한다",()=>{
+  const row = {sourceId:"WLF00006509",region:"전남광주통합특별시",title:"중학교 학생 통학교통비 지원(제4학교군에서 제5학교군으로 진학하는 학생 통학교통비 지원)"};
+  const detail = {...source,wlfareInfoId:row.sourceId,wlfareInfoNm:row.title,addr:" 광주광역시교육청",
+    bizChrDeptNm:"광주광역시교육청 광주광역시동부교육지원청 교육지원국 중등특수교육지원과",wlfareSprtTrgtCn:"광주양산초 제4학교군 제5학교군"};
+  expect(checkIdentity(row,detail)).toBeNull();
+  expect(checkIdentity(row,{...detail,addr:""})).toBeTruthy();
+});
+
+it("검수된 관할로 좁혀 저장한 사업은 다음 수집에서 관할을 넓히지 않는다", async () => {
+  const sourceId = "WLF00006695", title = "육아휴직 대체인력 근로자 지원";
+  const url = sourceUrl.replace(id,sourceId);
+  const data = { ...source, wlfareInfoId:sourceId, wlfareInfoNm:title, addr:" ",
+    bizChrDeptNm:"전남광주통합특별시 노동일자리정책관", wlfareSprtTrgtCn:"광주광역시 소재 우선지원대상기업" };
+  const row = {source_id:sourceId,title,region:"광주광역시",source_url:url};
+  const chain = {select:()=>chain,eq:()=>chain,in:async (field:string)=>({data:field==="source_id"?[row]:[]})};
+  const guard = localReview({from:()=>chain} as never);
+  vi.stubGlobal("fetch", async()=>new Response(JSON.stringify(JSON.stringify(data)).slice(1,-1)));
+  try {
+    const saved = await guard.review([{sourceId,title,region:"전남광주통합특별시",sourceUrl:url,
+      source:"지자체",table:"welfare",sourceCode:"local-welfare",description:"변경"}]);
+    expect(saved[0]?.region).toBe("광주광역시");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("공식 주소가 이미 연결된 사업은 표기와 번호가 달라도 중복 생성하지 않는다",async()=>{
+  const chain = {select:()=>chain,eq:()=>chain,in:async (field:string)=>({
+    data:field==="source_url"?[{source_url:sourceUrl}]:[]})};
+  const guard = localReview({from:()=>chain} as never);
+  expect(await guard.review([{...item,source:region,sourceCode:"local-welfare",table:"welfare"}])).toEqual([]);
+  expect(guard.report()).toContain("기존 원문 연결");
+});

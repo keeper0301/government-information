@@ -68,6 +68,17 @@ export function regionalText(text: string, summary?: string | null): string {
   return text.replace(/^\[전남광주\]/, "[전남]");
 }
 
+// 행사명이나 예외 소재지에 들어 있는 지명보다 제목·소관 기관·신청 조건의 일치를 우선한다.
+export function applicantRegion(title: string, owner?: string, summary = ""): RegionTag | null {
+  const text = summary.replace(/<[^>]*>|&nbsp;/g, " ").replace(/\s+/g, "");
+  const city = title.match(/^\[경기\]\s+([가-힣]+[시군])\s/)?.[1];
+  if (city && owner === "경기도" && DISTRICTS_BY_PROVINCE.gyeonggi.includes(city)
+    && text.includes(city + "에서는") && text.includes("관내식품제조가공업소")) return "경기";
+  if (title.startsWith("[강원]") && owner === "강원특별자치도"
+    && text.includes("강원특별자치도에기업부설연구소또는공장")) return "강원";
+  return null;
+}
+
 async function fetchAll(): Promise<BizinfoItem[]> {
   const url = new URL(API_URL);
   url.searchParams.set("crtfcKey", KEY);
@@ -146,7 +157,8 @@ const collector: Collector = {
         .join(" ");
 
       const areaText = regionalText(textBlob, it.bsnsSumryCn);
-      const regionTags = Array.from(new Set([...hashRegions, ...extractRegionTags(areaText)]));
+      const applicant = applicantRegion(title, it.jrsdInsttNm, it.bsnsSumryCn);
+      const regionTags = applicant ? [applicant] : Array.from(new Set([...hashRegions, ...extractRegionTags(areaText)]));
       if (regionTags.length === 0) regionTags.push("전국");
 
       const benefitTags = Array.from(new Set([...hashBenefits, ...extractBenefitTags(textBlob)]));

@@ -87,3 +87,15 @@ it.each([null, { serv_id: "WLF00000000" }, { serv_id: "WLF00005512", duplicate_o
       .mockResolvedValueOnce({ data: main && { source_code: "local-welfare", ...main } });
     expect((await request()).status).toBe(404);
   });
+
+it("사업번호가 변경된 검증 쌍은 같은 공식 원문과 대표 연결이 모두 필요하다", async () => {
+  const source_url = "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006683&wlfareInfoReldBztpCd=02";
+  const alias = {source_code:"local-welfare",source_id:"WLF00006147",source_url,
+    duplicate_of_id:"f7cb4fb4-3afe-4c28-a9a7-7c67bf209c8c"};
+  const main = {source_code:"local-welfare",serv_id:"WLF00004920",source_url};
+  for (const [change, status] of [[{},200], [{source_url:source_url+"1"},404], [{serv_id:"WLF00000001"},404],
+    [{duplicate_of_id:"다른 글"},404]] as const) {
+    result.mockResolvedValueOnce({data:alias}).mockResolvedValueOnce({data:{...main,...change}});
+    expect((await request()).status).toBe(status);
+  }
+});

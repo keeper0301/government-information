@@ -1,3 +1,4 @@
+import { calendarEvents } from "@/lib/calendar-events";
 import { createClient } from "@/lib/supabase/server";
 import { shortenCalendarTitle } from "@/lib/utils";
 import {
@@ -46,39 +47,28 @@ export async function CalendarPreview() {
   const [{ data: welfareData }, { data: loanData }] = await Promise.all([
     supabase
       .from("welfare_programs")
-      .select("id, title, apply_start, apply_end")
+      .select("id, title, apply_start, apply_end, duplicate_of_id")
+      .not("is_hidden", "is", true)
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
       .or(dateFilter),
     supabase
       .from("loan_programs")
-      .select("id, title, apply_start, apply_end")
+      .select("id, title, apply_start, apply_end, duplicate_of_id")
+      .not("is_hidden", "is", true)
       .not("source_code", "in", LOAN_EXCLUDED_FILTER)
       .or(dateFilter),
   ]);
 
   // 한 프로그램 → 최대 2개 이벤트 (start, end 가 둘 다 이번 달이면 2개)
   const dayItems: Record<number, CalendarEvent[]> = {};
-  const pushEvents = (
-    rows: { id: string; title: string; apply_start: string | null; apply_end: string | null }[],
-    type: "welfare" | "loan",
-  ) => {
-    for (const r of rows) {
-      if (r.apply_start && r.apply_start >= monthStart && r.apply_start <= monthEnd) {
-        const day = new Date(r.apply_start).getUTCDate();
-        (dayItems[day] ??= []).push({
-          id: `${r.id}-start`, programId: r.id, title: r.title, type, kind: "start",
-        });
-      }
-      if (r.apply_end && r.apply_end >= monthStart && r.apply_end <= monthEnd) {
-        const day = new Date(r.apply_end).getUTCDate();
-        (dayItems[day] ??= []).push({
-          id: `${r.id}-end`, programId: r.id, title: r.title, type, kind: "end",
-        });
-      }
-    }
-  };
-  pushEvents(welfareData ?? [], "welfare");
-  pushEvents(loanData ?? [], "loan");
+  const events = [
+    ...calendarEvents(welfareData ?? [], "welfare", monthStart, monthEnd),
+    ...calendarEvents(loanData ?? [], "loan", monthStart, monthEnd),
+  ];
+  for (const event of events) {
+    const day = new Date(event.date).getUTCDate();
+    (dayItems[day] ??= []).push(event);
+  }
 
   // 같은 날짜: 마감(액션 긴급) 이 시작보다 먼저 → 복지가 대출보다 먼저
   for (const k of Object.keys(dayItems)) {
