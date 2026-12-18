@@ -44,7 +44,7 @@ describe("신청 실행 카드 상태", () => {
     expect(model.sourceLine).toContain("자료 갱신");
     expect(model.summary.who).toBe("계양구 1년 이상 거주 100세 어르신");
     expect(model.summary.amount).toBe("1인 100만원 (1회)");
-    expect(model.summary.when).toEqual({ text: "상시 또는 기관 확인", urgent: false });
+    expect(model.summary.when).toEqual({ text: "신청 기간 미확인 · 담당 기관에 문의하세요", urgent: false });
     expect(model.summary.when.text).not.toContain("확인 필요");
     expect(model.route).toBe("visit");
     expect(model.steps.map((step) => step.text)).toEqual([
@@ -92,14 +92,14 @@ describe("신청 실행 카드 상태", () => {
     expect(model.summary.when).toEqual({ text: "D-7", urgent: true });
   });
 
-  it("마감일이 없으면 확인 필요를 강조하지 않는다", () => {
+  it("신청 기간을 모르면 상시 접수로 안내하지 않는다", () => {
     const model = buildApplyActionModel({
       ...base,
       applyStart: null,
       applyEnd: null,
       dday: null,
     });
-    expect(model.summary.when.text).toBe("상시 또는 기관 확인");
+    expect(model.summary.when.text).toBe("신청 기간 미확인 · 담당 기관에 문의하세요");
     expect(JSON.stringify(model)).not.toContain("확인 필요");
     expect(JSON.stringify(model)).not.toContain("검수 전");
   });

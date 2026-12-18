@@ -77,7 +77,7 @@ export type ApplyActionModel = {
 
 const MISSING_WHO = "공식 공고의 대상 조건";
 const MISSING_AMOUNT = "공식 공고의 지원 내용";
-const UNKNOWN_WHEN = "상시 또는 기관 확인";
+const UNKNOWN_WHEN = "신청 기간 미확인 · 담당 기관에 문의하세요";
 const CONFIRM_STEP = "최종 조건은 공식 공고에서 한 번 더 확인하세요.";
 
 const PHONE_RE = /(?:\(0\d{1,2}\)|0\d{1,2})[-\s.]?\d{3,4}[-\s.]?\d{4}|1[568]\d{2}[-\s.]?\d{4}/;
