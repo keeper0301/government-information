@@ -63,7 +63,9 @@ export function AppPolicyAdvice() {
         <strong>인공지능이 고른 확인 항목 · {answer.selected.item}</strong>
         <p>{answer.selected.fact}</p><p>{answer.selected.interpretation}</p>
       </div>}
-      <p>신청 자격과 현재 접수 여부는 담당 기관의 최신 공고에서 확인하세요.</p>
+      <p>{answer.slug === "geunjang-earned-income-tax-credit-check"
+        ? "신청하려는 소득 귀속연도와 현재 접수 여부를 아래 국세청 원문에서 확인하세요."
+        : "신청 자격과 현재 접수 여부는 담당 기관의 최신 공고에서 확인하세요."}</p>
       {answer.sources.map(source => <div key={source.url + source.title}>
         <a href={source.url} target="_blank" rel="noopener noreferrer"
         className="block py-2 text-blue-700 underline">{source.agency} · {source.title} ({source.checkedAt} 확인)</a>

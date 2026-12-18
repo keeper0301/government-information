@@ -37,6 +37,13 @@ export function mapCategory(text: string, title = ""): string {
   return "소득";
 }
 
+// 사업의 사회적 배경과 연령 상한을 노년층 지원 근거로 쓰지 않습니다.
+export function localAgeTags(title: string, target: string, description: string) {
+  const text = [title, target, description].join(" ");
+  const evidence = text.replace(/고령화|조기\s*은퇴|65\s*세\s*미만/g, " ");
+  return extractAgeTags(evidence);
+}
+
 const collector: Collector = {
   sourceCode: "local-welfare",
   label: "지자체 복지",
@@ -111,7 +118,7 @@ const collector: Collector = {
           sourceUrl: parseXmlTag(b, "servDtlLink"),
           region: regionFull,
           regionTags,
-          ageTags: extractAgeTags(textBlob),
+          ageTags: localAgeTags(title, target, [theme, desc].join(" ")),
           occupationTags: extractOccupationTags(textBlob),
           benefitTags: extractBenefitTags(textBlob),
           householdTags: extractHouseholdTags(textBlob),
