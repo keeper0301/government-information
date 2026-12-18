@@ -1,3 +1,6 @@
+"use client";
+
+import { useOpenPrograms } from "@/components/policy/program-deadline";
 import Link from "next/link";
 import type { DisplayProgram } from "@/lib/programs";
 
@@ -14,7 +17,7 @@ type Props = {
 // - 비로그인: CTA "내 조건으로 찾기" / 로그인: "모두 보기"
 export function AlertStrip({ programs, isLoggedIn = false }: Props) {
   // dday 가 숫자로 나온 항목만 (마감일 불명 제외)
-  const visible = programs.filter((p) => p.dday !== null);
+  const visible = useOpenPrograms(programs).filter((p) => p.dday !== null);
   if (visible.length === 0) return null;
 
   const ctaHref = isLoggedIn ? "/calendar" : "/recommend";

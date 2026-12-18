@@ -1,3 +1,4 @@
+import { koreanDay, programDeadline } from "@/lib/policy/application-deadline";
 // ============================================================
 // 인기 정책 TOP N — 가중 점수 알고리즘 (2026-04-29 강화)
 // ============================================================
@@ -25,6 +26,9 @@ import {
 } from "@/lib/listing-sources";
 
 export type PopularPick = {
+  endDate?: string | null;
+  dday?: number | null;
+  closesAt?: number | null;
   id: string;
   title: string;
   view_count: number;
@@ -34,6 +38,7 @@ export type PopularPick = {
 
 // 점수 계산용 raw row (DB select 결과 + kind)
 export interface ScorableRow {
+  apply_method?: string | null;
   id: string;
   title: string;
   view_count: number | null;
@@ -124,13 +129,13 @@ export const getPopularPicks = cache(
   async (limit: number = DEFAULT_LIMIT): Promise<PopularPick[]> => {
     const supabase = await createClient();
     const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
+    const todayStr = koreanDay();
 
     // welfare/loan 각자 view_count 상위 N건 fetch — 충분한 후보로 score 후 cap
     const [welfareRes, loanRes] = await Promise.all([
       supabase
         .from("welfare_programs")
-        .select("id, title, view_count, apply_end, created_at, benefit_tags")
+        .select("id, title, view_count, apply_end, apply_method, created_at, benefit_tags")
         .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
         .or(`apply_end.gte.${todayStr},apply_end.is.null`)
         .is("duplicate_of_id", null)
@@ -139,7 +144,7 @@ export const getPopularPicks = cache(
         .limit(FETCH_LIMIT),
       supabase
         .from("loan_programs")
-        .select("id, title, view_count, apply_end, created_at, benefit_tags")
+        .select("id, title, view_count, apply_end, apply_method, created_at, benefit_tags")
         .not("source_code", "in", LOAN_EXCLUDED_FILTER)
         .or(`apply_end.gte.${todayStr},apply_end.is.null`)
         .is("duplicate_of_id", null)
@@ -155,6 +160,7 @@ export const getPopularPicks = cache(
 
     // 가중 점수 desc 정렬 → 카테고리 cap → limit 컷
     const scored = merged
+      .filter(row => !programDeadline(row).isClosed)
       .map((row) => ({ row, score: calcScore(row, today) }))
       .sort((a, b) => b.score - a.score)
       .map(({ row }) => row);
@@ -165,6 +171,7 @@ export const getPopularPicks = cache(
       title: r.title,
       view_count: r.view_count ?? 0,
       apply_end: r.apply_end,
+      ...programDeadline(r),
       kind: r.kind,
     }));
   },
