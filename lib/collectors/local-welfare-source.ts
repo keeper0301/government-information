@@ -29,11 +29,16 @@ export function checkIdentity(item: Identity, official: Official) {
   const region = compact(item.region);
   const area = compact(official.addr);
   const dept = compact(official.bizChrDeptNm);
-  if (!region || !area || !(area === region || (region.endsWith(area) && dept.startsWith(region)))) {
+  const province = /^(서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|충청[남북]도|전북특별자치도|전라남도|경상[남북]도|제주특별자치도)/;
+  // 목록에 시·도만 있고 상세 주소는 ‘경기도 경기도교육청’처럼 표기되기도 한다.
+  // 담당 부서의 첫 단어까지 같은 교육청일 때만 주소 차이를 허용한다.
+  const office = region + "교육청";
+  const sameOffice = region.match(province)?.[0] === region &&
+    area === region + office && official.bizChrDeptNm?.trim().split(/\s+/)[0] === office;
+  if (!region || !area || !(area === region || sameOffice || (region.endsWith(area) && dept.startsWith(region)))) {
     return "관할 불일치";
   }
   // 같은 이름의 구가 다른 시도에도 있으므로 담당 부서의 관할도 대조한다.
-  const province = /^(서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|충청[남북]도|전북특별자치도|전라남도|경상[남북]도|제주특별자치도)/;
   if (province.test(dept) && !dept.startsWith(region)) return "담당 부서 관할 불일치";
   const title = compact(official.wlfareInfoNm);
   if (!title || ![title, title + "(" + region + ")"].includes(compact(item.title))) return "사업명 불일치";

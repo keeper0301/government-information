@@ -78,3 +78,24 @@ it("담당 부서가 다른 시도이면 같은 이름의 구도 차단한다", 
 it("사업번호와 제목이 같아도 가구당 기준과 지급 단가를 서로 대체하지 않는다", () => {
   expect(checkDetail("한 끼 5000원", { ...source, wlfareSprtBnftCn: "한 끼 6,500원, 교통비 5,000원" })).toBeTruthy();
 });
+
+it.each(["경기도", "울산광역시"])("목록의 %s와 상세 주소 및 담당 교육청이 함께 일치하면 허용한다", province => {
+  const office = province + "교육청";
+  const row = { ...item, title, region: province };
+  const detail = { ...source, addr: province + " " + office, bizChrDeptNm: office + " 교육국" };
+  expect(checkIdentity(row, detail)).toBeNull();
+  expect(checkIdentity(row, { ...detail, wlfareInfoNm: "다른 사업" })).toBe("사업명 불일치");
+  expect(checkIdentity(row, { ...detail, wlfareInfoId: "WLF00000001" })).toBe("번호 불일치");
+});
+
+it.each([
+  ["경기도", "경기도 경기도교육청", "울산광역시교육청 교육국"],
+  ["경기도", "경기도 경기도교육청", "경기도교육청소년센터"],
+  ["경기도", "경기도 경기도교육청", ""],
+  ["경기도", " ", "경기도교육청 교육국"],
+  ["경기도", "경기도 수원시교육청", "경기도교육청 교육국"],
+  ["전남광주통합특별시", " 광주광역시교육청", "광주광역시교육청 교육국"],
+  ["경기도 수원시", "경기도 수원시 경기도 수원시교육청", "경기도 수원시교육청 교육국"],
+])("관할 근거가 부족한 교육청은 보류한다 %s %s %s", (province, addr, bizChrDeptNm) => {
+  expect(checkIdentity({ ...item, title, region: province }, { ...source, addr, bizChrDeptNm })).toBeTruthy();
+});
