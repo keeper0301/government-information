@@ -6,7 +6,9 @@ import { RelatedPrograms } from "@/components/related-programs";
 import { GovernmentServiceSchema, BreadcrumbSchema, FAQSchema } from "@/components/json-ld";
 import { ProgramViewTracker } from "@/components/analytics/program-view-tracker";
 import { BookmarkButton } from "@/components/bookmark-button";
-import { calcDday, getRelatedPrograms } from "@/lib/programs";
+import { applicationCloseTime, applicationStatus } from "@/lib/policy/application-deadline";
+import { TimedApplyDetail } from "@/components/policy/timed-apply-detail";
+import { getRelatedPrograms } from "@/lib/programs";
 import { isSubstantiallyDuplicate } from "@/lib/utils";
 import { AdminAutoConfirmBadge } from "@/components/admin/admin-auto-confirm-badge";
 import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-guide";
@@ -44,7 +46,9 @@ export default async function WelfareDetailPage({ params }: Props) {
   //   · 북마크 초기상태·로그인 여부 → BookmarkButton 자체 self-fetch
   //   · 관리자 자동등록 배지 → AdminAutoConfirmBadge(클라이언트 admin 판정 + candidateId)
   // 관련정책은 비개인화 정적 추천(profile=null). 로그인 사용자 개인화는 추후 클라 보강 가능.
-  const dday = calcDday(program.apply_end);
+  const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
+  const { dday, isClosed } = applicationStatus(program.apply_end, closesAt);
+  const Detail = closesAt === null ? ApplyActionDetail : TimedApplyDetail;
   const period = program.apply_start && program.apply_end
     ? `${program.apply_start} ~ ${program.apply_end}`
     : program.apply_start
@@ -78,9 +82,6 @@ export default async function WelfareDetailPage({ params }: Props) {
   // FAQ 구조화 데이터 — 충실한 핵심정보만 Q&A 로 (AI 검색·네이버 이해 보조, 2026-06-15 CTR).
   const faqs = buildPolicyFaqs(filledSummary);
 
-  // 마감 판정 — apply_end 있고 오늘보다 이전이면 "마감됨"
-  const today = new Date(Date.now() + 9 * 3600000).toISOString().split("T")[0];
-  const isClosed = !!(program.apply_end && program.apply_end < today);
 
   return (
     <main className="bg-grey-50 pt-28 pb-8">
@@ -126,7 +127,7 @@ export default async function WelfareDetailPage({ params }: Props) {
         sourcePage={`/welfare/${program.id}`}
       />
 
-      <ApplyActionDetail
+      <Detail closesAt={closesAt ?? 0}
         kind="welfare"
         programId={program.id}
         sourcePage={`/welfare/${program.id}`}
