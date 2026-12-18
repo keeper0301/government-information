@@ -1,62 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { currentMinAllowedYear, isOutdatedByTitle } from "@/lib/utils";
+import { currentMinAllowedYear } from "@/lib/utils";
 import { notifyCronFailure } from "@/lib/email";
 import { authorizeCronRequest } from "@/lib/cron-auth";
 
-const RETENTION_DAYS = 180; // 6개월 (welfare/loan: 만료 후 이 일수 이상 지난 공고만 삭제)
+const RETENTION_DAYS = 180; // 기존 응답의 만료 기준일 계산에만 사용
 // news_posts 는 published_at 기준 retention. 네이버 광역별 cron 17개가 매일
 // 1,000~2,000건 upsert 추정 → 90일 retention 으로 10~20만건 안에 안정화.
 // 90일은 keepioo 사용자에게 의미 있는 "최근 정책 뉴스" 범위와 DB 사이즈
 // (Supabase 무료 500MB) 균형점.
 const NEWS_RETENTION_DAYS = 90;
-const BATCH_SIZE = 100;
-// Supabase/PostgREST 기본 1000행 제한을 넘기기 위한 한계값
-// (실제로 이 이상일 일은 드물지만 안전 마진)
-const MAX_ROWS = 10000;
-
 type AdminClient = ReturnType<typeof createAdminClient>;
-
-async function deleteAlarmsBatch(
-  supabase: AdminClient,
-  programType: "welfare" | "loan",
-  ids: string[],
-) {
-  let deleted = 0;
-  const errors: string[] = [];
-  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-    const batch = ids.slice(i, i + BATCH_SIZE);
-    const { count, error } = await supabase
-      .from("alarm_subscriptions")
-      .delete({ count: "exact" })
-      .eq("program_type", programType)
-      .in("program_id", batch);
-    if (error) {
-      errors.push(`alarm ${programType} batch[${i}-${i + batch.length}]: ${error.message}`);
-    } else {
-      deleted += count || 0;
-    }
-  }
-  return { deleted, errors };
-}
-
-// 제목에 옛 연도가 포함된 공고 ID 를 찾아 반환
-// - DB 에서 (id, title) 전부 가져와서 JS 정규식으로 필터링
-// - 수집 시 쓰는 isOutdatedByTitle 과 정확히 같은 기준 → 일관성 보장
-async function findOldTitledIds(
-  supabase: AdminClient,
-  table: "welfare_programs" | "loan_programs",
-  minYear: number,
-): Promise<string[]> {
-  const { data } = await supabase
-    .from(table)
-    .select("id, title")
-    .range(0, MAX_ROWS - 1);
-
-  return (data || [])
-    .filter((row) => row.title && isOutdatedByTitle(row.title, minYear))
-    .map((row) => row.id);
-}
 
 // 90일 이상 오래된 news_posts 삭제. FK 의존성 없어 단순 DELETE.
 // PostgREST 한 번에 1,000행 제한 → 반복 호출.
@@ -92,90 +46,18 @@ async function runCleanup() {
     .split("T")[0];
   const minYear = currentMinAllowedYear();
 
-  // ━━━ 1단계: 만료 공고 ID 조회 (apply_end < cutoff) ━━━
-  const [{ data: expiredWelfare }, { data: expiredLoans }] = await Promise.all([
-    supabase
-      .from("welfare_programs")
-      .select("id")
-      .lt("apply_end", cutoff)
-      .range(0, MAX_ROWS - 1),
-    supabase
-      .from("loan_programs")
-      .select("id")
-      .lt("apply_end", cutoff)
-      .range(0, MAX_ROWS - 1),
-  ]);
-
-  // ━━━ 2단계: 제목에 옛 연도 있는 공고 ID 조회 (apply_end 관계없이) ━━━
-  // "2024 부처" 처럼 '년'이 안 붙은 패턴까지 잡기 위해 JS 정규식으로 필터링
-  const [oldWelfareIds, oldLoanIds] = await Promise.all([
-    findOldTitledIds(supabase, "welfare_programs", minYear),
-    findOldTitledIds(supabase, "loan_programs", minYear),
-  ]);
-
-  // 두 조건 합집합 (중복 제거)
-  const welfareIds = Array.from(
-    new Set([
-      ...(expiredWelfare || []).map((r) => r.id),
-      ...oldWelfareIds,
-    ]),
-  );
-  const loanIds = Array.from(
-    new Set([
-      ...(expiredLoans || []).map((r) => r.id),
-      ...oldLoanIds,
-    ]),
-  );
-
-  // ━━━ 3단계: 관련 alarm_subscriptions 먼저 삭제 (FK 정리) ━━━
-  const [alarmsW, alarmsL] = await Promise.all([
-    deleteAlarmsBatch(supabase, "welfare", welfareIds),
-    deleteAlarmsBatch(supabase, "loan", loanIds),
-  ]);
-
-  // ━━━ 4단계: 실제 프로그램 삭제 ━━━
-  // ID 목록이 크면 in() 이 실패할 수 있어서 배치로 나눔
-  async function deleteByIds(table: "welfare_programs" | "loan_programs", ids: string[]) {
-    let total = 0;
-    const errs: string[] = [];
-    for (let i = 0; i < ids.length; i += BATCH_SIZE) {
-      const batch = ids.slice(i, i + BATCH_SIZE);
-      const { count, error } = await supabase
-        .from(table)
-        .delete({ count: "exact" })
-        .in("id", batch);
-      if (error) {
-        errs.push(`${table} batch[${i}-${i + batch.length}]: ${error.message}`);
-      } else {
-        total += count || 0;
-      }
-    }
-    return { total, errors: errs };
-  }
-
-  const [welfareResult, loansResult, newsResult] = await Promise.all([
-    deleteByIds("welfare_programs", welfareIds),
-    deleteByIds("loan_programs", loanIds),
-    deleteOldNews(supabase),
-  ]);
-
-  // 배치 에러 모아서 반환 — runCleanupAndRespond 가 알림 트리거
-  const allErrors = [
-    ...alarmsW.errors,
-    ...alarmsL.errors,
-    ...welfareResult.errors,
-    ...loansResult.errors,
-    ...newsResult.errors,
-  ];
+  // 휴대폰 저장과 외부 공유 주소는 서버에서 모두 확인할 수 없어 정책 원본을 보존한다.
+  const newsResult = await deleteOldNews(supabase);
+  const allErrors = newsResult.errors;
 
   return {
     timestamp: new Date().toISOString(),
     cutoff_date: cutoff,
     min_year: minYear,
-    welfare_deleted: welfareResult.total,
-    loans_deleted: loansResult.total,
+    welfare_deleted: 0,
+    loans_deleted: 0,
     news_deleted: newsResult.deleted,
-    alarms_deleted: alarmsW.deleted + alarmsL.deleted,
+    alarms_deleted: 0,
     batch_errors: allErrors.length,
     error_detail: allErrors.slice(0, 10),
   };
