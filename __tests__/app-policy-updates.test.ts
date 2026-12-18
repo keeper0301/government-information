@@ -2,12 +2,21 @@ import { it, expect, vi, beforeEach } from "vitest";
 import { GET } from "@/app/api/app-policy-updates/route";
 import { policyPool } from "@/lib/app-policy-pool";
 
+const sources = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
+  from: () => ({ select: () => ({ in: sources }) }),
+}) }));
 vi.mock("@/lib/app-policy-pool", () => ({ policyPool: vi.fn() }));
 const sample = { id: "18e5c339-9de6-4299-b466-0481df0c4610", title: "서울 주거", region: "서울", category: "주거",
   apply_end: null, age_tags: null, occupation_tags: null, household_tags: null, household_target_tags: null,
   income_target_level: null, created_at: new Date(Date.now() - 1000).toISOString() };
 const read = (query = "region=서울&category=주거") => GET(new Request("https://www.keepioo.com/api/app-policy-updates?" + query));
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  sources.mockImplementation((_field, ids: string[]) => ({
+    data: ids.map(id => ({ id, source_code: "bizinfo" })), error: null,
+  }));
+});
 
 it("지역·분야 외의 잘못된 필터는 조회하지 않는다", async () => {
   for (const q of ["", "region=서울,부산", "region=서울&category=아무거나"]) expect((await read(q)).status).toBe(400);
@@ -40,4 +49,19 @@ it.each([0, 1])("전국 공고가 지역 공고보다 %i밀리초 늦게 등록�
     latest: { id: expected.id, title: expected.title, created: Date.parse(expected.created_at) },
   });
   expect(policyPool).toHaveBeenCalledWith("서울", "주거", true);
+});
+
+it("새로 저장된 지자체 사업은 신청 기간이 불명확하면 건너뛰고 다음 후보를 고른다", async () => {
+  const next = { ...sample, id: "11111111-1111-1111-1111-111111111111", apply_end: "2026-12-21",
+    created_at: new Date(Date.now()-60000).toISOString() };
+  vi.mocked(policyPool).mockResolvedValue({ today: "2026-12-15", cards: [sample,next] });
+  sources.mockResolvedValueOnce({data:[{id:sample.id,source_code:"local-welfare"}]});
+  expect((await (await read()).json()).latest.id).toBe(next.id);
+  expect(sources).toHaveBeenCalledTimes(1);
+});
+
+it("수집처 확인 실패는 다음 검사에서 재시도한다", async () => {
+  vi.mocked(policyPool).mockResolvedValue({ today:"2026-12-15", cards:[sample] });
+  sources.mockResolvedValueOnce({error:{message:"조회 실패"}});
+  expect((await read()).status).toBe(503);
 });

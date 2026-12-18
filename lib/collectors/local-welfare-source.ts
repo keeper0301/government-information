@@ -1,3 +1,5 @@
+import { expectedArea, reviewedArea } from "./local-welfare-jurisdiction";
+
 // 목록에 들어온 주소를 그대로 호출하지 않고 복지로 지자체 상세 주소만 사용한다.
 const endpoint = "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do";
 type Identity = { sourceId: string; title: string; region?: string | null; sourceUrl?: string | null };
@@ -26,6 +28,7 @@ const compact = (s?: string | null) => (s ?? "").replace(/\s+/g, "");
 
 export function checkIdentity(item: Identity, official: Official) {
   if (official.wlfareInfoId !== item.sourceId || official.wlfareInfoReldBztpCd !== "02") return "번호 불일치";
+  if (expectedArea(item)) return reviewedArea(item, official) ? null : "관할 근거 변경";
   const region = compact(item.region);
   const area = compact(official.addr);
   const dept = compact(official.bizChrDeptNm);

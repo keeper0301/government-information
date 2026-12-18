@@ -16,6 +16,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  applicantRegion,
   parsePubDate,
   parsePeriod,
   parseHashTags,
@@ -188,4 +189,11 @@ describe("bizinfo classifyTable", () => {
     };
     expect(classifyTable(item)).toBe("welfare");
   });
+});
+
+it("행사명과 예외 지역보다 신청 소재지와 소관 기관을 우선한다", () => {
+  expect(applicantRegion("[경기] 남양주시 서울국제식품산업대전", "경기도", "남양주시에서는 관내 식품제조가공업소")).toBe("경기");
+  expect(applicantRegion("[강원] 강원국방벤처센터", "강원특별자치도", "서울 본사라도 강원특별자치도에 기업부설연구소 또는 공장")).toBe("강원");
+  expect(applicantRegion("[경기] 남양주시 전시회", "서울특별시", "남양주시 관내")).toBeNull();
+  expect(applicantRegion("[강원] 박람회", "강원특별자치도", "서울과 강원 공동 모집")).toBeNull();
 });
