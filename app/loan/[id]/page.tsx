@@ -8,7 +8,9 @@ import { RelatedPrograms } from "@/components/related-programs";
 import { GovernmentServiceSchema, BreadcrumbSchema, FAQSchema } from "@/components/json-ld";
 import { buildPolicyFaqs } from "@/lib/policy-faq";
 import { ProgramViewTracker } from "@/components/analytics/program-view-tracker";
-import { calcDday, getRelatedPrograms } from "@/lib/programs";
+import { applicationCloseTime, applicationStatus } from "@/lib/policy/application-deadline";
+import { TimedApplyDetail } from "@/components/policy/timed-apply-detail";
+import { getRelatedPrograms } from "@/lib/programs";
 import { isSubstantiallyDuplicate } from "@/lib/utils";
 import { LOAN_EXCLUDED_FILTER } from "@/lib/listing-sources";
 import { buildPolicyMetaDescription, buildSeoTitle } from "@/lib/policy-title";
@@ -119,7 +121,9 @@ export default async function LoanDetailPage({ params }: Props) {
   // 2026-06-13 정적 ISR 전환(welfare 상세 동일) — 조회수·북마크·프로필·관리자 판정은 쿠키를
   // 읽어 페이지를 동적으로 만들므로 클라이언트로 이전: view_count→ProgramViewTracker→track route,
   // 북마크·로그인→BookmarkButton self-fetch, 관리자 배지→AdminAutoConfirmBadge. 관련정책 비개인화.
-  const dday = calcDday(program.apply_end);
+  const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
+  const { dday, isClosed } = applicationStatus(program.apply_end, closesAt);
+  const Detail = closesAt === null ? ApplyActionDetail : TimedApplyDetail;
   const applyPeriod =
     program.apply_start || program.apply_end
       ? [program.apply_start, program.apply_end].filter(Boolean).join(" ~ ")
@@ -153,9 +157,6 @@ export default async function LoanDetailPage({ params }: Props) {
   // FAQ 구조화 데이터 — 충실한 핵심정보만 Q&A 로 (AI 검색·네이버 이해 보조, 2026-06-15 CTR).
   const faqs = buildPolicyFaqs(filledSummary);
 
-  // 마감 판정 — apply_end 있고 오늘보다 이전이면 "마감됨". null 이면 상시라 마감 아님.
-  const today = new Date().toISOString().split("T")[0];
-  const isClosed = !!(program.apply_end && program.apply_end < today);
 
   return (
     <main className="bg-grey-50 pt-28 pb-8">
@@ -199,7 +200,7 @@ export default async function LoanDetailPage({ params }: Props) {
           sourcePage={`/loan/${program.id}`}
         />
 
-        <ApplyActionDetail
+        <Detail closesAt={closesAt ?? 0}
           kind="loan"
           programId={program.id}
           sourcePage={`/loan/${program.id}`}
