@@ -10,6 +10,7 @@ import {
   ShieldCheckIcon,
 } from "./icons";
 import type { DisplayProgram } from "@/lib/programs";
+import { currentDeadline, useDeadlineClock } from "@/components/policy/program-deadline";
 import { cleanDescription } from "@/lib/utils";
 import { EligibilityBadges } from "./personalization/EligibilityBadges";
 import { BusinessMatchBadge } from "./personalization/BusinessMatchBadge";
@@ -82,7 +83,8 @@ export function ProgramRow({
   const Icon = iconMap[program.icon];
   // 마감 7일 이내면 좌측 액센트를 항상 빨강으로 — 긴박성 시각 신호.
   // 그 외엔 hover 시에만 blue 액센트 등장 (정적 상태 차분).
-  const isUrgent = program.dday !== null && program.dday <= 7;
+  const { isClosed, dday } = currentDeadline(program, useDeadlineClock(program.closesAt));
+  const isUrgent = !isClosed && dday !== null && dday <= 7;
 
   // 자격 진단 — businessProfile 있을 때만 평가 (없으면 null → 배지 미노출)
   // server-side 평가라 React render 마다 호출되지만, evaluateBusinessMatch 는
@@ -102,7 +104,7 @@ export function ProgramRow({
   const ariaLabel = compactText(
     [
       program.title,
-      program.dday === null ? "상시" : `D-${program.dday}`,
+      isClosed ? "마감됨" : dday === null ? "상시" : `D-${dday}`,
       visibleDescription,
       program.source,
     ].filter(Boolean).join(" · "),
@@ -153,7 +155,7 @@ export function ProgramRow({
             <div className="text-[17px] font-bold text-grey-900 tracking-[-0.3px] truncate transition-colors group-hover:text-blue-600 max-md:text-[15px]">
               {program.title}
             </div>
-            <DdayLabel dday={program.dday} />
+            {isClosed ? <span className="shrink-0 text-xs text-grey-600">마감됨</span> : <DdayLabel dday={dday} />}
           </div>
           {/* 자격 배지 라인 — 자영업자 매칭이 가장 앞 (사용자 본인 자격 시그널이 가장 강함).
               두 컴포넌트 모두 데이터 없으면 null 반환 → empty:hidden 으로 wrap 자체 숨김. */}

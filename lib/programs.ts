@@ -10,7 +10,7 @@ import {
   LOAN_EXCLUDED_FILTER,
 } from "@/lib/listing-sources";
 export { calcDday } from "@/lib/utils";
-import { calcDday } from "@/lib/utils";
+import { programDeadline, koreanDay, type ProgramDeadline } from "@/lib/policy/application-deadline";
 import { formatSourceName } from "@/lib/source-display";
 import { getPublishedGuide, type EvidenceProgram } from '@/lib/policy/evidence-guide';
 
@@ -21,7 +21,7 @@ export type ProfileLite = {
   occupation: string | null;
 };
 
-export type DisplayProgram = {
+export type DisplayProgram = ProgramDeadline & {
   id: string;
   title: string;
   category: string;
@@ -29,7 +29,6 @@ export type DisplayProgram = {
   description: string;
   amount: string;
   source: string;
-  dday: number | null;
   icon: "house" | "briefcase" | "heart" | "medical" | "coin" | "store" | "shield";
   type: "welfare" | "loan";
   sourceCode: string | null;
@@ -82,7 +81,7 @@ export function welfareToDisplay(w: WelfareProgram): DisplayProgram {
     description: w.description || "",
     amount: w.benefits || "",
     source: formatSourceName(w.source),
-    dday: calcDday(w.apply_end),
+    ...programDeadline(w),
     icon: categoryIconMap[w.category] || "house",
     type: "welfare",
     sourceCode: w.source_code ?? null,
@@ -107,7 +106,7 @@ export function loanToDisplay(l: LoanProgram): DisplayProgram {
     description: l.description || "",
     amount: parts.join(" · "),
     source: formatSourceName(l.source),
-    dday: calcDday(l.apply_end),
+    ...programDeadline(l),
     icon: categoryIconMap[l.category] || "coin",
     type: "loan",
     sourceCode: l.source_code ?? null,
@@ -129,10 +128,10 @@ export function loanToDisplay(l: LoanProgram): DisplayProgram {
  */
 export async function getUrgentPrograms(limit = 3, daysAhead = 14): Promise<DisplayProgram[]> {
   const supabase = await createClient();
-  const today = new Date();
+  const today = new Date(koreanDay());
   const todayStr = today.toISOString().split("T")[0];
   const futureDate = new Date(today);
-  futureDate.setDate(today.getDate() + daysAhead);
+  futureDate.setUTCDate(today.getUTCDate() + daysAhead);
   const futureStr = futureDate.toISOString().split("T")[0];
 
   const [{ data: welfareData }, { data: loanData }] = await Promise.all([
@@ -211,7 +210,7 @@ export async function getPopularPrograms(
   limit = 20,
 ): Promise<DisplayProgram[]> {
   const supabase = await createClient();
-  const today = new Date().toISOString().split("T")[0];
+  const today = koreanDay();
   const table = filter.programType === "welfare" ? "welfare_programs" : "loan_programs";
 
   let query = supabase
@@ -264,7 +263,7 @@ export async function getPopularPrograms(
 
   // score 재정렬: view_count × 마감 가중치
   const scored = rows.map((row) => {
-    const dday = calcDday(row.apply_end);
+    const { dday } = programDeadline(row);
     const score = (row.view_count ?? 0) * deadlineBoost(dday);
     return { row, score };
   });
@@ -283,7 +282,7 @@ export async function getDeadlineSoonPopular(
   limit = 5,
 ): Promise<DisplayProgram[]> {
   const supabase = await createClient();
-  const today = new Date();
+  const today = new Date(koreanDay());
   const todayStr = today.toISOString().split("T")[0];
   const sevenDaysLater = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
     .toISOString().split("T")[0];
@@ -304,7 +303,7 @@ export async function getDeadlineSoonPopular(
 
   return (data || []).map(
     programType === "welfare" ? welfareToDisplay : loanToDisplay,
-  );
+  ).filter((p) => !p.isClosed);
 }
 
 // === 하위 호환 ===
@@ -338,7 +337,7 @@ export async function getRelatedPrograms(
   // 명시 대체 — 숨김(회수)된 정책이 관련목록에 노출되지 않게 보장.
   const supabase = createAdminClient();
   const table = type === "welfare" ? "welfare_programs" : "loan_programs";
-  const today = new Date().toISOString().split("T")[0];
+  const today = koreanDay();
   const queryLimit = userSignals ? limit * 4 : limit;
 
   const filterForUser = (rows: ProgramRow[]): ProgramRow[] => {

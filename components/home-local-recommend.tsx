@@ -1,3 +1,5 @@
+import { koreanDay, programDeadline } from "@/lib/policy/application-deadline";
+import { OpenRecommendation } from "@/components/policy/program-deadline";
 // ============================================================
 // 홈 페이지 — 내 지역 정책 섹션 (Phase C UI 강화)
 // ============================================================
@@ -16,6 +18,8 @@ import { RecommendLinkTracker } from "@/components/analytics/recommend-link-trac
 
 // 카드에 표시할 정책 1건 — 최소 정보만
 type LocalProgram = {
+  closesAt: number | null;
+  isClosed: boolean;
   id: string;
   title: string;
   href: string;
@@ -32,19 +36,19 @@ async function loadLocalPrograms(
   const supabase = await createClient();
   // 마감 안 지났거나 미설정인 정책만, district 정확 매칭.
   // welfare + loan 동시 query.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = koreanDay();
 
   const [welfareRes, loanRes] = await Promise.all([
     supabase
       .from("welfare_programs")
-      .select("id, title, source, apply_end")
+      .select("id, title, source, apply_end, apply_method")
       .eq("district", district)
       .or(`apply_end.gte.${today},apply_end.is.null`)
       .order("apply_end", { ascending: true, nullsFirst: false })
       .limit(limit),
     supabase
       .from("loan_programs")
-      .select("id, title, source, apply_end")
+      .select("id, title, source, apply_end, apply_method")
       .eq("district", district)
       .or(`apply_end.gte.${today},apply_end.is.null`)
       .order("apply_end", { ascending: true, nullsFirst: false })
@@ -57,6 +61,7 @@ async function loadLocalPrograms(
     href: `/welfare/${w.id}`,
     source: w.source,
     apply_end: w.apply_end,
+    ...programDeadline(w),
     type: "welfare",
   }));
   const loan: LocalProgram[] = (loanRes.data ?? []).map((l) => ({
@@ -65,11 +70,12 @@ async function loadLocalPrograms(
     href: `/loan/${l.id}`,
     source: l.source,
     apply_end: l.apply_end,
+    ...programDeadline(l),
     type: "loan",
   }));
 
   // 마감 임박순 정렬 (둘 다 같은 정렬 키 가짐)
-  return [...welfare, ...loan]
+  return [...welfare, ...loan].filter(item => !item.isClosed)
     .sort((a, b) => {
       if (!a.apply_end && !b.apply_end) return 0;
       if (!a.apply_end) return 1;
@@ -93,7 +99,7 @@ export async function HomeLocalRecommend({ signals }: Props) {
 
   // 전체 카운트 별도 query — "47건 중 5건 보기" 같은 안내용
   const supabase = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = koreanDay();
   const [{ count: welfareCount }, { count: loanCount }] = await Promise.all([
     supabase
       .from("welfare_programs")
@@ -127,12 +133,12 @@ export async function HomeLocalRecommend({ signals }: Props) {
         </Link>
       </div>
       <p className="mb-4 text-[13px] leading-[1.5] text-grey-600">
-        내 지역에서 진행 중인 {totalCount}건 중 마감 임박 {programs.length}건을 먼저 보여드려요.
+        내 지역 정책 중 마감일이 가까운 순서로 보여드려요.
       </p>
 
       <ul className="space-y-2">
         {programs.map((p) => (
-          <li key={`${p.type}-${p.id}`}>
+          <OpenRecommendation key={p.href} closesAt={p.closesAt}>
             <RecommendLinkTracker
               programId={p.id}
               programTable={p.type === "welfare" ? "welfare_programs" : "loan_programs"}
@@ -153,7 +159,7 @@ export async function HomeLocalRecommend({ signals }: Props) {
               </div>
               <span className="text-blue-600 text-sm whitespace-nowrap">→</span>
             </RecommendLinkTracker>
-          </li>
+          </OpenRecommendation>
         ))}
       </ul>
 

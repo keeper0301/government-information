@@ -1,3 +1,5 @@
+import { koreanDay, programDeadline } from "@/lib/policy/application-deadline";
+import { OpenRecommendation } from "@/components/policy/program-deadline";
 // components/home-recommend-auto.tsx
 // 로그인 + 프로필이 채워진 사용자에게 보여주는 자동 추천 카드 (서버 컴포넌트)
 // HomeRecommendCard (입력 폼) 와 같은 자리에 server-rendered
@@ -60,6 +62,8 @@ export type HomeRecommendationGroups<T> = {
 };
 
 type HomeScorableItem = ScorableItem & {
+  closesAt?: number | null;
+  isClosed?: boolean;
   href: string;
 };
 
@@ -94,6 +98,7 @@ function welfareRowToScorable(row: {
   district: string | null;
   sub_district: string | null;
   apply_end: string | null;
+  apply_method?: string | null;
   source: string;
   benefit_tags: string[] | null;
   // Phase 1.5: 소득 분위 + 가구 유형 — DB 043 마이그레이션으로 추가된 컬럼
@@ -113,6 +118,7 @@ function welfareRowToScorable(row: {
     sub_district: row.sub_district ?? null,
     benefit_tags: row.benefit_tags ?? [],
     apply_end: row.apply_end,
+    ...programDeadline(row),
     source: row.source,
     // Phase 1.5: 소득 분위 + 가구 유형 신호 — 점수 계산에 활용
     income_target_level: row.income_target_level,
@@ -132,6 +138,7 @@ function loanRowToScorable(row: {
   district: string | null;
   sub_district: string | null;
   apply_end: string | null;
+  apply_method?: string | null;
   source: string;
   benefit_tags: string[] | null;
   income_target_level: 'low' | 'mid_low' | 'mid' | 'any' | null;
@@ -159,6 +166,7 @@ function loanRowToScorable(row: {
     sub_district: row.sub_district ?? null,
     benefit_tags: row.benefit_tags ?? [],
     apply_end: row.apply_end,
+    ...programDeadline(row),
     source: row.source,
     income_target_level: row.income_target_level,
     household_target_tags: row.household_target_tags ?? [],
@@ -213,16 +221,16 @@ export async function HomeRecommendAuto({
   // 사용자 광역+전국만 추려 마감 임박순으로 가져옴.
   // 사장님(전남 순천시) 케이스 hot-fix — 다른 광역 정책이 pool 100건을
   // 거의 다 채워 매칭 0건 사고 차단.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = koreanDay();
   let welfareQuery = supabase
     .from('welfare_programs')
-    .select('id, title, description, eligibility, detailed_content, region, district, sub_district, apply_end, source, benefit_tags, income_target_level, household_target_tags')
+    .select('id, title, description, eligibility, detailed_content, region, district, sub_district, apply_end, apply_method, source, benefit_tags, income_target_level, household_target_tags')
     .not('source_code', 'in', WELFARE_EXCLUDED_FILTER)
     .or(`apply_end.gte.${today},apply_end.is.null`);
 
   let loanQuery = supabase
     .from('loan_programs')
-    .select('id, title, description, eligibility, detailed_content, region, region_tags, district, sub_district, apply_end, source, benefit_tags, income_target_level, household_target_tags')
+    .select('id, title, description, eligibility, detailed_content, region, region_tags, district, sub_district, apply_end, apply_method, source, benefit_tags, income_target_level, household_target_tags')
     .not('source_code', 'in', LOAN_EXCLUDED_FILTER)
     .is('duplicate_of_id', null)
     .or(`apply_end.gte.${today},apply_end.is.null`);
@@ -252,7 +260,7 @@ export async function HomeRecommendAuto({
   const scorable = [
     ...(welfarePool ?? []).map(welfareRowToScorable),
     ...(loanPool ?? []).map(loanRowToScorable),
-  ];
+  ].filter(item => !item.isClosed);
 
   // 점수 매칭: minScore 이상인 항목만 → popularity boost (30일 click) → 점수 내림차순 → 상위 5건
   // Phase A 6차 — 인기 정책 (view·apply event 누적) 이 동일 score 시 상단 노출
@@ -373,7 +381,7 @@ function HomeRecommendationList({
           const programTable: "welfare_programs" | "loan_programs" =
             item.href.startsWith("/loan/") ? "loan_programs" : "welfare_programs";
           return (
-            <li key={item.id}>
+            <OpenRecommendation key={item.href} closesAt={item.closesAt}>
               <RecommendLinkTracker
                 programId={item.id}
                 programTable={programTable}
@@ -405,7 +413,7 @@ function HomeRecommendationList({
                   )}
                 </div>
               </RecommendLinkTracker>
-            </li>
+            </OpenRecommendation>
           );
         })}
       </ul>

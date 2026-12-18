@@ -1,3 +1,4 @@
+import { SearchDeadline } from "@/components/policy/program-deadline";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -474,15 +475,7 @@ function ProgramSection({
                 >
                   {it.category}
                 </span>
-                {it.dday !== null && it.dday !== undefined && (
-                  <span className="text-[11px] text-grey-500">
-                    {it.dday < 0
-                      ? "마감"
-                      : it.dday === 0
-                      ? "오늘 마감"
-                      : `D-${it.dday}`}
-                  </span>
-                )}
+                <SearchDeadline dday={it.dday} endDate={it.endDate} isClosed={it.isClosed} closesAt={it.closesAt} />
               </div>
               <div className="text-[15px] font-semibold text-grey-900 line-clamp-2 mb-1">
                 {it.title}

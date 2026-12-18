@@ -13,6 +13,7 @@
 
 "use client";
 
+import { useOpenPrograms } from "@/components/policy/program-deadline";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Flame, X } from "lucide-react";
@@ -44,26 +45,15 @@ function getServerSnoozeSnapshot(): boolean {
   return false;
 }
 
-// 마감일 → 사람 읽기 쉬운 D-X 문자열 (KST 기준)
-function formatDeadline(apply_end: string | null): string {
-  if (!apply_end) return "상시 모집";
-  const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-  const todayKst = new Date(Date.now() + KST_OFFSET_MS);
-  const todayY = todayKst.getUTCFullYear();
-  const todayM = todayKst.getUTCMonth();
-  const todayD = todayKst.getUTCDate();
-  const today = new Date(Date.UTC(todayY, todayM, todayD));
-  const end = new Date(apply_end);
-  const endUtc = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
-  const days = Math.round((endUtc.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  if (days < 0) return "마감";
+function formatDeadline(days: number | null, end: string | null) {
+  if (!end || days === null) return "상시 모집";
   if (days === 0) return "오늘 마감";
-  if (days <= 7) return `D-${days}`;
-  return `${endUtc.getUTCMonth() + 1}월 ${endUtc.getUTCDate()}일 마감`;
+  if (days <= 7) return "D-" + days;
+  return Number(end.slice(5, 7)) + "월 " + Number(end.slice(8, 10)) + "일 마감";
 }
 
 export function PopularPicksAside({
-  picks,
+  picks: initial,
   isLoggedIn,
 }: {
   picks: PopularPick[];
@@ -79,7 +69,8 @@ export function PopularPicksAside({
   const [dismissed, setDismissed] = useState(false);
   const hidden = dismissed || snoozed;
 
-  if (hidden) return null;
+  const picks = useOpenPrograms(initial.map(p => ({ ...p, dday: p.dday ?? null })));
+  if (hidden || !picks.length) return null;
 
   const dismiss = () => {
     try {
@@ -150,7 +141,7 @@ export function PopularPicksAside({
                   <span className="inline-block px-1 py-px rounded bg-grey-100 text-[10px] font-semibold text-grey-700">
                     {p.kind === "welfare" ? "복지" : "대출"}
                   </span>
-                  <span>{formatDeadline(p.apply_end)}</span>
+                  <span>{formatDeadline(p.dday, p.apply_end)}</span>
                   <span className="text-grey-500">·</span>
                   <span>조회 {p.view_count.toLocaleString()}</span>
                 </span>

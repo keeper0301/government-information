@@ -30,3 +30,24 @@ export function applicationStatus(end: string | null, closesAt: number | null, n
   const isClosed = now >= (closesAt ?? day + DAY - KOREA);
   return { isClosed, dday: isClosed ? null : day / DAY - Math.floor((now + KOREA) / DAY) };
 }
+
+// 목록에는 신청 안내 원문 대신 판정 결과와 갱신 시점만 전달한다.
+export type ProgramDeadline = {
+  dday: number | null;
+  endDate?: string | null;
+  isClosed?: boolean;
+  closesAt?: number | null;
+};
+
+export function programDeadline(row: { apply_end: string | null; apply_method?: string | null }) {
+  const end = row.apply_end;
+  const explicit = applicationCloseTime(end, row.apply_method ?? null);
+  const status = applicationStatus(end, explicit);
+  const closesAt = explicit ?? (end && (status.isClosed || status.dday !== null)
+    ? Date.parse(end) + DAY - KOREA : null);
+  return { ...status, closesAt, endDate: end };
+}
+
+export function koreanDay() {
+  return new Date(Date.now() + KOREA).toISOString().slice(0, 10);
+}
