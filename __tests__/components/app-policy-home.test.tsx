@@ -159,3 +159,12 @@ it("두 번째 시도도 추천하되 경기도 광주시를 광주광역시로 
   expect(rankPolicies([{ ...card, region: "광주시,광주광역시 북구" }],
     { 지역: "전남광주통합특별시" }, today)).toHaveLength(1);
 });
+
+it("청년기업용 공고를 개인의 연령만으로 추천하지 않는다", () => {
+  const firm = { ...card, title: "식품 개발 기술지원", target: "중소기업", occupation_tags: ["자영업자"] };
+  expect(rankPolicies([firm], { 나이대: "청년", 지역: "경기" }, today)).toHaveLength(0);
+  expect(rankPolicies([firm], { 나이대: "청년", 지역: "서울" }, today)).toHaveLength(0);
+  expect(rankPolicies([firm], { 나이대: "청년", 직업: "자영업자" }, today)[0].reasons).toEqual(["자영업자"]);
+  expect(rankPolicies([firm], { 지역: "서울" }, today)).toHaveLength(1);
+  expect(rankPolicies([card], { 나이대: "청년" }, today)).toHaveLength(1);
+});

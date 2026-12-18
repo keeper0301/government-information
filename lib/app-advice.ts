@@ -31,6 +31,26 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
   const { published, evidence } = getGuidePublication(guide);
   if (!published || !evidence) return null;
   const closed = evidence.status === "closed";
+  // 검수된 글이 공개된 경우에만 해당 귀속연도의 국세청 자료를 별도로 안내합니다.
+  if (slug === "geunjang-earned-income-tax-credit-check" && !closed && (kind === 0 || kind === 3)) {
+    const period = kind === 3;
+    const related = period ? {
+      item: "신청 기간과 소득 귀속연도",
+      fact: "2025년 귀속 정기 신청은 2026년 5월 1일~6월 1일, 기한 후 신청은 6월 2일~12월 1일입니다. 근로소득만 있는 경우 2026년 상반기분은 2026년 9월 1~15일, 2026년 하반기분은 2027년 3월 1~15일이 반기 신청 기간입니다.",
+      interpretation: "사업소득이나 종교인소득이 있다면 정기 신청 대상입니다. 다른 연도는 국세청의 해당 연도 안내를 확인하세요.",
+    } : {
+      item: "2025년 귀속 신청 자격",
+      fact: "부부합산 연간 총소득이 단독가구 2,200만원, 홑벌이가구 3,200만원, 맞벌이가구 4,400만원 미만이어야 합니다.",
+      interpretation: "2025년 6월 1일 기준 가구원 재산 합계가 2억 4천만원 미만이어야 합니다. 가구 구분과 신청 제외 조건도 확인하세요.",
+    };
+    const sources = [{ agency: "국세청", checkedAt: "2026-12-19",
+      title: period ? "근로·자녀장려금 신청기간 및 방법" : "근로·자녀장려금 신청자격",
+      url: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=" + (period ? "238977&mi=40397" : "7783&mi=2452"),
+      scope: period ? "2025년 귀속 정기 및 2026년 귀속 반기 일정" : "2025년 귀속 근로장려금 기준",
+    }];
+    return { slug, closed, related, title: guide.title, sources, selected: null, aiAvailable: false,
+      answer: period ? "소득을 얻은 연도와 신청 유형을 먼저 구분하세요." : "다른 귀속연도에는 아래 기준을 그대로 적용하지 마세요." };
+  }
   // 검수된 항목 제목에 질문의 근거가 있을 때만 구체적인 내용을 덧붙입니다.
   const labels = [/자격|연령|대상|중복 제한 판단/, /서류|발급 서비스|증빙/, /신청 방법|안내 경로|신청 경로|직접·대리대출/, /기간|마감|기한/];
   const matches = (item: string) => kind < labels.length ? labels[kind].test(item) : item === questions[kind];

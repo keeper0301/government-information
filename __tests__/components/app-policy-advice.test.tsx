@@ -30,6 +30,20 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
     expect(content).not.toContain("상담 1회 사용");
     expect(host.querySelector('a[href^="https://"]')).toBeTruthy();
     expect(content).toContain("별도 서울시 사업");
+    for (const [question, phrase, number] of [
+      ["근로장려금 신청 기한은?", "2026년 하반기", "238977"],
+      ["근로장려금 신청 자격은?", "2025년 귀속", "7783"],
+    ]) {
+      await act(async () => {
+        set.call(input, question);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => host.querySelector("button")!.click());
+      expect(host.textContent).toContain(phrase);
+      expect(host.textContent).toContain("아래 국세청 원문");
+      expect(host.querySelector('a[href*="cntntsId=' + number + '"]')).toBeTruthy();
+      expect(host.textContent).not.toContain("임대차계약서");
+    }
     // 같은 화면에서 다른 질문을 입력할 때 지난 회차의 답과 출처를 지워야 합니다.
     await act(async () => {
       set.call(input, "청년월세 받고 있는데 주거급여도 신청 가능한가요?");

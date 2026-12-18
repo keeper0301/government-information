@@ -185,3 +185,12 @@ it.each([
 it.each(["청년월세청주지원", "청주청년월세", "청년월세수원거주자"])("%s도 지역 문의로 본다", text => {
   expect(outsideRentGuide(text)).toBe(true);
 });
+
+it.each([["근로장려금 신청 기한은?", "신청 기간", "2027년 3월"], ["근로장려금 신청 자격은?", "신청 자격", "가구"]])(
+  "근로장려금 질문에 맞는 국세청 근거를 준다 %s", async (question, item, part) => {
+    const topic = questionTopic(question)!;
+    const result = await appAdvice(topic.slug, topic.kind, false);
+    expect(result?.related?.item).toContain(item);
+    expect(result?.related?.fact).toContain(part);
+    expect(result?.sources[0].agency).toBe("국세청");
+  });

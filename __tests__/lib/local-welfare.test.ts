@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { officialUrl } from "@/lib/collectors/local-welfare-source";
-import { mapCategory } from "@/lib/collectors/local-welfare";
+import { localAgeTags, mapCategory } from "@/lib/collectors/local-welfare";
 import { runOneCollector } from "@/lib/collectors";
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -75,4 +75,13 @@ it("기존 사업번호에 다른 관할이 들어오면 덮어쓰지 않는다"
   } as never);
   expect(upsert).not.toHaveBeenCalled();
   expect(result.skipped).toBe(1);
+});
+
+it("설명 중 고령화와 연령 상한은 노년층 대상 근거가 아니다", () => {
+  expect(localAgeTags("중장년 재취업", "", "고령화와 조기은퇴, 45세 이상 65세 미만")).toEqual(["중장년"]);
+  expect(localAgeTags("전입 지원", "", "저출산·고령화에 대응")).not.toContain("노년");
+  expect(localAgeTags("긴급돌봄", "", "6-65세 미만 장애인")).not.toContain("노년");
+  expect(localAgeTags("노인 급식", "", "고령화 대응")).toContain("노년");
+  expect(localAgeTags("조기은퇴자 재취업", "은퇴자", "고령화 대응")).toContain("노년");
+  expect(localAgeTags("교통 지원", "65세 이상", "고령화 대응")).toContain("노년");
 });

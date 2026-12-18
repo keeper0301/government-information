@@ -24,16 +24,23 @@ export function cleanPreferences(input: unknown): Preferences {
     .map(key => [key, values[key]]));
 }
 
+function businessOnly(card: PolicyCard) {
+  return ["중소기업", "창업벤처", "소상공인", "기업"].includes(card.target?.trim() ?? "");
+}
+
 // 점수는 탐색 순서에만 사용합니다. 지원 자격이나 실제 수급 가능성은 판정하지 않습니다.
 export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: string) {
   const patterns = selected.지역 ? getRegionMatchPatterns(selected.지역) : [];
   return cards.filter(card => {
     if (card.apply_end && card.apply_end.slice(0, 10) < today) return false;
     if (selected.분야 && selected.분야 !== card.category) return false;
+    // 청년기업 등 사업자 공고는 연령만으로 개인 추천에 포함하지 않습니다.
+    const business = businessOnly(card);
+    if (business && selected.나이대 && !["자영업자", "소상공인", "창업자"].includes(selected.직업 ?? "")
+      && !["창업", "경영", "기술", "수출", "내수"].includes(selected.분야 ?? "")) return false;
     // 대학생을 채용할 기업 공고는 대학생 본인의 신청 공고와 구분합니다.
     if (selected.직업 === "대학생") {
-      if (["중소기업", "창업벤처", "소상공인", "기업"].includes(card.target?.trim() ?? "")
-        || /참여\s*기업|기업체\s*모집/.test(card.title)) return false;
+      if (business || /참여\s*기업|기업체\s*모집/.test(card.title)) return false;
       if (card.occupation_tags?.includes("대학생")
         && !/대학생|대학\s*재학|대학원생|학자금/.test(card.title + " " + (card.target ?? ""))) return false;
     }
@@ -48,7 +55,7 @@ export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: 
     const reasons: string[] = [];
     if (selected.지역 && card.region && card.region !== "전국") reasons.push(selected.지역);
     if (card.category === selected.분야) reasons.push(card.category);
-    if (card.age_tags?.includes(selected.나이대)) reasons.push(selected.나이대);
+    if (!businessOnly(card) && card.age_tags?.includes(selected.나이대)) reasons.push(selected.나이대);
     if (card.occupation_tags?.includes(selected.직업)) reasons.push(selected.직업);
     const aliases: Record<string, string> = { "1인가구": "single", 한부모: "single_parent", 다자녀: "multi_child" };
     for (const value of [selected.가구, selected.자녀]) {

@@ -1,18 +1,4 @@
-// ============================================================
-// 기업마당 (bizinfo) collector — 정규화 로직 단위 테스트
-// ============================================================
-// Phase 3 Task 1 — B1 bizinfo collector 검증.
-//
-// 컬렉터 함수 자체는 supabase upsert 가 묶여 있어 mock 부담이 큼.
-// 그래서 순수 정규화 헬퍼 (parsePubDate / parsePeriod / parseHashTags /
-// classifyTable) 만 별도 export 하여 테스트.
-//
-// 검증 대상:
-//   1) parsePubDate — pubDate 형식 다양성 (정상·짧음·null·timestamp)
-//   2) parsePeriod — 신청기간 "20220727 ~ 20220930" 분해
-//   3) parseHashTags — "2022,금융,충북,대전" → 표준 태그 매핑
-//   4) classifyTable — lcategory / 본문 키워드로 welfare/loan 결정
-// ============================================================
+// 기업마당의 날짜·지역·분야 정규화와 신청 대상 지역 판정 검사
 
 import { describe, it, expect } from "vitest";
 import {
@@ -196,4 +182,15 @@ it("행사명과 예외 지역보다 신청 소재지와 소관 기관을 우선
   expect(applicantRegion("[강원] 강원국방벤처센터", "강원특별자치도", "서울 본사라도 강원특별자치도에 기업부설연구소 또는 공장")).toBe("강원");
   expect(applicantRegion("[경기] 남양주시 전시회", "서울특별시", "남양주시 관내")).toBeNull();
   expect(applicantRegion("[강원] 박람회", "강원특별자치도", "서울과 강원 공동 모집")).toBeNull();
+});
+
+it("전남광주 통합 표기에서 공고가 특정한 전남 시군을 보존한다", () => {
+  const owner = "전남광주통합특별시";
+  expect(applicantRegion("[전남광주] 여수시 농업사업", owner, "신청 대상지가 여수시에 있고")).toBe("전남");
+  expect(applicantRegion("[전남광주] 진도군 홈쇼핑", owner, "관내 사업장을 둔 농수특산물 생산자")).toBe("전남");
+  expect(applicantRegion("[전남광주] 곡성군 2027년 공동영농 확산지원 사업자 모집 공고", owner, "공동영농 요건을 충족한 농업법인")).toBe("전남");
+  expect(applicantRegion("[전남광주] 여수시 박람회", owner, "광주 소재 기업 모집")).toBeNull();
+  expect(applicantRegion("[전남광주] 진도군 박람회", "광주광역시", "관내 사업장")).toBeNull();
+  expect(applicantRegion("[전남광주] 진도군 홈쇼핑", owner, "광주 관내 사업장을 둔 농수특산물 생산자")).toBeNull();
+  expect(applicantRegion("[전남광주] 여수시 전시회", owner, "광주 관내 사업장을 둔 기업")).toBeNull();
 });

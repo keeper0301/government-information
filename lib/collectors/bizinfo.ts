@@ -1,13 +1,5 @@
-// ============================================================
-// 기업마당 지원사업정보 (중소벤처기업부)
-// ============================================================
-// 엔드포인트: https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do
-// 특성:
-//   - JSON/XML(RSS) 택일 가능 — JSON 사용
-//   - hashTags 필드가 이미 "2022,금융,충북,대전,중소벤처기업부" 형태로 제공
-//   - pubDate 최신순으로 정렬되어 내려옴
-//   - searchCnt=0 → 전체 데이터 (1,400건+)
-// ============================================================
+// 기업마당 지원사업정보 수집과 신청 지역 판정
+// https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do 에서 최신 공고와 지역 태그를 함께 받습니다.
 
 import type { Collector, CollectedItem } from "./index";
 import { fetchWithTimeout } from "./index";
@@ -71,6 +63,12 @@ export function regionalText(text: string, summary?: string | null): string {
 // 행사명이나 예외 소재지에 들어 있는 지명보다 제목·소관 기관·신청 조건의 일치를 우선한다.
 export function applicantRegion(title: string, owner?: string, summary = ""): RegionTag | null {
   const text = summary.replace(/<[^>]*>|&nbsp;/g, " ").replace(/\s+/g, "");
+  // 통합 명칭만 보고 광주로 지정하지 않고 시군과 모집 근거를 함께 확인합니다.
+  const district = title.match(/^\[전남광주\]\s+([가-힣]+[시군])\s/)?.[1];
+  if (owner === "전남광주통합특별시" && district && DISTRICTS_BY_PROVINCE.jeonnam.includes(district)
+    && (text.includes("신청대상지가" + district + "에") || (district === "진도군" && /(?:^|☞)관내사업장을둔농수특산물생산자/.test(text))
+      || (title === "[전남광주] 곡성군 2027년 공동영농 확산지원 사업자 모집 공고" && text.includes("공동영농요건을충족한농업법인"))))
+    return "전남";
   const city = title.match(/^\[경기\]\s+([가-힣]+[시군])\s/)?.[1];
   if (city && owner === "경기도" && DISTRICTS_BY_PROVINCE.gyeonggi.includes(city)
     && text.includes(city + "에서는") && text.includes("관내식품제조가공업소")) return "경기";
@@ -181,7 +179,7 @@ const collector: Collector = {
         applyEnd: end,
         source: it.jrsdInsttNm || it.excInsttNm || "기업마당",
         sourceUrl: it.pblancUrl || it.link || null,
-        region: regionTags[0] || inferRegionFromTitle(title) || "전국",
+        region: applicant === "전남" ? "전라남도 " + title.split(/\s+/)[1] : regionTags[0] || inferRegionFromTitle(title) || "전국",
         publishedAt,
         regionTags,
         ageTags: extractAgeTags(textBlob),
