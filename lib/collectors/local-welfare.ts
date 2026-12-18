@@ -3,7 +3,7 @@
 // ============================================================
 
 import type { Collector } from "./index";
-import { fetchWithTimeout } from "./index";
+import { fetchLocalWelfarePage } from "./local-welfare-budget";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -44,35 +44,28 @@ const collector: Collector = {
 
   async *fetch() {
     const minYear = currentMinAllowedYear();
-    const PER_PAGE = 500;
-    let totalPages = 10;
+    const PER_PAGE = 100;
+    let totalPages = 1;
     const seen = new Set<string>();
 
     for (let page = 1; page <= totalPages; page++) {
-      let xml: string;
-      try {
-        const params = new URLSearchParams({
-          serviceKey: KEY,
-          pageNo: String(page),
-          numOfRows: String(PER_PAGE),
-        });
-        const res = await fetchWithTimeout(`${API}?${params}`);
-        if (!res.ok) break;
-        xml = await res.text();
-      } catch (err) {
-        // 429 quota 는 fetchWithTimeout 이 자동 throw → 상위 전파
-        if (err instanceof Error && err.message.includes("HTTP 429")) throw err;
-        break;
-      }
-
+      const params = new URLSearchParams({
+        serviceKey: KEY,
+        pageNo: String(page),
+        numOfRows: String(PER_PAGE),
+      });
+      const xml = await fetchLocalWelfarePage(`${API}?${params}`);
       if (page === 1) {
         const tm = xml.match(/<totalCount>(\d+)<\/totalCount>/);
-        // 2026-04-24 Vercel Pro 300s maxDuration 확보 이후 3페이지 → 10페이지
-        // 로 확대 (최대 5,000건). 지자체 시군구 시책 커버리지 대폭 확대.
-        // 이전 3페이지 제한 이유는 Hobby 60s 내 60초 초과 stuck 방지였음.
-        if (tm) totalPages = Math.min(Math.ceil(parseInt(tm[1]) / PER_PAGE), 10);
+        // 포털은 500건을 요청해도 100건까지만 반환한다.
+        const total = Number(tm?.[1]);
+        if (!Number.isSafeInteger(total)) throw new Error("지자체 복지 목록 전체 건수 오류");
+        totalPages = Math.ceil(total / PER_PAGE);
       }
 
+      if (totalPages > 0 && !/<servList>[\s\S]*?<servId>[^<]+<\/servId>/.test(xml)) {
+        throw new Error("지자체 복지 목록 빈 페이지 " + page);
+      }
       const regex = /<servList>([\s\S]*?)<\/servList>/g;
       let m;
       while ((m = regex.exec(xml)) !== null) {

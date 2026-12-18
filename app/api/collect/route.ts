@@ -16,18 +16,15 @@ import {
   type CollectorResult,
 } from "@/lib/collectors";
 
-// Vercel Hobby 의 진짜 함수 한도는 60초. 300 으로 늘려놔도 Hobby 에선
-// 60초에 강제 종료될 뿐 아니라, stuck 시 80초+ 응답 0bytes 가 계속됨.
-// 60 으로 명시해 stuck 시 빠르게 504 받아 다음 시도 가능하게 함.
-export const maxDuration = 60;
+// 지자체 전체 목록 조회와 원문 검수·저장을 예약 작업의 5분 안에 끝낸다.
+export const maxDuration = 240;
 
 async function runCollectAndRespond(jobLabel: string, sourceFilter?: string[]) {
   try {
     const supabase = createAdminClient();
     const allCollectors = await getAllCollectors();
 
-    // ?source=X,Y,Z 로 일부 collector 만 선택 실행 (Vercel Hobby 60초 한도
-    // 안에서 모든 15개가 못 끝나서 GitHub Actions matrix 로 병렬 분할 호출)
+    // 예약 작업은 수집처별로 나누어 호출한다.
     const collectors =
       sourceFilter && sourceFilter.length > 0
         ? allCollectors.filter((c) => sourceFilter.includes(c.sourceCode))
