@@ -82,6 +82,7 @@ const collector: Collector = {
         const sgg = parseXmlTag(b, "sggNm") || "";
         const ctpv = parseXmlTag(b, "ctpvNm") || "";
         if (!servId || !title || seen.has(servId)) continue;
+        if (!ctpv || ctpv === "-" || sgg === "-") continue;
         seen.add(servId);
 
         const fullTitle = sgg ? `${title} (${ctpv} ${sgg})` : title;
@@ -96,7 +97,7 @@ const collector: Collector = {
         // 검색/필터 가능하게. 이전엔 광역만 쓰던 탓에 "순천 정책" 검색이 title
         // ILIKE 외엔 걸리지 않았음.
         const regionTags = extractRegionTags(`${ctpv} ${sgg}`);
-        if (regionTags.length === 0) regionTags.push("전국");
+        if (regionTags.length === 0) continue;
 
         // region 컬럼: 이전엔 광역만("전라남도") 저장. 시군구까지 붙여 지역
         // 필터·region ILIKE 검색 정확도 ↑.
