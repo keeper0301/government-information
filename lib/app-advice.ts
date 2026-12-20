@@ -31,6 +31,19 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
   const { published, evidence } = getGuidePublication(guide);
   if (!published || !evidence) return null;
   const closed = evidence.status === "closed";
+  if (slug === "geunjang-earned-income-tax-credit-check" && !closed && kind === 7) {
+    return { slug, closed, title: "근로장려금 지급 시기", selected: null, aiAvailable: false,
+      answer: "신청 유형에 따라 지급 기한이 다릅니다. 개인별 입금일은 심사 결과에 따라 달라집니다.",
+      related: {
+        item: "신청 유형별 지급 기한",
+        fact: "정기 신청분은 9월 말까지, 기한 후 신청분은 신청일로부터 4개월 이내입니다. 2026년 귀속 반기 신청분은 상반기분이 2026년 12월 30일, 하반기분과 정산이 2027년 6월 30일까지입니다.",
+        interpretation: "사업소득이나 종교인소득이 함께 있으면 정기 신청으로 처리될 수 있습니다. 홈택스에서 근로장려금 정기·반기 신청의 ‘심사진행상황 조회’를 확인하세요.",
+      },
+      sources: [{ agency: "국세청", checkedAt: "2026-12-20", title: "근로장려금 심사 및 지급",
+        url: "https://s.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7784&mi=2453",
+        scope: "정기·기한 후 지급 기한 및 2026년 귀속 반기 지급 일정" }],
+    };
+  }
   // 검수된 글이 공개된 경우에만 해당 귀속연도의 국세청 자료를 별도로 안내합니다.
   if (slug === "geunjang-earned-income-tax-credit-check" && !closed && (kind === 0 || kind === 3)) {
     const period = kind === 3;

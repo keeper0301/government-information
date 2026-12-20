@@ -99,3 +99,20 @@ it("사업번호가 변경된 검증 쌍은 같은 공식 원문과 대표 연�
     expect((await request()).status).toBe(status);
   }
 });
+
+it.each([
+  ["d54ff922-f26b-44e1-bd61-36b5337d0d74","PBLN_000000000122526"],
+  ["28fb5584-4ae7-4a95-8d68-5550588c10e3","PBLN_000000000123797"],
+  ["3c84ed08-34b1-4883-9735-f11722f74c83","PBLN_000000000123983"],
+])("조기 종료는 같은 주소의 다른 사업과 구분한다 %s", async (id, code) => {
+  const url = "https://www.keepioo.com/api/app-policy-updates/change?path=/welfare/" + id;
+  async function read(source_id: string) {
+    result.mockResolvedValueOnce({data:{ source_code:"bizinfo", source_id, apply_end:"2026-12-31" }});
+    return (await GET(new Request(url))).json();
+  }
+  const old = await read(code);
+  expect(old).toMatchObject({ closed: true, deadline: null });
+  const current = await read("PBLN_000000000126438");
+  expect(current.deadline).toBe("2026-12-31");
+  expect(current.schedule).not.toBe(old.schedule);
+});

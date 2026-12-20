@@ -5,6 +5,7 @@ import { buildPolicyMetaDescription, buildSeoTitle } from "@/lib/policy-title";
 import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-guide";
 import { isPolicySearchPublic } from "@/lib/search-publication";
 import type { Metadata } from "next";
+import { verifiedClosure } from "@/lib/policy/verified-closure";
 import { legacyPeriod } from "@/lib/app-policy-period";
 
 export async function readPublicProgram(id: string) {
@@ -32,6 +33,9 @@ export async function readPublicProgram(id: string) {
       };
     }
   }
+  // 공식 종료일을 알 수 없으므로 옛 예정일을 다시 채우지 않습니다.
+  if (data && verifiedClosure(id, data.source_code, data.source_id))
+    return { ...data, apply_start: null, apply_end: null };
   if (!data || data.apply_start !== null || data.apply_end !== null) return data;
   // 공고 원자료는 서버에서만 읽고 상세 화면과 검색 설명에 동일한 날짜를 쓴다.
   const dates = legacyPeriod(data.source_code, data.raw_payload?.reqstDt, data.raw_payload?.reqstBeginEndDe);

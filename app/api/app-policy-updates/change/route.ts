@@ -1,6 +1,7 @@
 import { officialUrl } from "@/lib/collectors/local-welfare-source";
 import { createHash } from "node:crypto";
 import { createPublicClient } from "@/lib/supabase/public";
+import { verifiedClosure } from "@/lib/policy/verified-closure";
 import { legacyPeriod } from "@/lib/app-policy-period";
 
 // 연락처와 조회수는 제외하고 내용이 바뀌었는지 비교할 값만 돌려줍니다.
@@ -57,12 +58,14 @@ export async function GET(request: Request) {
       row = main;
     }
     if (!row) return new Response(null, { status: 404 });
+    const closed = !loan && verifiedClosure(match[2], row.source_code, row.source_id);
     const dates = !loan && row.apply_start === null && row.apply_end === null
       ? legacyPeriod(row.source_code, row.primary_period, row.period) ?? row : row;
     return Response.json({
       // 시작일 변경만으로 마감 알림을 취소하지 않도록 공개 마감일을 따로 보냅니다.
-      deadline: dates.apply_end || null,
-      schedule: stamp(dates.apply_start, dates.apply_end),
+      deadline: closed ? null : dates.apply_end || null,
+      ...(closed ? { closed: true } : {}),
+      schedule: closed ? stamp("조기 마감") : stamp(dates.apply_start, dates.apply_end),
       amount: loan ? stamp(row.loan_amount, row.interest_rate) : stamp(row.benefits),
       conditions: stamp(row.target, row.eligibility, row.selection_criteria, row.required_documents),
     }, { headers: { "Cache-Control": "no-store" } });

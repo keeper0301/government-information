@@ -7,6 +7,13 @@ import { AppPolicyAdvice } from "./app-policy-advice";
 import { choices, cleanPreferences, rankPolicies, type Preferences } from "@/lib/app-policy-match";
 import { policyPool } from "@/lib/app-policy-pool";
 
+// 같은 서울시 공고를 소개한 기사만 묶습니다. 저장 주소와 다음 회차는 그대로 둡니다.
+const seoulCareReports = new Set([
+  "277cd52a-1e3d-484b-9c3e-d2772f6b5e83",
+  "2a1138b5-562e-4035-9128-a0fb391c37f4",
+  "ef73d23e-1318-44a1-9880-8ead26bbb20f",
+]);
+
 const key = "keepioo:app-preferences:v1";
 
 function readSaved(key: string) {
@@ -118,7 +125,8 @@ function Matches({ prefs, onReady }: { prefs: Preferences; onReady: () => void }
       const seen = new Set<string>();
       setResult(rankPolicies(cards, prefs, today).filter(({ card }) => {
         const area = card.region?.replace(/(도|시|군|구)청$/, "$1");
-        const identity = JSON.stringify([area, card.title.trim(), card.apply_end]);
+        const identity = seoulCareReports.has(card.id) ? "서울-자기돌봄비-2026-10"
+          : JSON.stringify([area, card.title.trim(), card.apply_end]);
         if (seen.has(identity)) return false;
         seen.add(identity);
         return true;

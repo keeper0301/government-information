@@ -1,5 +1,6 @@
 "use server";
 
+import { verifiedClosure } from "./policy/verified-closure";
 import { legacyPeriod } from "./app-policy-period";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "./supabase/public";
@@ -57,6 +58,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   }
   const unique = new Map<string, Candidate>();
   for (const card of groups.flat()) {
+    if (verifiedClosure(card.id, card.source_code, card.source_id)) continue;
     const code = card.serv_id || card.source_id;
     const consistent = !card.serv_id || !card.source_id || card.serv_id === card.source_id;
     const key = card.source_code === "local-welfare" && consistent && code && /^WLF\d{8}$/.test(code)
@@ -68,7 +70,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   }
   return [...unique.values()]
     .map(publicCard).filter(card => !card.apply_end || card.apply_end >= today);
-}, ["app-policy-pool-v8"], { revalidate: 300 });
+}, ["app-policy-pool-v9"], { revalidate: 300 });
 
 export async function policyPool(region: string, category: string, latestOnly = false) {
   const valid = cleanPreferences({ 지역: region, 분야: category });
