@@ -12,6 +12,7 @@ const seoulCareReports = new Set([
   "277cd52a-1e3d-484b-9c3e-d2772f6b5e83",
   "2a1138b5-562e-4035-9128-a0fb391c37f4",
   "ef73d23e-1318-44a1-9880-8ead26bbb20f",
+  "dba9dc2b-dd49-4324-9a09-49d652ce9a7d",
 ]);
 
 const key = "keepioo:app-preferences:v1";
