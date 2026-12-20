@@ -6,12 +6,39 @@ vi.mock("@/lib/supabase/env", () => ({ hasSupabaseAnonEnv: () => false }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/quota", () => ({ checkAndConsumeAiQuota: vi.fn() }));
 vi.mock("@/lib/llm/gemini-news", () => ({ callGeminiNews: vi.fn() }));
+const rent = "youth-rent-checklist-2026";
 const slug = "geunjang-earned-income-tax-credit-check";
 
 it.each(["지급일", "입금은 언제 돼요?", "지급 시기", "언제 받나요?", "언제 지급되나요?", "기한 후 신청했는데 언제 들어오나요?"])(
   "근로장려금 %s 질문은 신청 기한과 구분한다", q => {
     expect(questionTopic("근로장려금 " + q)).toEqual({ slug, kind: 7 });
   });
+
+it.each(["신청일은?", "접수일자", "신청 시기", "모집 일정"])("신청 날짜 질문을 구분한다 %s", q => {
+  expect(questionTopic("근로장려금 " + q)).toEqual({ slug, kind: 3 });
+  expect(questionTopic("청년 월세 " + q)).toEqual({ slug: rent, kind: 3 });
+});
+
+it("지원 기간과 소득 한도, 서류, 지급 시기를 혼동하지 않는다", () => {
+  expect(questionTopic("청년 월세 몇 달 받을 수 있나요?")).toEqual({ slug: rent, kind: 5 });
+  expect(questionTopic("근로장려금 소득 기준은 얼마인가요?")).toEqual({ slug, kind: 0 });
+  expect(questionTopic("근로장려금 신청일과 지급일은?")).toEqual({ slug, kind: 7 });
+  expect(questionTopic("근로장려금 신청일 기준 재산은 얼마?")).toEqual({ slug, kind: 0 });
+  expect(questionTopic("근로장려금 신청일로부터 얼마 만에 입금되나요?")).toEqual({ slug, kind: 7 });
+  expect(questionTopic("근로장려금 지급액 증빙 서류")).toEqual({ slug, kind: 1 });
+  expect(questionTopic("근로장려금 지급액이 언제 입금되나요?")).toEqual({ slug, kind: 7 });
+  expect(questionTopic("근로장려금 신청일 기준 소득 조건은?")).toEqual({ slug, kind: 0 });
+});
+
+it("근로장려금 지급액은 가구별 한도와 국세청 근거로 답한다", async () => {
+  for (const q of ["얼마 받을 수 있나요?", "최대 지급액은?", "지원금액이 궁금해요"]) {
+    expect(questionTopic("근로장려금 " + q)).toEqual({ slug, kind: 5 });
+  }
+  const result = await appAdvice(slug, 5, false);
+  expect(result?.related?.fact).toMatch(/단독.*165만.*홑벌이.*285만.*맞벌이.*330만/);
+  expect(result?.sources[0].url).toContain("nts.go.kr");
+  expect(allowedTopic(slug, 4)).toBe(false);
+});
 
 it("신청일과 다른 정책에는 지급 안내를 붙이지 않는다", () => {
   expect(questionTopic("근로장려금 언제까지 신청하나요?")).toEqual({ slug, kind: 3 });

@@ -69,6 +69,11 @@ export async function readOfficial(item: Identity, get: typeof fetch = fetch): P
   return data;
 }
 
+// 독립된 예산 항목의 첫 금액만 제외합니다. 같은 줄에 이어지는 개인 지급액은 검사합니다.
+function withoutBudget(text: string) {
+  return text.replace(/(^|[\n\r,;❍○□•]|<br\s*\/?>)\s*(?:총\s*)?예\s*산\s*[:：]\s*[\d,]+(?:\.\d+)?\s*(?:억|만|천)?\s*원/gi, "$1");
+}
+
 function amounts(text: string) {
   return [...text.replace(/,/g, "").matchAll(/(\d+(?:\.\d+)?)\s*(만|천)?\s*원/g)]
     .map(([, value, unit]) => Number(value) * (unit === "만" ? 10000 : unit === "천" ? 1000 : 1));
@@ -89,10 +94,12 @@ export function checkDetail(text: string, source: Official) {
   if (noRequest.test(method) && needsRequest.test(compact(text)) && !noRequest.test(compact(text)))
     return "신청 절차 충돌";
   const evidence = [source.wlfareSprtBnftCn, source.wlfareSprtTrgtCn,
-    source.wlfareSprtTrgtSlcrCn, source.aplyMtdDc].join(" ");
+    source.wlfareSprtTrgtSlcrCn, source.aplyMtdDc].join("\n");
   const prices = new Set(mealPrices(source.wlfareSprtBnftCn || ""));
   if (prices.size && mealPrices(text).some(price => !prices.has(price))) return "지원 금액 충돌(식사 단가)";
-  const known = new Set(amounts(evidence));
-  if (known.size && amounts(text).some(amount => !known.has(amount))) return "지원 금액 충돌";
+  const personal = withoutBudget(evidence);
+  const known = new Set(amounts(personal));
+  // 원문에 예산만 있는 경우 개인 지급액을 확인한 것으로 보지 않습니다.
+  if ((known.size || personal !== evidence) && amounts(withoutBudget(text)).some(amount => !known.has(amount))) return "지원 금액 충돌";
   return null;
 }

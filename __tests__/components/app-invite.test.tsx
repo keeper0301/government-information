@@ -18,7 +18,9 @@ it.each([
   ["Android Chrome", "/news/a;other", false],
   ["Android wv KAKAOTALK/12", "/news/abc", true, true],
   ["Android wv Telegram", "/news/abc", true, true],
-  ["Android wv KAKAOTALK/12", "/welfare/abc", false],
+  ["Android wv KAKAOTALK/12", "/welfare/abc", true],
+  ["Android wv Telegram", "/loan/abc", true],
+  ["Android wv", "/welfare/abc", false],
   ["Android wv KAKAOTALK/12", "/news/abc", false],
   ["Android wv", "/news/abc", false, true],
   ["iPhone", "/news/abc", false, true],
@@ -40,6 +42,26 @@ it.each([
     act(() => host.querySelector("button")!.click());
     act(() => root.render(<AppInvite newsArticle={newsArticle} key="다시 열기" />));
     expect(host.querySelector("aside")).toBeNull();
+    expect(host.querySelectorAll("a")).toHaveLength(1);
+    expect(host.querySelector("a")?.href).toBe(open.href);
+    expect(host.querySelector("a")?.textContent).toBe("앱에서 열기");
+  } finally { act(() => root.unmount()); }
+});
+
+it("다른 탭에서 닫아도 현재 글 열기는 유지하고 만료 후 설치 안내를 복구한다", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("navigator", { userAgent: "Android wv KAKAOTALK/12" });
+  vi.mocked(usePathname).mockReturnValue("/policy/abc");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<AppInvite />));
+    for (const delta of [60000, -1]) {
+      localStorage.setItem("keepioo:install:hide-until", String(Date.now() + delta));
+      act(() => { window.dispatchEvent(new Event("storage")); });
+      expect(host.querySelectorAll("a")).toHaveLength(delta > 0 ? 1 : 2);
+      expect(host.querySelector("a")?.href).toContain("intent://www.keepioo.com/policy/abc#");
+    }
   } finally { act(() => root.unmount()); }
 });
 
@@ -62,6 +84,7 @@ it("저장소가 차단돼도 현재 기사를 앱으로 열고 화면에서 안
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
     act(() => root.render(<AppInvite newsArticle key="앱 내부" />));
     expect(host.querySelector("aside")).toBeNull();
+    expect(host.querySelector("a")).toBeNull();
   } finally {
     read.mockRestore();
     write.mockRestore();

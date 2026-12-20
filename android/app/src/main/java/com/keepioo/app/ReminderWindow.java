@@ -10,6 +10,12 @@ final class ReminderWindow {
             || address.equalsIgnoreCase("https://www.keepioo.com/welfare/3c84ed08-34b1-4883-9735-f11722f74c83");
     }
 
+    // 저장함과 위젯이 같은 한국 날짜 기준을 사용합니다.
+    static boolean closed(String address, String date, boolean marked, String today) {
+        return marked || verifiedClosure(address, date)
+            || (ApplicationStage.calendarDay(date) >= 0 && date.compareTo(today) < 0);
+    }
+
     // 조회 중 새 예약이 생겼으면 이전 응답 대신 다음 정기 조회를 기다립니다.
     static boolean sameReservation(long requested, long current) {
         return requested == current;

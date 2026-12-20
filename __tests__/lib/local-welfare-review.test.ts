@@ -36,6 +36,18 @@ it("복지로 본문이 없으면 통과시키지 않는다", async () => {
   await expect(readOfficial(item, async () => new Response("<html></html>"))).rejects.toThrow();
 });
 
+it("사업 예산은 개인 지원액과 분리하고 같은 줄의 지급액 오류도 검출한다", () => {
+  const voucher = { ...source, wlfareSprtBnftCn: "연 30만원 지급" };
+  const budget = "❍ 예    산 : 400,000천원";
+  expect(checkDetail("1인당 연 30만원 지원\n" + budget, voucher)).toBeNull();
+  expect(checkDetail(budget + " 1인당 40만원", voucher)).toBe("지원 금액 충돌");
+  expect(checkDetail("지원액 40만원", { ...voucher, wlfareSprtBnftCn: "연 30만원, 총예산: 40만원" }))
+    .toBe("지원 금액 충돌");
+  expect(checkDetail("1인당 40만원", { ...voucher, wlfareSprtBnftCn: budget })).toBeTruthy();
+  expect(checkDetail("예산 범위 내 40만원", voucher)).toBe("지원 금액 충돌");
+  expect(checkDetail("1인당 지원예산: 40만원", voucher)).toBe("지원 금액 충돌");
+});
+
 it("남은 옛 단가와 무신청 안내를 각각 검출한다", () => {
   expect(checkDetail("1일 1식 5,000원", source)).toBeTruthy();
   expect(checkDetail("직접 지원(별도 신청사항 없음)", source)).toBeTruthy();
