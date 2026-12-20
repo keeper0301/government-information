@@ -101,3 +101,44 @@ it("건수가 남았는데 목록이 비면 누락을 정상 완료로 처리하
   await expect(collect()).rejects.toThrow("빈 페이지");
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it("거절된 쪽과 포털 코드만 기록하고 인증 정보와 원문은 남기지 않는다", async () => {
+  request.mockResolvedValueOnce(new Response("<totalCount>101</totalCount><servList><servId>1</servId></servList>"))
+    .mockResolvedValueOnce(new Response("<returnReasonCode>30</returnReasonCode><errMsg>비밀키</errMsg>", { status: 400 }));
+  await expect(collect()).rejects.toThrow(/^지자체 복지 목록 응답 오류 400 \(2쪽, 포털 코드 30\)$/);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("일시적인 목록 서버 장애는 같은 쪽만 한 번 다시 요청하고 사용량도 두 번 기록한다", async () => {
+  request.mockResolvedValueOnce(new Response("", { status: 503 }))
+    .mockResolvedValueOnce(new Response("<totalCount>0</totalCount>"));
+  await expect(collect()).resolves.toBeUndefined();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[1][0]).toEqual(request.mock.calls[0][0]);
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
+it("장애가 계속돼도 세 번째 요청을 보내지 않는다", async () => {
+  request.mockImplementation(async () => new Response("", { status: 502 }));
+  await expect(collect()).rejects.toThrow("502");
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("서버가 대기를 지시한 경우 즉시 다시 요청하지 않는다", async () => {
+  request.mockResolvedValue(new Response("", { status: 503, headers: { "Retry-After": "120" } }));
+  await expect(collect()).rejects.toThrow("503");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("숫자 코드가 없는 인증 거절도 원문 대신 정해진 사유만 남긴다", async () => {
+  request.mockResolvedValue(new Response("SERVICE_KEY_IS_NOT_REGISTERED_ERROR serviceKey=비밀", { status: 400 }));
+  await expect(collect()).rejects.toThrow(/^지자체 복지 목록 응답 오류 400 \(1쪽, 인증키 미등록\)$/);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("다시 요청하기 전 일일 한도가 소진되면 전송하지 않는다", async () => {
+  rpc.mockResolvedValueOnce({ data: "ok" }).mockResolvedValueOnce({ data: "daily" });
+  request.mockResolvedValue(new Response("", { status: 504 }));
+  await expect(collect()).rejects.toThrow("일일");
+  expect(request).toHaveBeenCalledTimes(1);
+});

@@ -52,34 +52,40 @@ jobs:
           fi
           echo "== source=${{ matrix.source }} · $(date -u '+%Y-%m-%d %H:%M:%S') UTC =="
 
-          # 일시적인 서버 오류는 20초 쉬고 한 번만 다시 시도한다.
+          # 지자체는 서버에서 실패한 목록 쪽만 재시도한다. 전체 저장을 반복하지 않는다.
+          source_name="${{ matrix.source }}"
           request_timeout=90
-          if [ "${{ matrix.source }}" = "local-welfare" ]; then
+          if [ "$source_name" = "local-welfare" ]; then
             request_timeout=260
           fi
-          http_status=000
           for attempt in 1 2; do
             http_status=$(curl -sS -o /tmp/response.json -w "%{http_code}" \
               --max-time "$request_timeout" \
               -H "Authorization: Bearer ${CRON_SECRET}" \
-              "https://www.keepioo.com/api/collect?source=${{ matrix.source }}")
-            echo "== attempt $attempt · HTTP $http_status =="
-            cat /tmp/response.json
-            echo ""
-            if [ "$http_status" -eq 200 ]; then
-              break
-            fi
-            # 오래 걸린 지자체 수집을 5분 제한 직전에 다시 시작하지 않는다.
-            if [ "${{ matrix.source }}" = "local-welfare" ] && [ "$SECONDS" -ge 20 ]; then
-              break
-            fi
-            if [ "$attempt" -lt 2 ]; then
-              echo "== 재시도 대기 20초 =="
+              "https://www.keepioo.com/api/collect?source=$source_name")
+            echo "== 요청 $attempt · HTTP $http_status =="
+            if [ "$source_name" != "local-welfare" ] && [ "$attempt" -eq 1 ] && [[ "$http_status" =~ ^50[234]$ ]]; then
               sleep 20
+              continue
             fi
+            break
           done
 
-          if [ "$http_status" -ne 200 ]; then
-            echo "::error::collect[${{ matrix.source }}] 실패 (HTTP $http_status, ${attempt}회 시도)"
-            exit 1
-          fi
+          # 이전 웹 버전이 정상 응답을 보내더라도 본문에 수집 실패가 있으면 중단한다.
+          node - "$source_name" "$http_status" <<'NODE'
+          const [name, status] = process.argv.slice(2);
+          let row;
+          try {
+            row = JSON.parse(require("fs").readFileSync("/tmp/response.json", "utf8")).sources[name];
+          } catch {
+            console.error("::error::수집 결과를 읽지 못했습니다. 응답 번호 " + status);
+            process.exit(1);
+          }
+          const valid = row?.sourceCode === name && [row.collected, row.skipped, row.errors]
+            .every(n => Number.isSafeInteger(n) && n >= 0);
+          if (valid) console.log(JSON.stringify({수집처:name, 수집:row.collected, 건너뜀:row.skipped, 오류:row.errors}));
+          if (status !== "200" || !valid || row.error || row.errors > 0) {
+            console.error("::error::" + name + " 수집 실패. 응답 번호 " + status + ". 운영 기록을 확인하세요.");
+            process.exit(1);
+          }
+          NODE
