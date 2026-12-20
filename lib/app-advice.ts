@@ -31,6 +31,19 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
   const { published, evidence } = getGuidePublication(guide);
   if (!published || !evidence) return null;
   const closed = evidence.status === "closed";
+  if (slug === "geunjang-earned-income-tax-credit-check" && !closed && kind === 5) {
+    return { slug, closed, title: "근로장려금 최대 지급액", selected: null, aiAvailable: false,
+      answer: "2025년 귀속 정기분 기준입니다. 실제 지급액은 가구 유형과 총급여액 등에 따라 달라집니다.",
+      related: {
+        item: "가구 유형별 연간 최대 지급액",
+        fact: "단독가구는 최대 165만원, 홑벌이가구는 최대 285만원, 맞벌이가구는 최대 330만원입니다.",
+        interpretation: "개인별 지급액은 홈택스 심사 결과를 확인하세요. 국세청 자료의 개정안 금액은 이 귀속연도에 적용되지 않습니다.",
+      },
+      sources: [{ agency: "국세청", checkedAt: "2026-12-20", title: "근로장려금 가구 유형별 지급 한도",
+        url: "https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?mi=2201&nttSn=1355806",
+        scope: "참고 4의 가구 유형별 최대 지급액 중 현행 기준" }],
+    };
+  }
   if (slug === "geunjang-earned-income-tax-credit-check" && !closed && kind === 7) {
     return { slug, closed, title: "근로장려금 지급 시기", selected: null, aiAvailable: false,
       answer: "신청 유형에 따라 지급 기한이 다릅니다. 개인별 입금일은 심사 결과에 따라 달라집니다.",

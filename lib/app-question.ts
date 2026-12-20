@@ -31,23 +31,27 @@ export function questionTopic(input: string) {
   if (!match) return null;
   // 신청한 뒤 받을 시점을 묻는 경우에는 접수 기한과 구분합니다.
   if (match[1] === "geunjang-earned-income-tax-credit-check"
-    && /(?:지급|입금)(?:일|시기|기한|예정일|은?언제)|언제(?:쯤)?(?:지급|입금|받|들어오|나오)/.test(compact))
+    && /(?:지급|입금)(?:일|시기|기한|예정일|은?언제)|언제(?:쯤)?(?:지급|입금|받|들어오|나오)|얼마만에(?:지급|입금|받|들어오|나오)/.test(compact))
     return { slug: match[1], kind: 7 };
   // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
   const documents = /서류|등본|초본|준비물|구비|증빙|통장사본|임대차계약서/.test(compact);
   // 신청할 수 있는 기간과 실제로 지원금을 받는 기간은 구분합니다.
-  const deadline = /기한|언제|마감|주의|(?:신청|접수|모집)(?:가능한?|할수있는)?기간/.test(compact);
+  const deadline = /기한|언제|마감|주의|(?:신청|접수|모집)(?:가능한?|할수있는)?(?:기간|시기|일(?!자?기준))/.test(compact);
+  // 가구 소득 한도와 지급액을 구분하고 서류·신청 기간 질문을 우선합니다.
+  if (match[1] === "geunjang-earned-income-tax-credit-check" && !documents && !deadline
+    && !/소득|재산|자격|대상|조건|연봉/.test(compact)
+    && /지급액|지원금액|최대금액|얼마/.test(compact)) return { slug: match[1], kind: 5 };
   if (!documents && !deadline) {
     if (match[1] === "youth-rent-checklist-2026") {
       if (/소득|재산|중위소득/.test(compact)) return { slug: match[1], kind: 4 };
-      if (/지원액|지원금액|얼마|몇개월|월최대|지급액/.test(compact)) return { slug: match[1], kind: 5 };
+      if (/지원액|지원금액|얼마|몇개월|몇달|월최대|지급액/.test(compact)) return { slug: match[1], kind: 5 };
     }
     if (match[1] === "small-business-policy-fund-mistakes" && /금리|이자율/.test(compact))
       return { slug: match[1], kind: 6 };
   }
   // 서류 이름과 대상자가 함께 나와도 명시적으로 물은 기한이나 방법을 먼저 확인합니다.
   const procedure = /(?:신청|제출)(?:하는)?(?:방법|절차)/.test(compact);
-  const eligibility = /자격|대상|신청(?:가능한?|할수있는)?조건/.test(compact);
+  const eligibility = /자격|대상|신청일자?기준(?:소득|재산|조건)|신청(?:가능한?|할수있는)?조건/.test(compact);
   const kind = deadline ? 3 : procedure ? 2 : documents ? 1 : eligibility ? 0
     : /신청|방법|절차/.test(compact) ? 2 : 0;
   // 두 사업을 함께 신청할 수 있는지는 접수 절차보다 중복 제한 조건부터 안내합니다.
@@ -55,7 +59,8 @@ export function questionTopic(input: string) {
 }
 
 export function allowedTopic(slug: string, kind: number) {
-  if (kind === 4 || kind === 5) return slug === "youth-rent-checklist-2026";
+  if (kind === 4) return slug === "youth-rent-checklist-2026";
+  if (kind === 5) return slug === "youth-rent-checklist-2026" || slug === "geunjang-earned-income-tax-credit-check";
   if (kind === 7) return slug === "geunjang-earned-income-tax-credit-check";
   if (kind === 6) return slug === "small-business-policy-fund-mistakes";
   return topics.some(([, value]) => slug === value) && Number.isInteger(kind) && kind >= 0 && kind < questions.length;

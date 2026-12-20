@@ -17,6 +17,17 @@ public class ReminderWindowTest {
         assertEquals(false, ReminderWindow.verifiedClosure(link.replace("welfare", "loan"), "2026-12-31"));
     }
 
+    @Test public void staleShelfUsesVerifiedClosingDate() {
+        String link = "https://www.keepioo.com/welfare/d54ff922-f26b-44e1-bd61-36b5337d0d74";
+        String today = "2026-12-20";
+        assertEquals(true, ReminderWindow.closed(link, "2026-12-31", false, today));
+        assertEquals(false, ReminderWindow.closed(link, "2027-12-31", false, today));
+        assertEquals(false, ReminderWindow.closed(link, today, false, today));
+        assertEquals(true, ReminderWindow.closed(link, "2026-12-19", false, today));
+        assertEquals(true, ReminderWindow.closed(link, "", true, today));
+        assertEquals(false, ReminderWindow.closed(link, "", false, today));
+    }
+
     private final long morning = 1800000000000L;
     private final long midnight = morning + 15 * 60 * 60 * 1000L;
 

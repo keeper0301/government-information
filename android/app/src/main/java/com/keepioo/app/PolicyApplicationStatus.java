@@ -43,14 +43,13 @@ final class PolicyApplicationStatus {
             .show();
     }
 
-    static boolean closed(JSONObject facts) {
-        String date = facts.optString("deadline", "");
-        return facts.optBoolean("closed") || (ApplicationStage.calendarDay(date) >= 0
-            && date.compareTo(ApplicationStage.today(System.currentTimeMillis())) < 0);
+    static boolean closed(String address, JSONObject facts) {
+        return ReminderWindow.closed(address, facts.optString("deadline", ""), facts.optBoolean("closed"),
+            ApplicationStage.today(System.currentTimeMillis()));
     }
 
     static String sortKey(SharedPreferences details, String address, JSONObject facts) {
-        if (ApplicationStage.applied(selected(details, address)) || closed(facts)) return "2";
+        if (ApplicationStage.applied(selected(details, address)) || closed(address, facts)) return "2";
         String deadline = facts.optString("deadline", "");
         return !facts.optBoolean("unavailable") && ApplicationStage.calendarDay(deadline) >= 0
             ? "0" + deadline : "1";
@@ -58,7 +57,8 @@ final class PolicyApplicationStatus {
 
     static void calendar(Context context, SavedPolicyShelf.Entry item, String date) {
         long start = ApplicationStage.calendarDay(date);
-        if (start < 0 || date.compareTo(ApplicationStage.today(System.currentTimeMillis())) < 0) return;
+        if (start < 0 || ReminderWindow.closed(item.address(), date, false,
+            ApplicationStage.today(System.currentTimeMillis()))) return;
         Intent add = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             .putExtra(CalendarContract.Events.TITLE, "신청 마감 · " + item.title())
             .putExtra(CalendarContract.Events.DESCRIPTION, item.address())
