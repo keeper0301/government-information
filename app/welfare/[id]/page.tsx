@@ -6,6 +6,7 @@ import { RelatedPrograms } from "@/components/related-programs";
 import { GovernmentServiceSchema, BreadcrumbSchema, FAQSchema } from "@/components/json-ld";
 import { ProgramViewTracker } from "@/components/analytics/program-view-tracker";
 import { BookmarkButton } from "@/components/bookmark-button";
+import { verifiedClosure } from "@/lib/policy/verified-closure";
 import { applicationCloseTime, applicationStatus } from "@/lib/policy/application-deadline";
 import { TimedApplyDetail } from "@/components/policy/timed-apply-detail";
 import { getRelatedPrograms } from "@/lib/programs";
@@ -47,9 +48,10 @@ export default async function WelfareDetailPage({ params }: Props) {
   //   · 관리자 자동등록 배지 → AdminAutoConfirmBadge(클라이언트 admin 판정 + candidateId)
   // 관련정책은 비개인화 정적 추천(profile=null). 로그인 사용자 개인화는 추후 클라 보강 가능.
   const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
-  const { dday, isClosed } = applicationStatus(program.apply_end, closesAt);
+  const early = verifiedClosure(program.id, program.source_code, program.source_id);
+  const { dday, isClosed } = early ? { dday: null, isClosed: true } : applicationStatus(program.apply_end, closesAt);
   const Detail = closesAt === null ? ApplyActionDetail : TimedApplyDetail;
-  const period = program.apply_start && program.apply_end
+  const period = early ? "조기 마감" : program.apply_start && program.apply_end
     ? `${program.apply_start} ~ ${program.apply_end}`
     : program.apply_start
     ? `${program.apply_start} ~`
@@ -127,6 +129,7 @@ export default async function WelfareDetailPage({ params }: Props) {
         sourcePage={`/welfare/${program.id}`}
       />
 
+      {early && <p role="status">기업마당에서 조기 마감을 확인했습니다. 기존 마감일 전에 접수가 종료됐습니다.</p>}
       <Detail closesAt={closesAt ?? 0}
         kind="welfare"
         programId={program.id}

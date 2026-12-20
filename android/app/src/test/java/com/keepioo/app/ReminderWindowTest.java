@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 public class ReminderWindowTest {
+    @Test public void verifiedClosureOnly() {
+        String link = "https://www.keepioo.com/welfare/d54ff922-f26b-44e1-bd61-36b5337d0d74";
+        assertEquals(true, ReminderWindow.verifiedClosure(link, "2026-12-31"));
+        assertEquals(true, ReminderWindow.verifiedClosure(
+            "https://www.keepioo.com/welfare/28fb5584-4ae7-4a95-8d68-5550588c10e3", "2026-12-31"));
+        assertEquals(true, ReminderWindow.verifiedClosure(
+            "https://www.keepioo.com/welfare/3c84ed08-34b1-4883-9735-f11722f74c83", "2026-12-31"));
+        assertEquals(false, ReminderWindow.verifiedClosure(
+            "https://www.keepioo.com/welfare/8b9e4bbf-80c0-46fa-92af-c83ec227d9f8", "2026-12-31"));
+        assertEquals(false, ReminderWindow.verifiedClosure(link, "2027-12-31"));
+        assertEquals(false, ReminderWindow.verifiedClosure(link.replace("welfare", "loan"), "2026-12-31"));
+    }
+
     private final long morning = 1800000000000L;
     private final long midnight = morning + 15 * 60 * 60 * 1000L;
 

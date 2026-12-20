@@ -16,7 +16,7 @@ const topics = [
   [/서류|등본|초본/, "documents-before-government-benefit"],
 ] as const;
 
-export const questions = ["대상과 조건", "준비할 서류", "신청 절차", "기한과 주의점", "소득·재산", "지원액·지급 범위", "금리"] as const;
+export const questions = ["대상과 조건", "준비할 서류", "신청 절차", "기한과 주의점", "소득·재산", "지원액·지급 범위", "금리", "지급 시기"] as const;
 export function questionTopic(input: string) {
   const compact = input.replace(/\s/g, "");
   // 복수 사업의 동시 수급 가능성을 한쪽 사업의 조건만으로 설명하지 않습니다.
@@ -29,6 +29,10 @@ export function questionTopic(input: string) {
   if (policies.length > 1 && !combined && !/중복|동시/.test(compact)) return null;
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
+  // 신청한 뒤 받을 시점을 묻는 경우에는 접수 기한과 구분합니다.
+  if (match[1] === "geunjang-earned-income-tax-credit-check"
+    && /(?:지급|입금)(?:일|시기|기한|예정일|은?언제)|언제(?:쯤)?(?:지급|입금|받|들어오|나오)/.test(compact))
+    return { slug: match[1], kind: 7 };
   // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
   const documents = /서류|등본|초본|준비물|구비|증빙|통장사본|임대차계약서/.test(compact);
   // 신청할 수 있는 기간과 실제로 지원금을 받는 기간은 구분합니다.
@@ -52,6 +56,7 @@ export function questionTopic(input: string) {
 
 export function allowedTopic(slug: string, kind: number) {
   if (kind === 4 || kind === 5) return slug === "youth-rent-checklist-2026";
+  if (kind === 7) return slug === "geunjang-earned-income-tax-credit-check";
   if (kind === 6) return slug === "small-business-policy-fund-mistakes";
   return topics.some(([, value]) => slug === value) && Number.isInteger(kind) && kind >= 0 && kind < questions.length;
 }

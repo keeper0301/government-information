@@ -72,7 +72,8 @@ public final class PolicyReminder extends BroadcastReceiver {
         String enabled = enabledDate(context, address);
         if (enabled == null) return;
         String date = data.isNull("deadline") ? null : data.optString("deadline");
-        if (ReminderWindow.canUseDate(enabled, date, data.optBoolean("closed"))) return;
+        if (!ReminderWindow.verifiedClosure(address, enabled)
+            && ReminderWindow.canUseDate(enabled, date, data.optBoolean("closed"))) return;
         cancel(context, address);
         android.widget.Toast.makeText(context, "정책 일정이 바뀌어 기존 마감 알림을 취소했습니다.",
             android.widget.Toast.LENGTH_LONG).show();
@@ -86,6 +87,7 @@ public final class PolicyReminder extends BroadcastReceiver {
 
     static boolean schedule(Context context, String address, String deadline) {
         long time = reminderTime(deadline);
+        if (ReminderWindow.verifiedClosure(address, deadline)) return false;
         if (time <= System.currentTimeMillis() || !pending(context, address) || !permitted(context)) return false;
         // 같은 날짜로 다시 예약해도 조회 중인 이전 예약과 구분합니다.
         store(context).edit().putString(address, deadline)
@@ -148,7 +150,8 @@ public final class PolicyReminder extends BroadcastReceiver {
                 if (!(entry.getValue() instanceof String) || PolicyLinks.detail(entry.getKey()) == null) continue;
                 String date = (String) entry.getValue();
                 long time = ReminderWindow.restoreAt(reminderTime(date), System.currentTimeMillis());
-                if (saved.contains(entry.getKey()) && time >= 0 && pending(context, entry.getKey())) {
+                if (saved.contains(entry.getKey()) && time >= 0 && pending(context, entry.getKey())
+                    && !ReminderWindow.verifiedClosure(entry.getKey(), date)) {
                     register(context, entry.getKey(), date, time);
                 } else cancel(context, entry.getKey());
             }
@@ -161,7 +164,8 @@ public final class PolicyReminder extends BroadcastReceiver {
         String title = context.getSharedPreferences("saved_policies", Context.MODE_PRIVATE).getString(address, null);
         long now = System.currentTimeMillis();
         long delivery = ReminderWindow.restoreAt(reminderTime(date), now);
-        if (!permitted(context) || title == null || delivery < 0 || !pending(context, address)) {
+        if (!permitted(context) || title == null || delivery < 0 || !pending(context, address)
+            || ReminderWindow.verifiedClosure(address, date)) {
             cancel(context, address);
             return;
         }

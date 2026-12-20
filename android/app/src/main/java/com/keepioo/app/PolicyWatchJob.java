@@ -69,7 +69,8 @@ public final class PolicyWatchJob extends JobService {
                     if (!after.matches("[a-f0-9]{64}(:[a-f0-9]{64}){2}")) continue;
                     main.post(() -> {
                         if (!ReminderWindow.sameReservation(reservation, PolicyReminder.reservation(this, link))) return;
-                        compare(job, link, before, after, saved, data.optString("deadline"));
+                        compare(job, link, before, after, saved, data.optString("deadline"),
+                            Boolean.TRUE.equals(data.opt("closed")) && data.has("deadline") && data.isNull("deadline"));
                     });
                 } catch (Exception ignored) { /* 통신 오류는 변경으로 안내하지 않습니다. */ }
             }
@@ -124,13 +125,29 @@ public final class PolicyWatchJob extends JobService {
         } catch (org.json.JSONException ignored) { return false; }
     }
 
-    private void compare(JobParameters job, String link, String before, String after, String saved, String deadline) {
+    // 날짜가 비었거나 조회가 실패한 것만으로는 예약을 취소하지 않습니다.
+    private boolean closeVerified(String link, String saved) {
+        if (saved == null || !saved.equals(details().getString(link, null))) return false;
+        try {
+            JSONObject facts = new JSONObject(saved);
+            String deadline = facts.optString("deadline", "");
+            if (!ReminderWindow.verifiedClosure(link, deadline)) return false;
+            facts.put("closed", true).put("deadline", JSONObject.NULL);
+            details().edit().putString(link, facts.toString()).apply();
+            PolicyWidget.refresh(this);
+            if (!deadline.equals(PolicyReminder.enabledDate(this, link))) return false;
+            PolicyReminder.cancel(this, link);
+            return true;
+        } catch (org.json.JSONException ignored) { return false; }
+    }
+
+    private void compare(JobParameters job, String link, String before, String after, String saved, String deadline, boolean closed) {
         if (active != job || !before.equals(watches(this).getString(link, null)) || !allowed(this)) return;
         if (!getSharedPreferences("saved_policies", MODE_PRIVATE).contains(link)) {
             disable(this, link);
             return;
         }
-        boolean cancelled = updateDeadline(link, saved, deadline);
+        boolean cancelled = closed ? closeVerified(link, saved) : updateDeadline(link, saved, deadline);
         if (before.equals(after) && !cancelled) return;
         String[] old = before.split(":"), next = after.split(":");
         if (old.length == 3 || cancelled) {

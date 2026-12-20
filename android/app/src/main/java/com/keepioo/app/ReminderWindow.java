@@ -1,6 +1,15 @@
 package com.keepioo.app;
 
 final class ReminderWindow {
+    // 변경 알림을 사용하지 않는 기기도 업데이트·재부팅·발송 때 확인합니다.
+    // 공식 조기 마감을 확인한 세 주소의 옛 예정일에만 적용합니다.
+    static boolean verifiedClosure(String address, String date) {
+        if (!"2026-12-31".equals(date) || address == null) return false;
+        return address.equalsIgnoreCase("https://www.keepioo.com/welfare/d54ff922-f26b-44e1-bd61-36b5337d0d74")
+            || address.equalsIgnoreCase("https://www.keepioo.com/welfare/28fb5584-4ae7-4a95-8d68-5550588c10e3")
+            || address.equalsIgnoreCase("https://www.keepioo.com/welfare/3c84ed08-34b1-4883-9735-f11722f74c83");
+    }
+
     // 조회 중 새 예약이 생겼으면 이전 응답 대신 다음 정기 조회를 기다립니다.
     static boolean sameReservation(long requested, long current) {
         return requested == current;

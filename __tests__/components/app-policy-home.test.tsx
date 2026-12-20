@@ -168,3 +168,20 @@ it("청년기업용 공고를 개인의 연령만으로 추천하지 않는다",
   expect(rankPolicies([firm], { 지역: "서울" }, today)).toHaveLength(1);
   expect(rankPolicies([card], { 나이대: "청년" }, today)).toHaveLength(1);
 });
+
+it("서울 자기돌봄비 세 보도를 합치고 다른 회차는 보존한다", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const ids = [...["277cd52a-1e3d-484b-9c3e-d2772f6b5e83","2a1138b5-562e-4035-9128-a0fb391c37f4","ef73d23e-1318-44a1-9880-8ead26bbb20f"], "other", "another"];
+  const cards = ids.map((id, i) => ({ ...card, id, title: ["서울시 가족돌봄청소년·청년 '자기돌봄비' 지원",
+    "자기돌봄비 지원", "서울형 자기돌봄비", "다른 청년 사업", "다음 회차 자기돌봄비"][i],
+    region: "서울특별시", apply_end: null, created_at: today }));
+  vi.mocked(policyPool).mockResolvedValue({ cards, today });
+  localStorage.setItem("keepioo:app-preferences:v1", JSON.stringify({ 나이대: "청년" }));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<AppPolicyHome />));
+    expect([...host.querySelectorAll("a[href^='/welfare/']")].map(a => a.getAttribute("href")))
+      .toEqual([ids[0], ids[3], ids[4]].map(id => "/welfare/" + id));
+  } finally { await act(async () => root.unmount()); }
+});
