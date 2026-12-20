@@ -30,6 +30,12 @@ async function runCollectAndRespond(jobLabel: string, sourceFilter?: string[]) {
         ? allCollectors.filter((c) => sourceFilter.includes(c.sourceCode))
         : allCollectors;
 
+    // 수집처 이름이 잘못되면 빈 성공으로 처리하거나 전체를 호출하지 않는다.
+    if (sourceFilter && (!sourceFilter.length ||
+      sourceFilter.some(code => !collectors.some(c => c.sourceCode === code)))) {
+      return NextResponse.json({ error: "수집처를 확인하세요" }, { status: 400 });
+    }
+
     const results: Record<string, CollectorResult> = {};
     let totalCollected = 0;
     const failedSources: string[] = [];
@@ -39,8 +45,10 @@ async function runCollectAndRespond(jobLabel: string, sourceFilter?: string[]) {
       const r = await runOneCollector(supabase, collector);
       results[collector.sourceCode] = r;
       totalCollected += r.collected;
-      if (r.error && !r.error.includes("disabled")) {
-        failedSources.push(`${collector.sourceCode}: ${r.error}`);
+      // 전체 조회에서 설정하지 않은 수집처만 제외한다. 지정한 예약은 반드시 실행돼야 한다.
+      const disabled = !sourceFilter && r.error === "disabled (env var 누락)";
+      if ((r.error && !disabled) || r.errors > 0) {
+        failedSources.push(`${collector.sourceCode}: ${r.error || "저장 실패 " + r.errors + "건"}`);
       }
     }
 
@@ -66,7 +74,7 @@ async function runCollectAndRespond(jobLabel: string, sourceFilter?: string[]) {
       timestamp: new Date().toISOString(),
       total: totalCollected,
       sources: results,
-    });
+    }, { status: failedSources.length ? 422 : 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "알 수 없는 오류";
     await notifyCronFailure(jobLabel, message);
@@ -82,7 +90,7 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   const sourceParam = request.nextUrl.searchParams.get("source");
-  const filter = sourceParam
+  const filter = sourceParam !== null
     ? sourceParam.split(",").map((s) => s.trim()).filter(Boolean)
     : undefined;
   return runCollectAndRespond(
@@ -96,7 +104,7 @@ export async function GET(request: NextRequest) {
   if (denied) return denied;
 
   const sourceParam = request.nextUrl.searchParams.get("source");
-  const filter = sourceParam
+  const filter = sourceParam !== null
     ? sourceParam.split(",").map((s) => s.trim()).filter(Boolean)
     : undefined;
   return runCollectAndRespond(

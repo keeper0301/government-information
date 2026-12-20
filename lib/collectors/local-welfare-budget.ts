@@ -20,12 +20,22 @@ function delay(header: string | null) {
 }
 
 export async function fetchLocalWelfarePage(url: string) {
+  const page = new URL(url).searchParams.get("pageNo");
+  const position = page && /^\d{1,6}$/.test(page) ? page + "쪽" : "쪽수 미상";
+  for (let attempt = 1; ; attempt++) {
+    const result = await requestPage(url, position, attempt);
+    if (result !== null) return result;
+    // 저장 작업은 반복하지 않고 일시 장애가 발생한 목록만 다시 읽는다.
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
+async function requestPage(url: string, position: string, attempt: number) {
   await budget("reserve");
-  // 공통 재시도를 거치지 않아 각 요청이 반드시 한 번만 집계된다.
   const response = await fetch(url, {
     cache: "no-store", signal: AbortSignal.timeout(20000), redirect: "error",
   }).catch(() => { throw new Error("지자체 복지 목록 연결 실패"); });
-  const xml = await response.text();
+  const xml = await response.text().catch(() => { throw new Error("지자체 복지 목록 읽기 실패 " + position); });
   const code = xml.match(/<(?:returnReasonCode|resultCode)>\s*(\d+)\s*</)?.[1];
   // 공공데이터포털은 정상 응답 형식 안에도 제한 사유를 반환한다.
   if (code === "22" || xml.includes("LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR")) {
@@ -37,7 +47,13 @@ export async function fetchLocalWelfarePage(url: string) {
   }
   if (!response.ok || (code && Number(code) !== 0) || /<errMsg>/.test(xml) ||
       !/<(?:totalCount|servList)>/.test(xml)) {
-    throw new Error("지자체 복지 목록 응답 오류 " + response.status);
+    // 거절·한도·대기 지시에는 재요청하지 않는다. 원문이나 인증 주소는 로그에 남기지 않는다.
+    const unregistered = xml.includes("SERVICE_KEY_IS_NOT_REGISTERED_ERROR");
+    if (attempt === 1 && [502, 503, 504].includes(response.status) && !code && !unregistered &&
+        !response.headers.has("retry-after") && !xml.includes("<errMsg>")) return null;
+    const reason = code && code.length <= 4 ? "포털 코드 " + code :
+      unregistered ? "인증키 미등록" : "포털 코드 없음";
+    throw new Error(`지자체 복지 목록 응답 오류 ${response.status} (${position}, ${reason})`);
   }
   return xml;
 }
