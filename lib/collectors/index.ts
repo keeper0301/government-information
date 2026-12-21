@@ -6,6 +6,7 @@
 // ============================================================
 
 import { localReview } from "./local-welfare-review";
+import { noticeGuard } from "./notice-guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanDescription, stripHtmlTags } from "@/lib/utils";
 import { sanitizeApplyUrl } from "@/lib/utils/apply-url";
@@ -81,6 +82,40 @@ export type Collector = {
 // data.go.kr 등 외부 API 가 응답 안 줄 때 함수가 무한히 stuck 되는 걸 방지.
 // 기본 20초. HTTP 429 (quota 초과) 는 자동 throw 해서 상위에서 잡음 →
 // runOneCollector 가 result.error 세팅 → 운영자 알림.
+// 포털 오류 본문에는 인증키와 요청 주소가 섞일 수 있어 숫자와 쪽수만 기록한다.
+export async function portalPage(url: string, page: number, headers?: Record<string, string>, retryGateway = false) {
+  const response = await fetchWithTimeout(url, { headers, retryGateway }).catch(error => {
+    if (error instanceof Error && error.message === "요청 한도 오류 429") throw error;
+    throw new Error(`공공데이터 연결 실패 ${page}쪽`);
+  });
+  const problem = (detail: string) => new Error(`공공데이터 응답 오류 ${response.status} (${page}쪽, ${detail})`);
+  const text = await response.text().catch(() => { throw problem("읽기 실패"); });
+  const code = text.match(/<(?:returnReasonCode|resultCode)>\s*(\d{1,4})\s*</)?.[1];
+  if (!response.ok || (code && !/^0+$/.test(code)) || /<errMsg>|SERVICE_KEY|^Unauthorized/i.test(text)) {
+    throw problem(code ? "포털 코드 " + code : "요청 거부");
+  }
+  return {
+    xml(tag = "item") {
+      if (!text.includes("<" + tag + ">") && !/<(?:totalCount|currentCount)>\s*0\s*<\//.test(text))
+        throw problem("목록 형식");
+      return text;
+    },
+    json<T>() {
+      let data;
+      try { data = JSON.parse(text); } catch { throw problem("자료 형식"); }
+      const body = data?.response?.body;
+      const result = data?.response?.header?.resultCode;
+      if (result != null && !/^0+$/.test(String(result))) throw problem("기관 오류");
+      const item = body?.items?.item;
+      const valid = (row: unknown) => row !== null && typeof row === "object" && !Array.isArray(row);
+      const rows = data?.data ?? item;
+      if (Array.isArray(rows) ? !rows.every(valid) : !valid(rows) && !(rows == null && String(body?.totalCount) === "0"))
+        throw problem("목록 누락");
+      return data as T;
+    },
+  };
+}
+
 export async function fetchWithTimeout(
   url: string,
   opts?: {
@@ -88,6 +123,7 @@ export async function fetchWithTimeout(
     headers?: Record<string, string>;
     retries?: number;
     retryDelayMs?: number;
+    retryGateway?: boolean;
   },
 ): Promise<Response> {
   const timeoutMs = opts?.timeoutMs ?? 20000;
@@ -106,12 +142,14 @@ export async function fetchWithTimeout(
         cache: "no-store",
         ...(opts?.headers ? { headers: opts.headers } : {}),
       });
-      if (res.status === 429) {
-        const body = await res.clone().text().catch(() => "");
-        throw new Error(`HTTP 429 quota exceeded: ${body.substring(0, 200)}`);
+      if (res.status === 429) throw new Error("요청 한도 오류 429");
+      if (opts?.retryGateway && [502, 504].includes(res.status) && attempt < maxRetries) {
+        await res.body?.cancel();
+        throw new Error("제공기관 일시 장애");
       }
       return res;
     } catch (err) {
+      if (err instanceof Error && err.message === "요청 한도 오류 429") throw err;
       lastErr = err;
       // 재시도 전 짧은 대기 — 외부 서버 회복 시간 부여 (기본 300ms × attempt)
       if (attempt < maxRetries) {
@@ -174,9 +212,17 @@ export async function runOneCollector(
   const local = collector.sourceCode === "local-welfare" ? localReview(supabase) : null;
   const FLUSH_SIZE = 200;
   const buffer: CollectedItem[] = [];
+  const guard = noticeGuard(supabase, collector.sourceCode);
 
   async function flush() {
     if (buffer.length === 0) return;
+    if (guard) {
+      const pending = buffer.splice(0);
+      const ready = await guard(pending);
+      result.skipped += pending.length - ready.length;
+      buffer.push(...ready);
+      if (!buffer.length) return;
+    }
     if (local) {
       const pending = buffer.splice(0);
       const ready = await local.review(pending);
@@ -185,7 +231,7 @@ export async function runOneCollector(
       if (!buffer.length) return;
     }
     try {
-      await upsertItems(supabase, buffer);
+      await upsertItems(supabase, buffer, collector.sourceCode === "employment");
       result.collected += buffer.length;
     } catch (err) {
       // 일시 네트워크 에러 등 대응 — 개별 재시도 (010·011 마이그레이션 후엔
@@ -196,7 +242,7 @@ export async function runOneCollector(
       );
       for (const item of buffer) {
         try {
-          await upsertItem(supabase, item);
+          await upsertItem(supabase, item, collector.sourceCode === "employment");
           result.collected++;
         } catch (innerErr) {
           result.errors++;
@@ -226,16 +272,19 @@ export async function runOneCollector(
     }
     await flush();
   } catch (err) {
-    // fetch 도중 throw 가 나도 지금까지 buffer 에 모인 건 저장 시도
-    await flush();
+    // 중복 검사가 필요한 목록은 실패한 묶음을 저장하지 않는다.
     result.error = err instanceof Error ? err.message : String(err);
+    if (!guard) await flush();
+    else result.skipped += buffer.splice(0).length;
   }
 
-  // 로그 기록
+  // 증분 수집은 실패한 구간을 다시 읽는다. 지자체 재시도는 실제 시도 시각이 필요하다.
+  const preserveCursor = ["gov24", "smes", "kstartup", "bizinfo", "kinfa"].includes(collector.sourceCode)
+    && (result.error || result.errors);
   await supabase.from("source_fetch_log").upsert(
     {
       source_code: collector.sourceCode,
-      last_fetched_at: new Date().toISOString(),
+      last_fetched_at: preserveCursor ? logRow?.last_fetched_at ?? null : new Date().toISOString(),
       last_source_id: lastSourceId,
       last_published_at: latestPublishedAt,
       last_collected_count: result.collected,
@@ -302,6 +351,12 @@ function toRow(item: CollectedItem): Record<string, unknown> {
     base.repayment_period = item.repaymentPeriod ?? null;
   }
 
+  // 중기부 목록에 없는 상세 값은 갱신 대상에서 빼서 기존 원문 검수 결과를 보존한다.
+  if (item.sourceCode === "mss") {
+    for (const field of ["apply_method", "eligibility", "loan_amount", "interest_rate", "repayment_period"]) {
+      if (base[field] == null) delete base[field];
+    }
+  }
   return base;
 }
 
@@ -311,13 +366,13 @@ function toRow(item: CollectedItem): Record<string, unknown> {
 // 010 마이그레이션 후 (source_code, source_id) UNIQUE CONSTRAINT 가
 // 정식으로 존재하므로 onConflict 매칭 보장. 011 이후 title 단독
 // unique 는 사라졌으므로 title 폴백은 오히려 에러 원인이라 제거.
-async function upsertItem(supabase: SupabaseAdmin, item: CollectedItem) {
+async function upsertItem(supabase: SupabaseAdmin, item: CollectedItem, ignoreDuplicates = false) {
   const table = item.table === "loan" ? "loan_programs" : "welfare_programs";
   const row = toRow(item);
 
   const { error } = await supabase
     .from(table)
-    .upsert(row, { onConflict: "source_code,source_id" });
+    .upsert(row, { onConflict: "source_code,source_id", ignoreDuplicates });
 
   if (error) throw error;
 }
@@ -325,7 +380,7 @@ async function upsertItem(supabase: SupabaseAdmin, item: CollectedItem) {
 // ============================================================
 // 배치 upsert — 같은 테이블끼리 묶어서 1회 RPC 로 전송
 // ============================================================
-async function upsertItems(supabase: SupabaseAdmin, items: CollectedItem[]) {
+async function upsertItems(supabase: SupabaseAdmin, items: CollectedItem[], ignoreDuplicates = false) {
   if (items.length === 0) return;
 
   // welfare / loan 분리
@@ -340,14 +395,14 @@ async function upsertItems(supabase: SupabaseAdmin, items: CollectedItem[]) {
   if (welfareRows.length > 0) {
     const { error } = await supabase
       .from("welfare_programs")
-      .upsert(welfareRows, { onConflict: "source_code,source_id" });
+      .upsert(welfareRows, { onConflict: "source_code,source_id", ignoreDuplicates });
     if (error) throw error;
   }
 
   if (loanRows.length > 0) {
     const { error } = await supabase
       .from("loan_programs")
-      .upsert(loanRows, { onConflict: "source_code,source_id" });
+      .upsert(loanRows, { onConflict: "source_code,source_id", ignoreDuplicates });
     if (error) throw error;
   }
 }

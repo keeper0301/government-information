@@ -1,22 +1,85 @@
 // ============================================================
 // 창업진흥원 K-Startup collector — 정규화 로직 단위 테스트
 // ============================================================
-// Phase 3 Task 2 — B1 K-Startup collector 검증.
-//
-// 컬렉터 함수 자체는 fetch + supabase upsert 가 묶여 있어 mock 부담이 큼.
-// 그래서 순수 정규화 헬퍼 (parseXmlTag / fmtDate) 만 별도 export 하여 테스트.
-//
-// bizinfo (Task 1) 와 달리 K-Startup 은 XML 응답이라 헬퍼가 2개로 단순.
-// 대신 parseXmlTag 가 CDATA·HTML 엔티티·잔존 태그 처리까지 책임지므로
-// 그 정상 동작을 case 별로 꼼꼼히 검증한다.
+// 운영 저장 없이 포털 응답을 모의해 수집 결과를 검증한다.
 //
 // 검증 대상:
 //   1) parseXmlTag — 평범한 텍스트·CDATA·엔티티·중첩 태그·미존재 태그
 //   2) fmtDate    — 하이픈·점·연속·null·undefined·형식 깨짐
 // ============================================================
 
-import { describe, it, expect } from "vitest";
-import { parseXmlTag, fmtDate } from "@/lib/collectors/kstartup";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import collector, { parseXmlTag, fmtDate } from "@/lib/collectors/kstartup";
+
+describe("창업지원 공고 수집", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function simulate(item: string) {
+    const request = vi.fn<(url: string) => Promise<Response>>(async () =>
+      new Response(`<response><currentCount>1</currentCount><data><item>${item}</item></data></response>`));
+    vi.stubGlobal("fetch", request);
+    return request;
+  }
+
+  it("새 공고번호와 접수 기간을 유지하고 이미 접수가 시작된 공고도 가져온다", async () => {
+    const request = simulate(`<pbanc_sn>00123</pbanc_sn><biz_pbanc_nm>창업 지원</biz_pbanc_nm>
+      <pbanc_rcpt_bgng_dt>20261201</pbanc_rcpt_bgng_dt><pbanc_rcpt_end_dt>20261231</pbanc_rcpt_end_dt>
+      <pbanc_ntrp_nm>창업진흥원</pbanc_ntrp_nm><supt_regin>부산</supt_regin>
+      <pbanc_ctnt>제품 개발 지원</pbanc_ctnt><aply_trgt_ctnt>예비창업자</aply_trgt_ctnt>
+      <detl_pg_url>https://www.k-startup.go.kr/example?x=1&amp;y=2</detl_pg_url>`);
+    const stream = collector.fetch({ lastFetchedAt: new Date("2026-12-20") });
+    expect((await stream.next()).value).toMatchObject({
+      sourceId: "00123", title: "창업 지원", region: "부산", target: "예비창업자",
+      applyStart: "2026-12-01", applyEnd: "2026-12-31", publishedAt: null,
+      description: "제품 개발 지원", sourceUrl: "https://www.k-startup.go.kr/example?x=1&y=2",
+    });
+    expect(new URL(request.mock.calls[0][0]).pathname)
+      .toBe("/B552735/kisedKstartupService02/getAnnouncementInformation02");
+    expect((await stream.next()).done).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("실제 열 이름 형식에서 모집 중인 건수까지만 읽고 공고 지역을 우선한다", async () => {
+    const request = vi.fn<(url: string) => Promise<Response>>(async () => new Response(`<results><currentCount>1</currentCount>
+      <data><item><col name="pbanc_sn">180011</col><col name="biz_pbanc_nm">서울 설명회</col>
+      <col name="supt_regin">부산</col><col name="pbanc_rcpt_end_dt">20270112</col>
+      <col name="support_ctnt">운영비&#xA;월 지원</col>
+      <col name="detl_pg_url">https://www.k-startup.go.kr/?x=1&amp;pbancSn=180011</col>
+      </item></data><matchCount>1</matchCount><totalCount>30781</totalCount></results>`));
+    vi.stubGlobal("fetch", request);
+    const stream = collector.fetch({ lastFetchedAt: null });
+    expect((await stream.next()).value).toMatchObject({
+      sourceId: "180011", regionTags: ["부산"], applyEnd: "2027-01-12",
+      benefits: "운영비\n월 지원", sourceUrl: "https://www.k-startup.go.kr/?x=1&pbancSn=180011",
+    });
+    expect(new URL(request.mock.calls[0][0]).searchParams.get("cond[rcrt_prgs_yn::EQ]")).toBe("Y");
+    expect((await stream.next()).done).toBe(true);
+  });
+
+  it("기존 번호와 기존 형식의 접수 마감일을 보존한다", async () => {
+    simulate("<pbancSn>00123</pbancSn><bizPbancNm>창업 지원</bizPbancNm><pbancRcptEndDt>20261231</pbancRcptEndDt>");
+    expect((await collector.fetch({ lastFetchedAt: null }).next()).value)
+      .toMatchObject({ sourceId: "00123", applyEnd: "2026-12-31" });
+  });
+
+  it("같은 번호가 두 번 오면 누락 가능성을 알리고 두 번째 저장을 막는다", async () => {
+    const item = "<item><pbanc_sn>55</pbanc_sn><biz_pbanc_nm>지원</biz_pbanc_nm></item>";
+    vi.stubGlobal("fetch", async () => new Response(`<currentCount>2</currentCount>${item}${item}`));
+    const stream = collector.fetch({ lastFetchedAt: null });
+    await stream.next();
+    await expect(stream.next()).rejects.toThrow(/중복/);
+  });
+
+  it("모집 중인 공고 수보다 덜 받은 채 종료하지 않는다", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<currentCount>0</currentCount><matchCount>2</matchCount>"));
+    await expect(collector.fetch({ lastFetchedAt: null }).next()).rejects.toThrow(/건수/);
+  });
+
+  it("번호가 없는 새 공고는 제목만으로 저장하지 않고 오류를 알린다", async () => {
+    simulate("<biz_pbanc_nm>같은 이름</biz_pbanc_nm>");
+    await expect(collector.fetch({ lastFetchedAt: null }).next()).rejects.toThrow(/공고번호/);
+  });
+});
 
 // ──────────────────────────────────────────────────────────
 // parseXmlTag

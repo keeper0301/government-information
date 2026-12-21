@@ -120,7 +120,7 @@ it("일시적인 목록 서버 장애는 같은 쪽만 한 번 다시 요청하�
 
 it("장애가 계속돼도 세 번째 요청을 보내지 않는다", async () => {
   request.mockImplementation(async () => new Response("", { status: 502 }));
-  await expect(collect()).rejects.toThrow("502");
+  await expect(collect()).rejects.toThrow("502 (1쪽, 일시 장애 재시도 가능)");
   expect(request).toHaveBeenCalledTimes(2);
 });
 
@@ -140,5 +140,17 @@ it("다시 요청하기 전 일일 한도가 소진되면 전송하지 않는다
   rpc.mockResolvedValueOnce({ data: "ok" }).mockResolvedValueOnce({ data: "daily" });
   request.mockResolvedValue(new Response("", { status: 504 }));
   await expect(collect()).rejects.toThrow("일일");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("포털 코드 10은 허용된 오류명만 구분한다", async () => {
+  request.mockResolvedValue(new Response("<returnReasonCode>10</returnReasonCode><errMsg>INVALID_REQUEST_PARAMETER_ERROR 비밀</errMsg>", {status:400}));
+  await expect(collect()).rejects.toThrow(/^지자체 복지 목록 응답 오류 400 \(1쪽, 포털 코드 10, 요청 변수 오류\)$/);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("인증 거부 문구가 있는 서버 장애는 반복하지 않는다",async()=>{
+  request.mockImplementation(async()=>new Response("Unauthorized", {status:503}));
+  await expect(collect()).rejects.toThrow("포털 코드 없음");
   expect(request).toHaveBeenCalledTimes(1);
 });

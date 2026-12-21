@@ -24,7 +24,7 @@
 // ============================================================
 
 import type { Collector, CollectedItem } from "./index";
-import { fetchWithTimeout } from "./index";
+import { portalPage } from "./index";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -62,9 +62,10 @@ const collector: Collector = {
 
   async *fetch() {
     const PER_PAGE = 100;
-    // MAX_PAGES 2 = 최대 200건. KINFA 총 325건 중 상위 200만 수집.
-    // 서민금융 대출상품은 거의 변동 없어 전량 재수집 불필요. Vercel 60초 안전.
-    const MAX_PAGES = 2;
+    // 한 쪽이라도 실패하면 기존 상품이 일부만 갱신되지 않게 저장 전에 모두 확인한다.
+    const pending = new Map<string, CollectedItem>();
+    const MAX_PAGES = 10;
+    let total: number | undefined;
 
     for (let page = 1; page <= MAX_PAGES; page++) {
       const params = new URLSearchParams({
@@ -73,16 +74,12 @@ const collector: Collector = {
         numOfRows: String(PER_PAGE),
       });
 
-      let xml: string;
-      try {
-        const res = await fetchWithTimeout(`${API}?${params}`);
-        if (!res.ok) break;
-        xml = await res.text();
-        if (xml.includes("SERVICE_KEY") || xml.includes("Unauthorized")) break;
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("HTTP 429")) throw err;
-        break;
-      }
+      // 통신 실패와 제공기관 시간 초과를 합쳐 한 번만 재시도한다.
+      const xml = (await portalPage(`${API}?${params}`, page, undefined, true)).xml();
+      const count = parseXmlTag(xml, "totalCount");
+      if (!/^\d+$/.test(count) || Number(count) > MAX_PAGES * PER_PAGE) throw new Error("서민금융 전체 건수 오류");
+      total ??= Number(count);
+      if (total !== Number(count)) throw new Error("서민금융 조회 중 건수 변경");
 
       const itemRegex = /<item>([\s\S]*?)<\/item>/g;
       let m: RegExpExecArray | null;
@@ -184,11 +181,14 @@ const collector: Collector = {
           rawPayload: { seq, title, provider, handler, rate, limitRaw },
         };
 
-        yield item;
+        pending.set(sourceId, item);
       }
 
-      if (itemsOnPage === 0 || itemsOnPage < PER_PAGE) break;
+      if (pending.size !== Math.min(total, page * PER_PAGE) || itemsOnPage > PER_PAGE)
+        throw new Error("서민금융 상품 누락 또는 중복");
+      if (pending.size === total) break;
     }
+    yield* pending.values();
   },
 };
 

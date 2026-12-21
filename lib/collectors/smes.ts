@@ -1,118 +1,50 @@
-// ============================================================
-// 중소벤처기업부 사업공고 (smes)
-// ============================================================
-// 엔드포인트 : https://apis.data.go.kr/1421000/biznEvntListService/getBiznEvntList
-// data.go.kr 통합키 사용
-// ============================================================
-
 import type { Collector } from "./index";
 import { fetchWithTimeout } from "./index";
-import { inferRegionFromTitle } from "@/lib/regions";
-import {
-  extractAgeTags,
-  extractBenefitTags,
-  extractHouseholdTags,
-  extractOccupationTags,
-  extractRegionTags,
-} from "@/lib/tags/taxonomy";
-import { isOutdatedByTitle, currentMinAllowedYear } from "@/lib/utils";
+import { parsePeriod } from "./bizinfo-items";
+import { extractBenefitTags, extractRegionTags } from "@/lib/tags/taxonomy";
+import { stripHtmlTags } from "@/lib/utils";
 
-const API_URL =
-  "https://apis.data.go.kr/1421000/biznEvntListService/getBiznEvntList";
-const KEY = process.env.DATA_GO_KR_API_KEY || "";
-const PER_PAGE = 100;
-const MAX_PAGES = 15;
-
-function parseXmlTag(block: string, tag: string): string | null {
-  const m = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
-  if (!m) return null;
-  return m[1]
-    .replace(/<!\[CDATA\[/g, "")
-    .replace(/\]\]>/g, "")
-    .replace(/&amp;/g, "&")
-    .replace(/<[^>]*>/g, "")
-    .trim();
-}
-
-function fmtDate(raw: string | null): string | null {
-  if (!raw) return null;
-  const m = raw.match(/(\d{4})[-.]?(\d{2})[-.]?(\d{2})/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
-}
-
+// 기업마당 행사 전용 목록. 중기부 사업공고를 다시 저장하지 않는다.
 const collector: Collector = {
   sourceCode: "smes",
-  label: "중기부 사업공고",
-  enabled: () => !!KEY,
+  label: "기업마당 행사·교육",
+  enabled: () => !!process.env.BIZINFO_API_KEY,
+  async *fetch() {
+    const url = new URL("https://www.bizinfo.go.kr/uss/rss/bizinfoEventApi.do");
+    url.search = new URLSearchParams({
+      crtfcKey: process.env.BIZINFO_API_KEY || "", dataType: "json",
+      searchCnt: "0", pageIndex: "1", pageUnit: "1500",
+    }).toString();
+    const response = await fetchWithTimeout(url.toString()).catch(error => {
+      if (error instanceof Error && error.message === "요청 한도 오류 429") throw error;
+      throw new Error("기업마당 행사 연결 실패");
+    });
+    if (!response.ok) throw new Error(`기업마당 행사 조회 실패 ${response.status}`);
+    const rows = (await response.json().catch(() => null))?.jsonArray;
+    if (!Array.isArray(rows) || (rows[0]?.totCnt != null && Number(rows[0].totCnt) !== rows.length)) {
+      throw new Error("기업마당 행사 목록 응답 오류");
+    }
+    for (const event of rows) {
+      if (!/^EVEN_\d+$/.test(event?.eventInfoId) || !event.nttNm?.trim() || !event.bizinfoUrl)
+        throw new Error("기업마당 행사 번호·제목·주소 오류");
+      const detail = new URL(event.bizinfoUrl, url.origin);
+      if (detail.origin !== url.origin || detail.searchParams.get("eventInfoId") !== event.eventInfoId)
+        throw new Error("기업마당 행사 상세 주소 오류");
 
-  async *fetch({ lastFetchedAt }) {
-    const minYear = currentMinAllowedYear();
-
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      let xml: string;
-      try {
-        const url = new URL(API_URL);
-        url.searchParams.set("serviceKey", KEY);
-        url.searchParams.set("pageNo", String(page));
-        url.searchParams.set("numOfRows", String(PER_PAGE));
-
-        const res = await fetchWithTimeout(url.toString());
-        if (!res.ok) break;
-        xml = await res.text();
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("429")) throw err;
-        console.error(`[smes] ${page}:`, err);
-        break;
-      }
-
-      const regex = /<item>([\s\S]*?)<\/item>/g;
-      const items: string[] = [];
-      let m;
-      while ((m = regex.exec(xml)) !== null) items.push(m[1]);
-      if (items.length === 0) break;
-
-      for (const b of items) {
-        const sourceId = parseXmlTag(b, "bizPbancSn") || parseXmlTag(b, "seqNo");
-        const title = parseXmlTag(b, "bizPbancNm") || parseXmlTag(b, "title");
-        if (!sourceId || !title) continue;
-
-        if (isOutdatedByTitle(title, minYear)) continue;
-
-        const publishedAt = fmtDate(parseXmlTag(b, "writeDt"));
-        if (lastFetchedAt && publishedAt && new Date(publishedAt) < lastFetchedAt) continue;
-
-        const summary = parseXmlTag(b, "bizPbancCn") || parseXmlTag(b, "cn");
-        const applyUrl = parseXmlTag(b, "orgInsttNm") || parseXmlTag(b, "detailUrl");
-
-        const textBlob = [title, summary].filter(Boolean).join(" ");
-        const regionTags = extractRegionTags(textBlob);
-        if (regionTags.length === 0) regionTags.push("전국");
-
-        yield {
-          sourceCode: "smes",
-          sourceId,
-          table: "welfare",
-          title,
-          category: "중기부 공고",
-          target: "중소기업·소상공인",
-          description: summary || null,
-          applyUrl,
-          applyStart: fmtDate(parseXmlTag(b, "pbancBgngDt")),
-          applyEnd: fmtDate(parseXmlTag(b, "pbancEndDt")),
-          source: "중소벤처기업부",
-          sourceUrl: applyUrl,
-          region: regionTags[0] || inferRegionFromTitle(title) || "전국",
-          publishedAt,
-          regionTags,
-          ageTags: extractAgeTags(textBlob),
-          occupationTags: Array.from(new Set(["소상공인", "자영업자", ...extractOccupationTags(textBlob)])),
-          benefitTags: extractBenefitTags(textBlob),
-          householdTags: extractHouseholdTags(textBlob),
-          rawPayload: { xml: b.substring(0, 1500) },
-        };
-      }
-
-      await new Promise((r) => setTimeout(r, 100));
+      // 행사일과 접수일은 다르다. 등록 전 이미 끝난 것으로 적힌 기한도 임의 보정하지 않는다.
+      const publishedAt = parsePeriod(event.registDe).start;
+      const {start,end} = parsePeriod(event.rceptPd);
+      const inconsistent = !!(end && publishedAt && end < publishedAt);
+      const title = stripHtmlTags(event.nttNm);
+      yield {
+        table: "welfare", sourceCode: "smes", sourceId: event.eventInfoId,
+        title, category: event.eventInfoTyNm || "행사",
+        source: event.originEngnNm || "기업마당", description: stripHtmlTags(event.nttCn || ""),
+        region: event.areaNm || "지역 확인 필요", regionTags: extractRegionTags(event.areaNm),
+        benefitTags: extractBenefitTags(title), sourceUrl: detail.href, applyUrl: detail.href,
+        publishedAt, applyStart: inconsistent ? null : start, applyEnd: inconsistent ? null : end,
+        rawPayload: event,
+      };
     }
   },
 };

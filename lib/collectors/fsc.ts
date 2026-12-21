@@ -24,7 +24,7 @@
 // ============================================================
 
 import type { Collector, CollectedItem } from "./index";
-import { fetchWithTimeout } from "./index";
+import { portalPage } from "./index";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -94,21 +94,7 @@ const collector: Collector = {
         resultType: "json",
       });
 
-      let data: FscResponse;
-      try {
-        const res = await fetchWithTimeout(`${API}?${params}`);
-        if (!res.ok) break;
-        const text = await res.text();
-        if (text.includes("SERVICE_KEY") || text.includes("Unauthorized")) break;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          break;
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("HTTP 429")) throw err;
-        break;
-      }
+      const data = (await portalPage(`${API}?${params}`, page)).json<FscResponse>();
 
       const raw = data?.response?.body?.items?.item;
       const items: FscItem[] = Array.isArray(raw) ? raw : raw ? [raw] : [];

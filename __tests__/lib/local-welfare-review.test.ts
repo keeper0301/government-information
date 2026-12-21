@@ -152,3 +152,22 @@ it("공식 주소가 이미 연결된 사업은 표기와 번호가 달라도 �
   expect(await guard.review([{...item,source:region,sourceCode:"local-welfare",table:"welfare"}])).toEqual([]);
   expect(guard.report()).toContain("기존 원문 연결");
 });
+
+it("기존 사업 확인 시간을 다 써도 신규 원문을 검수한다", async () => {
+  const chain = {select:()=>chain,eq:()=>chain,in:async(field:string, ids:string[])=>({
+    data:field==="source_id" && ids.includes(id)?[{source_id:id,title:item.title,source_url:sourceUrl,region,serv_id:id}]:[]
+  })};
+  const guard = localReview({from:()=>chain} as never);
+  const program = {...item,table:"welfare" as const,sourceCode:"local-welfare",source:region};
+  const clock = vi.spyOn(Date,"now").mockReturnValue(1882 * 86400000);
+  vi.stubGlobal("fetch",async (url:string)=>{
+    clock.mockReturnValue(1882 * 86400000 + 45001);
+    const data = {...source,wlfareInfoNm:url.includes(id)?title:"다른 사업",wlfareInfoId:new URL(url).searchParams.get("wlfareInfoId")};
+    return new Response(JSON.stringify(JSON.stringify(data)).slice(1,-1));
+  });
+  try {
+    await guard.review([program]);
+    const next = "WLF00008888";
+    expect(await guard.review([{...program, title: "다른 사업 ("+region+")",sourceId:next,sourceUrl:sourceUrl.replace(id,next)}])).toHaveLength(1);
+  } finally {clock.mockRestore();vi.unstubAllGlobals();}
+});

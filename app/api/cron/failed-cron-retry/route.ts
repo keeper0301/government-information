@@ -11,7 +11,7 @@ import { logAdminAction } from "@/lib/admin-actions";
 import { authorizeCronRequest, getCronAuthorizationHeader } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const SITE_BASE = "https://www.keepioo.com";
 
@@ -35,6 +35,20 @@ const JOB_TO_PATH: Record<string, string> = {
   "onboarding-reminder": "/api/cron/onboarding-reminder",
 };
 
+async function claimLocalRetry(admin: ReturnType<typeof createAdminClient>, message: string | null, seen: string) {
+  const reason = message?.match(/^local-welfare: (지자체 복지 목록 응답 오류 50[234] \(1쪽, 일시 장애 재시도 가능\))$/)?.[1];
+  if (!reason || !Number.isFinite(Date.parse(seen))) return false;
+  // 오류 근거를 남기고 한 실행만 재시도권을 얻는다. 새 수집이 끝났다면 갱신하지 않는다.
+  try {
+    const { data, error } = await admin.from("source_fetch_log")
+      .update({ last_error: reason + " · 재시도 접수" })
+      .eq("source_code", "local-welfare").eq("last_error", reason).eq("last_collected_count", 0)
+      .gte("last_fetched_at", new Date(Date.parse(seen) - 60_000).toISOString())
+      .lte("last_fetched_at", seen).select("source_code").maybeSingle();
+    return !error && !!data;
+  } catch { return false; }
+}
+
 async function run() {
   const admin = createAdminClient();
   const authorizationHeader = getCronAuthorizationHeader();
@@ -50,7 +64,7 @@ async function run() {
   // 1h 안에 last_seen_at 인 + occurrences ≤ 3 (만성 버그 X)
   const { data, error } = await admin
     .from("cron_failure_log")
-    .select("id, job_name, signature, occurrences, last_seen_at")
+    .select("id, job_name, error_message, occurrences, last_seen_at")
     .gte("last_seen_at", since1h)
     .lte("occurrences", 3)
     .order("last_seen_at", { ascending: false })
@@ -66,7 +80,7 @@ async function run() {
   const failures = (data ?? []) as Array<{
     id: number;
     job_name: string;
-    signature: string;
+    error_message: string | null;
     occurrences: number;
     last_seen_at: string;
   }>;
@@ -85,12 +99,19 @@ async function run() {
 
   const results: Array<{
     job: string;
-    status: number | "no_path" | "error";
+    status: number | "no_path" | "skipped" | "error";
     error?: string;
   }> = [];
 
   for (const f of targets) {
-    const path = JOB_TO_PATH[f.job_name];
+    const local = f.job_name === "collect[local-welfare] - 일부 소스 실패";
+    const path = local ? "/api/collect?source=local-welfare" :
+      Object.hasOwn(JOB_TO_PATH, f.job_name) ? JOB_TO_PATH[f.job_name] : null;
+    // 첫 쪽에서 일시 장애로 끝난 최초 실행만 허용한다. 저장 중 실패는 다시 실행하지 않는다.
+    if (local && (f.occurrences !== 1 || !await claimLocalRetry(admin, f.error_message, f.last_seen_at))) {
+      results.push({ job: f.job_name, status: "skipped" });
+      continue;
+    }
     if (!path) {
       results.push({ job: f.job_name, status: "no_path" });
       continue;
@@ -98,6 +119,7 @@ async function run() {
     try {
       const res = await fetch(`${SITE_BASE}${path}`, {
         method: "POST",
+        ...(local ? { redirect: "error" as const } : {}),
         headers: { Authorization: authorizationHeader },
       });
       results.push({ job: f.job_name, status: res.status });
@@ -110,17 +132,18 @@ async function run() {
     }
   }
 
+  const retried = results.filter(r => typeof r.status === "number" || r.status === "error").length;
   try {
     await logAdminAction({
       actorId: null,
       action: "cron_retry_run",
-      details: { failures_total: failures.length, retried: results.length, results },
+      details: { failures_total: failures.length, retried, results },
     });
   } catch (e) {
     console.warn("[failed-cron-retry] audit 실패:", e);
   }
 
-  return NextResponse.json({ ok: true, retried: results.length, results });
+  return NextResponse.json({ ok: true, retried, results });
 }
 
 export async function GET(request: Request) {
