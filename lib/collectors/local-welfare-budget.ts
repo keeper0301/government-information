@@ -1,5 +1,4 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { portalRequest } from "./portal-request";
 
 async function budget(action: "reserve" | "daily" | "cooldown", seconds = 60) {
   // 현재 목록 한도 10만 건 중 1만 건은 수동 확인 등을 위해 남긴다.
@@ -33,7 +32,7 @@ export async function fetchLocalWelfarePage(url: string) {
 
 async function requestPage(url: string, position: string, attempt: number) {
   await budget("reserve");
-  const response = await portalRequest(url, {
+  const response = await fetch(url, {
     cache: "no-store", signal: AbortSignal.timeout(20000), redirect: "error",
   }).catch(() => { throw new Error("지자체 복지 목록 연결 실패"); });
   const xml = await response.text().catch(() => { throw new Error("지자체 복지 목록 읽기 실패 " + position); });

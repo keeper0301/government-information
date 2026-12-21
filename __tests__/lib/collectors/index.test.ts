@@ -1,21 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchWithTimeout, portalPage, runOneCollector } from "@/lib/collectors";
-const direct = vi.hoisted(() => vi.fn());
-vi.mock("undici", () => ({ fetch: direct }));
-
-it("운영 포털 조회는 기존 인증과 한도 검사를 지키고 통신을 분리한다", async () => {
-  vi.stubEnv("VERCEL", "1");
-  try {
-    const url = "https://apis.data.go.kr/B552735/test?serviceKey=a%2Bb&page=1";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<totalCount>0</totalCount>")));
-    direct.mockResolvedValueOnce(new Response("", {status:429}));
-    await expect(portalPage(url,1)).rejects.toThrow(/429/);
-    expect(direct).toHaveBeenCalledWith(url,expect.objectContaining({redirect:"error",signal:expect.anything()}));
-    await portalPage("https://example.com/normal",1);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(direct).toHaveBeenCalledTimes(1);
-  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
-});
 
 describe("fetchWithTimeout", () => {
   afterEach(() => {

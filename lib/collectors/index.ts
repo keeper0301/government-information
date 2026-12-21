@@ -7,7 +7,6 @@
 
 import { localReview } from "./local-welfare-review";
 import { noticeGuard } from "./notice-guard";
-import { portalRequest } from "./portal-request";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanDescription, stripHtmlTags } from "@/lib/utils";
 import { sanitizeApplyUrl } from "@/lib/utils/apply-url";
@@ -138,7 +137,7 @@ export async function fetchWithTimeout(
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await portalRequest(url, {
+      const res = await fetch(url, {
         signal: ctrl.signal,
         cache: "no-store",
         ...(opts?.headers ? { headers: opts.headers } : {}),
