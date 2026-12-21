@@ -65,6 +65,8 @@ const collector: Collector = {
     // 한 쪽이라도 실패하면 기존 상품이 일부만 갱신되지 않게 저장 전에 모두 확인한다.
     const pending = new Map<string, CollectedItem>();
     const MAX_PAGES = 10;
+    // 포털의 30초 응답을 기다리되 예약 호출 90초 중 저장할 시간은 남긴다.
+    const deadline = Date.now() + 75000;
     let total: number | undefined;
 
     for (let page = 1; page <= MAX_PAGES; page++) {
@@ -75,7 +77,7 @@ const collector: Collector = {
       });
 
       // 통신 실패와 제공기관 시간 초과를 합쳐 한 번만 재시도한다.
-      const xml = (await portalPage(`${API}?${params}`, page, undefined, true)).xml();
+      const xml = (await portalPage(`${API}?${params}`, page, undefined, deadline)).xml();
       const count = parseXmlTag(xml, "totalCount");
       if (!/^\d+$/.test(count) || Number(count) > MAX_PAGES * PER_PAGE) throw new Error("서민금융 전체 건수 오류");
       total ??= Number(count);
