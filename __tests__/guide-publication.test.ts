@@ -8,12 +8,12 @@ vi.mock("@/lib/supabase/env", () => ({ hasSupabaseAnonEnv: () => false }));
 // 승인 기록이 전혀 없는 상황의 차단 동작을 별도로 검사합니다.
 vi.mock("@/data/guide-owner-reviews.json", () => ({ default: {} }));
 const guide = EDITORIAL_GUIDES.find(item => item.slug === "documents-before-government-benefit")!;
-const now = new Date("2026-10-05T10:00:00Z");
+const now = new Date("2026-12-21T10:00:00Z");
 let reviews: Record<string, GuideOwnerReview>;
 beforeEach(() => {
   reviews = { [guide.slug]: {
     snapshotSha256: getGuideReviewSnapshot(guide, getGuideEvidence(guide)!),
-    reviewer: "테스트 운영자", reviewedAt: "2026-10-05T09:00:00Z",
+    reviewer: "테스트 운영자", reviewedAt: "2026-12-21T09:00:00Z",
     decision: "approved", originalValueConfirmed: true,
   } };
 });

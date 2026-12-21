@@ -1,4 +1,6 @@
 // 운영자가 승인한 세 문서의 제목·본문·소제목을 그대로 옮긴 기록입니다.
+import { GUIDE_PHASE2_HEADINGS } from "@/lib/guide-phase2-deepening";
+
 export const NEXT_GUIDE_TITLES: Record<string, string> = {
   "bokjiro-vs-gov24-difference": "정부24 혜택알리미와 복지로, 어디서 먼저 찾을까요?",
   "policy-application-call-script": "지원사업 문의 전화 전, 어떤 질문을 준비할까요?",
@@ -38,7 +40,8 @@ export const NEXT_GUIDE_HEADINGS: Record<string, string[]> = {
     "복지로에서는 무엇을 확인하나요?",
     "두 곳의 결과를 비교하는 표",
     "검색 결과와 선정 결과를 구분하세요",
-    "사업 이름이 비슷할 때"
+    "사업 이름이 비슷할 때",
+    ...GUIDE_PHASE2_HEADINGS["bokjiro-vs-gov24-difference"],
   ],
   "policy-application-call-script": [
     "먼저 확인할 내용",
@@ -46,7 +49,8 @@ export const NEXT_GUIDE_HEADINGS: Record<string, string[]> = {
     "통화 전에 한 장만 준비하세요",
     "그대로 바꿔 쓸 수 있는 문의 예시",
     "통화 뒤에는 범위를 기록하세요",
-    "상담과 신청 완료를 구분하세요"
+    "상담과 신청 완료를 구분하세요",
+    ...GUIDE_PHASE2_HEADINGS["policy-application-call-script"],
   ],
   "deadline-policy-not-missing": [
     "먼저 확인할 내용",
@@ -55,6 +59,7 @@ export const NEXT_GUIDE_HEADINGS: Record<string, string[]> = {
     "키피오의 일정 메모 양식",
     "알림은 준비 시간에 맞춰 정하세요",
     "마감된 공고를 다음 회차에 적용하지 마세요",
-    "제출 결과를 확인하세요"
+    "제출 결과를 확인하세요",
+    ...GUIDE_PHASE2_HEADINGS["deadline-policy-not-missing"],
   ]
 };

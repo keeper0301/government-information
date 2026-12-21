@@ -170,8 +170,8 @@ function ReviewModeHomeBody() {
   const guideLinks = [
     ["정부지원금 신청 전 준비 서류 체크리스트", "/guides/documents-before-government-benefit"],
     ["소상공인 정책자금 신청에서 자주 막히는 이유", "/guides/small-business-policy-fund-mistakes"],
-    ["마감 임박 정책을 놓치지 않는 방법", "/guides/deadline-policy-not-missing"],
-    ["보조금24와 복지로 차이, 어디서 먼저 찾아야 하나", "/guides/bokjiro-vs-gov24-difference"],
+    ["지원사업 마감일, 날짜 말고 무엇을 확인할까요?", "/guides/deadline-policy-not-missing"],
+    ["정부24 혜택알리미와 복지로, 어디서 먼저 찾을까요?", "/guides/bokjiro-vs-gov24-difference"],
   ];
 
   return (
@@ -179,7 +179,7 @@ function ReviewModeHomeBody() {
       <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] items-start">
         <div>
           <p className="text-[13px] font-bold text-blue-600 mb-3 tracking-[0.08em] uppercase">
-            REVIEW MODE
+            신청 전 확인
           </p>
           <h2 className="text-[28px] md:text-[36px] font-extrabold text-grey-900 tracking-[-0.8px] leading-[1.25] mb-4">
             정책을 많이 모으는 것보다,
@@ -189,8 +189,8 @@ function ReviewModeHomeBody() {
           <p className="text-[15px] md:text-[17px] leading-[1.8] text-grey-700">
             keepioo는 정부·지자체 원문을 그대로 복사해 보여주는 목록 사이트가 아니라,
             신청자가 실제로 확인해야 할 자격·서류·중복 제한·마감 기준을 정리하는
-            정책 안내 서비스입니다. 재심사 기간에는 원문 확인용 상세 페이지보다 운영자가 선별한
-            대표 가이드와 카테고리 허브를 우선 노출합니다.
+            정책 안내 서비스입니다. 원문 확인용 상세 페이지보다 운영자가 선별한
+            대표 가이드와 카테고리 허브를 우선 보여 줍니다.
           </p>
         </div>
         <div className="rounded-[28px] bg-white border border-grey-100 shadow-[0_12px_40px_rgba(15,23,42,0.06)] p-6 md:p-8">

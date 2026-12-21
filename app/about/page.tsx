@@ -9,6 +9,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { getGuides, getGuideDisplayDates } from "@/lib/policy-guides";
+import { getGuideEvidence } from "@/lib/guide-evidence";
 
 export const metadata: Metadata = {
   title: "정책알리미 소개 | keepioo.com",
@@ -68,6 +70,7 @@ async function loadOpsStats() {
 export default async function AboutPage() {
   const stats = await loadOpsStats();
   const totalPolicies = stats.welfare + stats.loan;
+  const publishedGuides = ADSENSE_REVIEW_MODE ? await getGuides(8, { publicationOnly: true }) : [];
 
   // AboutPage JSON-LD — schema.org/AboutPage 명시. 검색엔진이 "이 페이지는 소개 페이지" 인식.
   // 2026-05-27: Person schema + Organization.founder 제거 — 사장님 본명 SEO/AI 색인 외부 노출 회피.
@@ -261,6 +264,38 @@ export default async function AboutPage() {
           </p>
         </Section>
 
+        {ADSENSE_REVIEW_MODE && publishedGuides.length > 0 && (
+          <Section title="지금 공개 중인 신청 가이드">
+            <p>
+              아래 글은 공식 출처를 확인한 뒤 운영자가 편집 검수한 대표 가이드입니다.
+              금액·현재 접수 여부는 글마다 연결된 원문에서 다시 확인하세요.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {publishedGuides.map((guide) => (
+                <li key={guide.slug}>
+                  <Link href={`/guides/${guide.slug}`} className="text-blue-600 hover:underline">
+                    {guide.title}
+                  </Link>
+                  <span className="text-grey-600">
+                    {" "}· 내용 수정 {getGuideDisplayDates(guide).updatedAt?.slice(0, 10) ?? "기록 없음"}
+                    {getGuideEvidence(guide)?.sources[0]?.checkedAt
+                      ? ` · 출처 확인 ${getGuideEvidence(guide)!.sources[0].checkedAt}`
+                      : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3">
+              전체 목록은 <Link href="/guides" className="text-blue-600 hover:underline">정책 가이드</Link>에서,
+              대상별 확인 순서는{" "}
+              <Link href="/c/youth" className="text-blue-600 hover:underline">청년</Link>,{" "}
+              <Link href="/c/senior" className="text-blue-600 hover:underline">노년</Link>,{" "}
+              <Link href="/c/business" className="text-blue-600 hover:underline">소상공인</Link>,{" "}
+              <Link href="/c/housing" className="text-blue-600 hover:underline">주거</Link> 허브에서 볼 수 있습니다.
+            </p>
+          </Section>
+        )}
+
         <Section title="편집·검수 기준">
           <p>
             정책알리미의 핵심 콘텐츠는 단순 목록이 아니라 신청자가 실제로 판단해야 할
@@ -346,7 +381,11 @@ export default async function AboutPage() {
             {!ADSENSE_REVIEW_MODE && <QuickLink href="/news" label="정책 소식" />}
             {!ADSENSE_REVIEW_MODE && <QuickLink href="/blog" label="정책 블로그" />}
             <QuickLink href="/guides" label="정책 가이드" />
+            <QuickLink href="/c/youth" label="청년 허브" />
+            <QuickLink href="/c/senior" label="노년 허브" />
+            <QuickLink href="/c/housing" label="주거 허브" />
             <QuickLink href="/c/business" label="소상공인 허브" />
+            <QuickLink href="/editorial-policy" label="편집 정책" />
             {!ADSENSE_REVIEW_MODE && <QuickLink href="/recommend" label="맞춤 추천" />}
             <QuickLink href="/help" label="도움말" />
             <QuickLink href="/contact" label="문의하기" />

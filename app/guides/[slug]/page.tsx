@@ -7,6 +7,9 @@ import { getGuidePublication } from "@/lib/guide-publication";
 import { GuideEvidencePanel } from "@/components/guide-evidence-panel";
 import { GuideArticleBody } from "@/components/guide-article-body";
 import { safeJsonLd } from "@/lib/json-ld-safe";
+import { BreadcrumbSchema } from "@/components/json-ld";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
+import { guideCategorySlugs } from "@/lib/guide-evidence";
 
 export const revalidate = 60;
 interface PageProps { params: Promise<{ slug: string }> }
@@ -48,18 +51,34 @@ export default async function GuideDetailPage({ params }: PageProps) {
   );
   const evidence = getGuideEvidence(guide)!;
   const dates = getGuideDisplayDates(guide);
-  const related = await getRelatedGuides(guide.id, 3);
+  const related = await getRelatedGuides(guide.id, 3, guideCategorySlugs(guide));
+  const siteUrl = getCanonicalSiteUrl();
   const jsonLd = {
     "@context": "https://schema.org", "@type": "Article", headline: guide.title,
     description: evidence.answer, datePublished: dates.publishedAt, dateModified: dates.updatedAt,
-    author: { "@type": "Organization", name: "키피오", url: "https://www.keepioo.com/about" },
-    publisher: { "@type": "Organization", name: "키피오", url: "https://www.keepioo.com" },
+    mainEntityOfPage: `${siteUrl}/guides/${slug}`,
+    url: `${siteUrl}/guides/${slug}`,
+    inLanguage: "ko-KR",
+    author: { "@type": "Organization", name: "키피오", url: `${siteUrl}/about` },
+    publisher: { "@type": "Organization", name: "키피오", url: siteUrl },
   };
   return (
     <main className="container mx-auto max-w-3xl px-4 py-8"
       data-content-ad-eligible={String(publication.adEligible)} data-content-ad-path={`/guides/${slug}`}
       data-editorial-reviewer={publication.reviewer} data-editorial-reviewed-at={publication.reviewedAt}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
+      <BreadcrumbSchema items={[
+        { name: "홈", url: siteUrl },
+        { name: "정책 가이드", url: `${siteUrl}/guides` },
+        { name: guide.title, url: `${siteUrl}/guides/${slug}` },
+      ]} />
+      <nav className="text-sm text-gray-500 mb-3" aria-label="breadcrumb">
+        <Link href="/" className="hover:underline">홈</Link>
+        <span className="mx-1.5">/</span>
+        <Link href="/guides" className="hover:underline">정책 가이드</Link>
+        <span className="mx-1.5">/</span>
+        <span className="text-gray-800">{guide.title}</span>
+      </nav>
       <Link href="/guides" className="text-sm text-gray-500 hover:underline">← 가이드 목록</Link>
       <header className="mt-4 mb-6">
         <h1 className="text-3xl font-bold mb-2">{guide.title}</h1>

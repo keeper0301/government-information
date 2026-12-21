@@ -83,7 +83,7 @@ export async function EditorialNewsDetail({ article }: { article: EditorialNews 
     headline: article.title, description: article.answer,
     ...(photo ? { image: `https://www.keepioo.com${photo.url}` } : {}),
     datePublished: publishedAt, dateModified: article.editorialCorrection?.correctedAt ?? review.reviewedAt,
-    author: { "@type": "Organization", name: "키피오 편집", url: "https://keepioo.com/about" },
+    author: { "@type": "Organization", name: "키피오 편집", url: "https://www.keepioo.com/about" },
     mainEntityOfPage: `https://www.keepioo.com/news/${article.slug}`,
     citation: additionalSources.length ? [article.sourceUrl, ...additionalSources.map(source => source.url)] : article.sourceUrl,
   } : null;

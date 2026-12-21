@@ -40,7 +40,7 @@ describe('version-bound source evidence', () => {
     expect(getGuideEvidence(rent)?.status).toBe('closed');
     expect(rent.posts.join(' ')).toContain('마감됐습니다');
     expect(getGuideEvidence(rent)?.sources.some(source => source.url.includes('id=95091798'))).toBe(true);
-    expect(rent.updatedAt).toBe('2026-10-04');
+    expect(rent.updatedAt).toBe('2026-12-21');
   });
   it('treats inherited-object slugs as unknown rather than editorial evidence', () => {
     for (const slug of ['__proto__', 'constructor', 'toString']) {

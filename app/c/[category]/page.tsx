@@ -83,7 +83,7 @@ export async function generateMetadata({
 
 const RECOMMEND_LIMIT = 5;
 const DEADLINE_LIMIT = 5;
-const GUIDE_LIMIT = 3;
+const GUIDE_LIMIT = ADSENSE_REVIEW_MODE ? 8 : 3;
 const BLOG_LIMIT = 3;
 const INSIGHT_LIMIT = 3;  // 카테고리별 keepioo 인사이트 노출 수 (AdSense 큐레이션 시그널)
 const INSIGHT_SNIPPET_LEN = 130; // unique_insight 발췌 길이 (1~2줄)
@@ -376,7 +376,17 @@ export default async function CategoryHubPage({ params }: PageProps) {
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[13px] leading-relaxed text-grey-600">이 확인 순서는 개별 공고의 마감일이나 선정 결과를 대신하지 않습니다. 신청 직전에 담당 기관의 최신 공고를 다시 확인하세요.</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-grey-600">이 확인 순서는 개별 공고의 마감일이나 선정 결과를 대신하지 않습니다. 신청 직전에 담당 기관의 최신 공고를 다시 확인하세요. 관련 가이드의 출처 확인일과 편집 검수일은 각 글 상단에서 볼 수 있습니다.</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-grey-600">
+              함께 보면 좋은 안내:{" "}
+              <Link href="/guides/documents-before-government-benefit" className="text-blue-600 underline">서류 준비</Link>
+              {" · "}
+              <Link href="/guides/policy-duplicate-benefit-limits" className="text-blue-600 underline">중복 수급 확인</Link>
+              {" · "}
+              <Link href="/guides/deadline-policy-not-missing" className="text-blue-600 underline">마감 확인</Link>
+              {" · "}
+              <Link href="/about" className="text-blue-600 underline">운영·검수 기준</Link>
+            </p>
           </section>
         ) : (
           <section className="mb-8 grid gap-3 md:grid-cols-4">

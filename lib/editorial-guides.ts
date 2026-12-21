@@ -17,7 +17,7 @@ function guide(slug: string, title: string, posts: string[]): PolicyGuide {
     threadsUrl: null,
     ogImageUrl: null,
     publishedAt: now,
-    updatedAt: NEXT_GUIDE_TITLES[slug] ? "2026-10-05" : PILOT_GUIDE_POSTS[slug] ? (slug === "youth-rent-checklist-2026" ? "2026-10-04" : "2026-10-03") : now,
+    updatedAt: NEXT_GUIDE_TITLES[slug] || PILOT_GUIDE_POSTS[slug] ? "2026-12-21" : now,
   };
 }
 
