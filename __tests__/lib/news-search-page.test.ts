@@ -3,6 +3,9 @@ import { EDITORIAL_NEWS } from '@/lib/editorial-news-data';
 import { searchPublishedNews } from '@/lib/news-publication/search';
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc }) }));
+vi.mock('@/lib/news-publication/reviewed-list', () => ({
+  loadReviewedListArticles: async () => { throw new Error('자동 발행 글을 공개 목록에 넣으면 안 됩니다'); },
+}));
 vi.mock('@/lib/editorial-news', async () => {
   const { EDITORIAL_NEWS } = await import('@/lib/editorial-news-data');
   return { getPublishedNews: () => [EDITORIAL_NEWS[0]] };

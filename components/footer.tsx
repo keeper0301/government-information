@@ -60,7 +60,7 @@ const BUSINESS_INFO = {
 };
 
 export async function Footer() {
-  const freshness = await getDataFreshness();
+  const freshness = ADSENSE_REVIEW_MODE ? null : await getDataFreshness();
   return (
     <footer className="max-w-content mx-auto px-6 lg:px-10 pt-10 lg:pt-12 pb-12 lg:pb-[60px]">
       <div className="flex justify-between items-center mb-5 max-md:flex-col max-md:items-start max-md:gap-4">
@@ -120,7 +120,9 @@ export async function Footer() {
 
       {/* 데이터 신선도 — 활성 운영 시그널 (AdSense·검색 봇·사용자 신뢰 모두 ↑) */}
       <div className="inline-flex items-center gap-1.5 text-[12px] text-grey-600 mb-4 px-2.5 py-1 rounded-full bg-grey-50 border border-grey-100">
-        <span>{freshness.latest_at ? `최근 자료 수집: ${formatFreshness(freshness.minutes_ago)}` : "자료 수집 시각 확인 필요"} · 글별 출처 확인·편집 검수와 별개</span>
+        <span>{ADSENSE_REVIEW_MODE
+          ? "글마다 출처와 확인일을 적습니다. 수집 시각은 글의 검수일과 다릅니다."
+          : `${freshness?.latest_at ? `최근 자료 수집: ${formatFreshness(freshness.minutes_ago)}` : "자료 수집 시각 확인 필요"} · 글별 출처 확인·편집 검수와 별개`}</span>
       </div>
 
       {/* 데이터 출처 + 공공누리 라이선스 — Pretendard 단일 톤

@@ -6,7 +6,7 @@ import { PROVINCES, INTEGRATED_JEONNAM_GWANGJU_REGION, getRegionPageByCode } fro
 export interface NewsFilters { q?: string; benefit?: string; province?: string; status?: string }
 export const NEWS_REGIONS = [
   { code: "nationwide", name: "전국" },
-  { code: "unclassified", name: "지역 범위 확인 중" },
+  { code: "unclassified", name: "지역을 특정하지 않은 소식" },
   INTEGRATED_JEONNAM_GWANGJU_REGION,
   ...PROVINCES.filter(region => region.code !== "gwangju" && region.code !== "jeonnam")
     .map(region => ({ code: region.code, name: getRegionPageByCode(region.code)!.shortName })),

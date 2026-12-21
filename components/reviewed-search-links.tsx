@@ -3,8 +3,11 @@ import { hasSupabaseAnonEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { isBlogSearchPublic, type SearchBlog } from "@/lib/search-publication";
 import reviews from "@/lib/blog-search-reviews.json";
+import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 
 export async function ReviewedSearchLinks() {
+  // 재심사 중에는 짧은 지역 요약 글을 가이드 목록에 붙이지 않습니다.
+  if (SEARCH_REVIEW_MODE) return null;
   const slugs = Object.keys(reviews);
   // 가이드 본문과 같은 설정 검사를 적용하며 운영 설정 누락은 오류로 남깁니다.
   if (!slugs.length || !hasSupabaseAnonEnv()) return null;
