@@ -76,6 +76,7 @@
     }
   ],
   "functions": {
+    "app/api/collect/route.ts": { "regions": ["icn1"] },
     "app/page.tsx": { "regions": ["icn1"] },
     "app/welfare/page.tsx": { "regions": ["icn1"] },
     "app/news/page.tsx": { "regions": ["icn1"] },
