@@ -20,6 +20,7 @@ import { formatKoreanDate, stripHtmlTags } from "@/lib/utils";
 import { getCategoryGradient, getCategoryGradientCss } from "@/lib/blog-cover";
 import { AdSlot } from "@/components/ad-slot";
 import { isBlogSearchPublic } from "@/lib/search-publication";
+import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com";
 
@@ -111,8 +112,9 @@ export async function generateMetadata({
     title: post.title,
     description,
     keywords,
-    // 사이트맵과 같은 검수 결과를 사용하며 광고 상태에는 의존하지 않습니다.
-    robots: { index: isBlogSearchPublic(post), follow: true },
+    // 재심사 중에는 지역 공고 요약 글을 검색·사이트맵에서 뺍니다.
+    // 검수 기록이 있어도 같은 형식의 짧은 글이 사이트 표본이 되기 때문입니다.
+    robots: { index: !SEARCH_REVIEW_MODE && isBlogSearchPublic(post), follow: true },
     alternates: { canonical: `/blog/${slug}` },
     authors: [{ name: "정책알리미", url: "https://www.keepioo.com" }],
     openGraph: {
@@ -305,8 +307,8 @@ export default async function BlogPostPage({
           </div>
         </footer>
 
-        {/* 관련 글 (내부 링크) */}
-        {related.length > 0 && (
+        {/* 관련 글 (내부 링크). 재심사 중에는 다른 지역 요약 글로 보내지 않습니다. */}
+        {!SEARCH_REVIEW_MODE && related.length > 0 && (
           <section className="mt-12 pt-8 border-t border-grey-100">
             <h2 className="text-[18px] font-bold text-grey-900 mb-4">
               {post.category} 카테고리 다른 글
@@ -335,10 +337,10 @@ export default async function BlogPostPage({
             관심 있는 정책에 알림 등록하면 마감 7일 전 이메일로 알려드려요.
           </p>
           <a
-            href="/recommend"
+            href={SEARCH_REVIEW_MODE ? "/guides" : "/recommend"}
             className="inline-flex items-center min-h-[44px] px-5 text-[14px] font-bold rounded-xl bg-blue-500 text-white hover:bg-blue-600 no-underline"
           >
-            나에게 맞는 정책 찾기 →
+            {SEARCH_REVIEW_MODE ? "신청 전 확인 가이드 보기 →" : "나에게 맞는 정책 찾기 →"}
           </a>
         </div>
       </article>

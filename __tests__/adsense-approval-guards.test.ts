@@ -63,6 +63,9 @@ describe("AdSense approval guardrails", () => {
     ]) {
       expect(source).toContain(`"${path}"`);
     }
+    expect(source).toContain("disallow: privateDisallow");
+    expect(source).toContain('"AdsBot-Google"');
+    expect(source).not.toContain('{ userAgent: "AdsBot-Google", allow: "/" }');
   });
 
   it("explicitly allows AI search and fetch crawlers for GEO/LLMO", () => {
@@ -80,7 +83,7 @@ describe("AdSense approval guardrails", () => {
       "Applebot-Extended",
       "CCBot",
     ]) {
-      expect(source).toContain(`userAgent: "${bot}"`);
+      expect(source).toContain(`"${bot}"`);
     }
   });
 
@@ -125,10 +128,11 @@ describe("AdSense approval guardrails", () => {
     expect(home).toContain("ADSENSE_REVIEW_MODE ? \"/guides\" : \"/welfare\"");
   });
 
-  it("keeps the regional policy map visible during AdSense review mode", () => {
+  it("keeps the review homepage on editorial questions instead of scraped regional counts", () => {
     const editorialHome = read("components/home-editorial-shell.tsx");
-    expect(editorialHome).toContain("ADSENSE_REVIEW_MODE &&");
-    expect(editorialHome).toContain("<RegionMap />");
+    expect(editorialHome).toContain("지역 공고는 건수보다 조건을 먼저 보세요");
+    expect(editorialHome).not.toContain("<RegionMap />");
+    expect(editorialHome).not.toContain("신청 가이드를 확인하고 있습니다");
     const home = read("app/page.tsx");
     expect(home).toContain("{ADSENSE_REVIEW_MODE && <ReviewModeHomeBody />}");
     expect(home).toContain("<HomeDiscoveryHub");
@@ -166,11 +170,12 @@ describe("AdSense approval guardrails", () => {
     expect(home).toContain("<EligibilityDemoStrip />");
 
     const guides = read("app/guides/page.tsx");
-    expect(guides).toContain("<EligibilityDemoStrip compact />");
+    expect(guides).not.toContain("<EligibilityDemoStrip");
     expect(guides).toContain("정책을 많이 보여주는 것보다 먼저 거르는 기준");
 
     const categoryHub = read("app/c/[category]/page.tsx");
-    expect(categoryHub).toContain("<EligibilityDemoStrip compact />");
+    expect(categoryHub).not.toContain("<EligibilityDemoStrip");
+    expect(categoryHub).toContain("신청 전에 나눌 확인");
     expect(categoryHub).toContain("접수 종료와 예산 소진 위험");
   });
 

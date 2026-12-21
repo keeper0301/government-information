@@ -125,7 +125,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // 자동 발행 뉴스는 운영자 검수 기록(isNewsPublished)이 없다.
     // 사이트맵에 넣으면 검수자가 대량 자동 글을 표본으로 본다.
     const publishedNews = getPublishedNews().filter((article) => !article.automaticPublication);
-    const reviewedPages = await loadReviewedSearchPages(baseUrl);
+    // 지역 공고를 짧게 옮긴 블로그는 템플릿 글 인상을 주므로 재심사 사이트맵에서 뺍니다.
+    // 주소와 DB 기록은 유지하고, 상세 페이지는 noindex 입니다.
+    const reviewedPages = (await loadReviewedSearchPages(baseUrl))
+      .filter((page) => !new URL(page.url).pathname.startsWith("/blog/"));
     return [
       ...staticPages,
       ...reviewedPages,

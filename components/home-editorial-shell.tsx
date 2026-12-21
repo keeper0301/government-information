@@ -1,7 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { RegionMap } from "@/components/region-map";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
 import { HomeTargetCards } from "@/components/home-target-cards";
 import { getGuides } from "@/lib/policy-guides";
 import { getPublishedNews } from "@/lib/editorial-news";
@@ -9,7 +6,8 @@ import { EditorialNewsCards } from "@/components/news/editorial-news-pages";
 import { HomePolicyFinder } from "@/components/home-policy-finder";
 
 /** 로그인 없이 읽을 수 있는 홈에 실제 공개 판정을 통과한 안내만 추천합니다. */
-export function HomeEditorialShell() {
+export async function HomeEditorialShell() {
+  const guides = await HomePublishedGuides();
   return <>
     <section className="bg-blue-50 px-6 pt-[112px] pb-12 lg:px-10 lg:pt-36 lg:pb-16">
       <div className="max-w-content mx-auto">
@@ -23,9 +21,8 @@ export function HomeEditorialShell() {
         </div>
       </div>
     </section>
-    {/* 지도 자료를 기다리는 동안에도 신청 가이드는 먼저 보여줍니다. */}
-    {ADSENSE_REVIEW_MODE && <Suspense fallback={<p className="max-w-content mx-auto px-6 py-10" role="status">지역 지도를 불러오는 중입니다.</p>}><RegionMap /></Suspense>}
-    <Suspense fallback={<p className="max-w-content mx-auto px-6 py-6" role="status">신청 가이드를 확인하고 있습니다.</p>}><HomePublishedGuides /></Suspense>
+    <HomeLocalNoticeGuide />
+    {guides}
     <HomePublishedNews />
     <section className="max-w-content mx-auto px-6 lg:px-10 py-12">
       <h2 className="text-2xl font-bold mb-5">공식 기관에서 신청하는 순서</h2>
@@ -35,7 +32,21 @@ export function HomeEditorialShell() {
   </>;
 }
 
-/** 검수 자료 대기는 상단 안내와 지도의 표시를 막지 않습니다. */
+/** 수집 건수 대신, 지역 공고를 볼 때 확인할 질문을 안내합니다. */
+function HomeLocalNoticeGuide() {
+  return <section className="max-w-content mx-auto px-6 lg:px-10 py-10" aria-labelledby="local-notice-guide">
+    <h2 id="local-notice-guide" className="text-2xl font-bold mb-4">지역 공고는 건수보다 조건을 먼저 보세요</h2>
+    <p className="max-w-3xl text-grey-700 leading-relaxed mb-5">시·군 지원은 주소지, 접수 회차, 예산 소진 여부에 따라 달라집니다. 키피오는 지역별 공고 수를 모아 보여주는 대신, 신청 전에 대조할 질문을 안내합니다. 같은 사업명이라도 광역 사업과 시·군 사업의 대상·금액·접수처가 다를 수 있습니다.</p>
+    <ol className="list-decimal pl-6 space-y-3 text-grey-700 leading-relaxed">
+      <li>신청 기준이 되는 주소지와 실거주지가 같은지 확인합니다.</li>
+      <li>이번 회차의 접수 기간, 예산 소진, 보완 요청 기한이 있는지 공고에서 찾습니다.</li>
+      <li>이미 받은 비슷한 지원이 있으면 사업명과 지급 기간을 적어 담당 기관에 중복 여부를 묻습니다.</li>
+    </ol>
+    <p className="mt-5"><Link href="/guides" className="text-blue-600 underline">신청 전 확인 가이드 보기 →</Link></p>
+  </section>;
+}
+
+/** 검수 자료 대기는 상단 안내의 표시를 막지 않습니다. */
 export async function HomePublishedGuides() {
   const publishedGuides = await getGuides(50, { publicationOnly: true });
   const guides = [

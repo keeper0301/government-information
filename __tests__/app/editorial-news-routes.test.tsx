@@ -23,8 +23,9 @@ afterEach(() => { state.published = false; state.adsReview = true; });
 describe("재심사 정책뉴스 화면", () => {
   it("휴대폰에서 조건을 건너뛰고 검색 결과 또는 빈 결과 안내로 이동한다", async () => {
     const { EditorialNewsIndex } = await import("@/components/news/editorial-news-pages");
+    const listed = [EDITORIAL_NEWS[0], EDITORIAL_NEWS[0], EDITORIAL_NEWS[0]];
     for (const filters of [{}, { q: "검색결과없는문구123" }]) {
-      const html = renderToStaticMarkup(<EditorialNewsIndex articles={[EDITORIAL_NEWS[0]]} filters={filters} />);
+      const html = renderToStaticMarkup(<EditorialNewsIndex articles={listed} filters={filters} />);
       const jump = html.indexOf('href="#news-results"');
       const region = html.indexOf('aria-label="뉴스 지역 필터"');
       const target = html.indexOf('id="news-results"');
@@ -33,6 +34,9 @@ describe("재심사 정책뉴스 화면", () => {
       expect(target).toBeGreaterThan(region);
       expect(html.indexOf('role="status"')).toBeGreaterThan(target);
     }
+    const thin = renderToStaticMarkup(<EditorialNewsIndex articles={[EDITORIAL_NEWS[0]]} />);
+    expect(thin).not.toContain('aria-label="뉴스 지역 필터"');
+    expect(thin).not.toContain("의료 (0)");
   });
 
   it("정정한 글은 정정 사유와 수정 시각을 표시하고 최초 발행일을 유지한다", async () => {

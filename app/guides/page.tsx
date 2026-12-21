@@ -16,7 +16,6 @@ import { getGuides, getGuideDisplayDates } from "@/lib/policy-guides";
 import { CATEGORY_HUBS, CATEGORY_SLUGS } from "@/lib/category-hubs";
 import { BLOG_CATEGORIES } from "@/lib/blog-categories";
 import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
-import { EligibilityDemoStrip } from "@/components/eligibility-demo-strip";
 import { getGuideEvidence } from "@/lib/guide-evidence";
 import { ReviewedSearchLinks } from "@/components/reviewed-search-links";
 
@@ -65,10 +64,6 @@ export default async function GuidesPage() {
         </ul>
       </section>
 
-      <section className="mb-10">
-        <EligibilityDemoStrip compact />
-      </section>
-
       <section className="mb-10 rounded-2xl border border-gray-200 bg-white p-5">
         <h2 className="text-xl font-bold mb-3">정책을 많이 보여주는 것보다 먼저 거르는 기준</h2>
         <div className="grid gap-3 md:grid-cols-3">
@@ -115,7 +110,9 @@ export default async function GuidesPage() {
       <section className="mb-10">
         <h2 className="text-xl font-bold mb-3">사용자 그룹별 정책</h2>
         <p className="text-sm text-gray-600 mb-4">
-          나에게 맞는 정책을 카테고리에서 빠르게 찾아보세요. 각 hub 에 추천 정책·마감 임박·자주 묻는 질문까지 정리되어 있어요.
+          {ADSENSE_REVIEW_MODE
+            ? "대상별로 신청 전에 나눌 확인과 관련 가이드, 자주 묻는 질문을 정리했습니다."
+            : "나에게 맞는 정책을 카테고리에서 빠르게 찾아보세요. 각 hub 에 추천 정책·마감 임박·자주 묻는 질문까지 정리되어 있어요."}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {CATEGORY_SLUGS.map((slug) => {

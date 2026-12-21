@@ -151,6 +151,7 @@ export default function PrivacyPage() {
             </tbody>
           </table>
           <p className="text-[13px] text-grey-600 mt-2">위탁받은 자는 위탁 목적 외 사용·재제공이 금지되며, 위탁 종료 시 보유 정보를 즉시 파기합니다.</p>
+          <p className="mt-3">웹에서는 Google AdSense, 안드로이드 앱에서는 Google AdMob으로 광고를 게재할 수 있습니다. 광고는 본문과 구분해 표시합니다. 현재 상품 구매로 이어지는 제휴 링크는 두지 않습니다. 제휴 링크를 추가하면 이 방침과 해당 글에 대가 관계를 표시합니다.</p>
         </Section>
 
         <Section title="5-1. 개인정보의 국외 이전">

@@ -58,14 +58,14 @@ describe('review-mode detail metadata matches curated sitemap policy', () => {
   });
 });
 
- it.each(['on', 'adsense-approved-live-ads'])('검수된 블로그는 광고 설정과 무관하게 검색 허용한다: %s', async value => {
+ it.each(['on', 'adsense-approved-live-ads'])('검수된 블로그도 검색 재심사 중에는 검색 제외한다: %s', async value => {
   vi.stubEnv('NEXT_PUBLIC_ADSENSE_REVIEW_MODE', value);
   vi.resetModules();
   const { blogSearchSnapshot } = await import('@/lib/search-publication');
   state.reviews[state.post.slug] = { snapshot: blogSearchSnapshot(state.post), checkedAt: '2026-01-02' };
   const { generateMetadata } = await import('@/app/blog/[slug]/page');
   const metadata = await generateMetadata({ params: Promise.resolve({ slug: state.post.slug }) });
-  expect(metadata.robots).toEqual({ index: true, follow: true });
+  expect(metadata.robots).toEqual({ index: false, follow: true });
   expect(metadata.alternates?.canonical).toBe('/blog/policy-guide');
 });
 

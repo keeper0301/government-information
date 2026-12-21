@@ -24,7 +24,6 @@ import { hasSupabaseAnonEnv } from "@/lib/supabase/env";
 import { ProgramRow } from "@/components/program-row";
 import { AdSlot } from "@/components/ad-slot";
 import { CohortCtaBanner } from "@/components/cohort-cta-banner";
-import { EligibilityDemoStrip } from "@/components/eligibility-demo-strip";
 import { welfareToDisplay, loanToDisplay } from "@/lib/programs";
 import {
   WELFARE_EXCLUDED_FILTER,
@@ -366,23 +365,32 @@ export default async function CategoryHubPage({ params }: PageProps) {
           </section>
         )}
 
-        <section className="mb-8 grid gap-3 md:grid-cols-4">
-          {[
-            ["추천", "조건에 가까운 정책을 먼저 봅니다."],
-            ["마감", "접수 종료와 예산 소진 위험을 따로 봅니다."],
-            ["서류", "등본·소득·사업자 증빙을 미리 확인합니다."],
-            ["중복", "이미 받은 지원과 충돌할 수 있는지 확인합니다."],
-          ].map(([title, desc]) => (
-            <div key={title} className="rounded-2xl border border-grey-200 bg-white p-4">
-              <div className="text-[15px] font-extrabold text-grey-900 mb-1">{title}</div>
-              <p className="text-[13px] leading-[1.6] text-grey-600">{desc}</p>
-            </div>
-          ))}
-        </section>
-
-        {ADSENSE_REVIEW_MODE && (
+        {ADSENSE_REVIEW_MODE && hub.reviewSteps ? (
           <section className="mb-10">
-            <EligibilityDemoStrip compact />
+            <h2 className="text-[20px] font-bold text-grey-900 mb-4">신청 전에 나눌 확인</h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              {hub.reviewSteps.map((step) => (
+                <div key={step.title} className="rounded-2xl border border-grey-200 bg-white p-5">
+                  <h3 className="text-[15px] font-extrabold text-grey-900 mb-2">{step.title}</h3>
+                  <p className="text-[14px] leading-[1.7] text-grey-700">{step.body}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[13px] leading-relaxed text-grey-600">이 확인 순서는 개별 공고의 마감일이나 선정 결과를 대신하지 않습니다. 신청 직전에 담당 기관의 최신 공고를 다시 확인하세요.</p>
+          </section>
+        ) : (
+          <section className="mb-8 grid gap-3 md:grid-cols-4">
+            {[
+              ["추천", "조건에 가까운 정책을 먼저 봅니다."],
+              ["마감", "접수 종료와 예산 소진 위험을 따로 봅니다."],
+              ["서류", "등본·소득·사업자 증빙을 미리 확인합니다."],
+              ["중복", "이미 받은 지원과 충돌할 수 있는지 확인합니다."],
+            ].map(([title, desc]) => (
+              <div key={title} className="rounded-2xl border border-grey-200 bg-white p-4">
+                <div className="text-[15px] font-extrabold text-grey-900 mb-1">{title}</div>
+                <p className="text-[13px] leading-[1.6] text-grey-600">{desc}</p>
+              </div>
+            ))}
           </section>
         )}
 
