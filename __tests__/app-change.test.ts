@@ -2,10 +2,13 @@ import { expect, it, vi } from "vitest";
 import { GET } from "@/app/api/app-policy-updates/change/route";
 const result = vi.fn();
 const select = vi.fn();
+const visibility = vi.fn();
+const lookup = vi.fn();
 vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
   from: () => ({
     select(fields: string) { select(fields); return this; },
-    eq() {return this;}, not() {return this;}, is() {return this;}, maybeSingle: result,
+    eq(...args: unknown[]) {lookup(...args); return this;},
+    not(...args: unknown[]) {visibility(...args); return this;}, is() {return this;}, maybeSingle: result,
   }),
 }) }));
 const request = (kind = "welfare") => GET(new Request("https://www.keepioo.com/api/app-policy-updates/change?path=/" +
@@ -47,6 +50,55 @@ it("대출은 금리와 한도를 조회하고 복지 전용 열을 제외한다
   expect(select.mock.lastCall?.[0]).toContain("loan_amount,interest_rate");
   expect(select.mock.lastCall?.[0]).not.toContain("selection_criteria");
   expect(select.mock.lastCall?.[0]).not.toContain("raw_payload");
+});
+
+const mssNumber = "View.do?cbIdx=310&bcIdx=1064384";
+const mssLink = "https://www.mss.go.kr/site/smba/ex/bbs/" + mssNumber;
+const previousLoan = { source_code:"mss", source_id:null, source_url:mssLink,
+  duplicate_of_id:"92c20e9b-025b-4fb7-8f52-6864c44fa7f8", apply_end:null };
+const currentLoan = { source_code:"mss", source_id:mssNumber, source_url:mssLink,
+  apply_end:"2026-12-31", loan_amount:"검수한 한도", target:"검수한 대상" };
+
+it("번호가 비어 있는 중기부 옛 주소는 같은 공식 공고의 최신 변경 정보만 받는다", async () => {
+  visibility.mockClear();
+  result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({data:currentLoan});
+  const response = await request("loan");
+  expect(response.status).toBe(200);
+  expect(lookup).toHaveBeenLastCalledWith("id", previousLoan.duplicate_of_id);
+  expect(visibility.mock.calls).toEqual([["is_hidden","is",true],["is_hidden","is",true]]);
+  for (const field of ["source_id","source_code","source_url"])
+    expect(select.mock.lastCall?.[0].split(",")).toContain(field);
+  const alias = await response.json();
+  expect(alias.deadline).toBe(currentLoan.apply_end);
+  expect(Object.keys(alias).sort()).toEqual(["amount","conditions","deadline","schedule"]);
+  result.mockResolvedValueOnce({data:currentLoan});
+  expect(alias).toEqual(await (await request("loan")).json());
+});
+
+const fakeLink = mssLink.replace("www.mss.go.kr","example.org");
+it.each([
+  [{source_code:"kinfa"}, {source_code:"kinfa"}],
+  [{}, {source_code:"fsc"}],
+  [{source_id:mssNumber+"1"}, {}],
+  [{source_url:mssLink+"1"}, {}],
+  [{}, {source_url:mssLink+"1"}],
+  [{}, {source_id:mssNumber+"1"}],
+  [{}, {source_id:null}],
+  [{source_url:fakeLink}, {source_url:fakeLink}],
+  [{source_url:null}, {source_url:null}],
+  [{}, {duplicate_of_id:"다른 주소"}],
+  [{}, null],
+] as const)("기관·원문·번호가 불확실하거나 대표 공고가 없으면 중단한다 %j %j", async (old, main) => {
+  result.mockReset().mockResolvedValueOnce({data:{...previousLoan,...old}})
+    .mockResolvedValueOnce({data:main && {...currentLoan,...main}});
+  try { expect((await request("loan")).status).toBe(404); }
+  finally { result.mockReset(); }
+});
+
+it("중기부 대표 공고 조회 오류를 공고 삭제로 판단하지 않는다", async () => {
+  result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({error:true});
+  try { expect((await request("loan")).status).toBe(503); }
+  finally { result.mockReset(); }
 });
 
 const legacy = { source_code: "bizinfo", apply_start: null, apply_end: null,

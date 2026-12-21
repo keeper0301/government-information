@@ -7,6 +7,7 @@
 
 import { localReview } from "./local-welfare-review";
 import { noticeGuard } from "./notice-guard";
+import { reviewedFields } from "./reviewed-fields";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanDescription, stripHtmlTags } from "@/lib/utils";
 import { sanitizeApplyUrl } from "@/lib/utils/apply-url";
@@ -216,7 +217,8 @@ export async function runOneCollector(
   // 있어 Vercel Hobby 60초 한도를 넘겼음.
   // FLUSH_SIZE=200 — debug streaming (a686ed2) 측정 결과 50 으로는
   // RPC 91회로 60초 초과. 200 으로 RPC ~8회 → 60초 안에 충분.
-  const local = collector.sourceCode === "local-welfare" ? localReview(supabase) : null;
+  const protection = reviewedFields(supabase, collector.sourceCode, toRow);
+  const reviewer = collector.sourceCode === "local-welfare" ? localReview(supabase) : protection;
   const FLUSH_SIZE = 200;
   const buffer: CollectedItem[] = [];
   const guard = noticeGuard(supabase, collector.sourceCode);
@@ -230,9 +232,13 @@ export async function runOneCollector(
       buffer.push(...ready);
       if (!buffer.length) return;
     }
-    if (local) {
+    if (reviewer) {
       const pending = buffer.splice(0);
-      const ready = await local.review(pending);
+      const ready = await reviewer.review(pending).catch(error => {
+        if (!protection) throw error;
+        result.skipped += pending.length;
+        throw new Error("기존 자료 조회 실패 또는 검수 오류");
+      });
       result.skipped += pending.length - ready.length;
       buffer.push(...ready);
       if (!buffer.length) return;
@@ -247,7 +253,15 @@ export async function runOneCollector(
         `[collect:${collector.sourceCode}] 배치 ${buffer.length}건 실패, 개별 폴백`,
         err,
       );
-      for (const item of buffer) {
+      for (const [index, item] of buffer.entries()) {
+        // 검수 정보를 다시 읽지 못하면 나머지도 개별 저장하지 않는다.
+        if (protection && !await protection.canRetry(item).catch(() => {
+          result.skipped += buffer.length - index;
+          throw new Error("재시도 전 기존 자료 조회 실패");
+        })) {
+          result.skipped++;
+          continue;
+        }
         try {
           await upsertItem(supabase, item, collector.sourceCode === "employment");
           result.collected++;
@@ -281,7 +295,7 @@ export async function runOneCollector(
   } catch (err) {
     // 중복 검사가 필요한 목록은 실패한 묶음을 저장하지 않는다.
     result.error = err instanceof Error ? err.message : String(err);
-    if (!guard) await flush();
+    if (!guard && !protection) await flush();
     else result.skipped += buffer.splice(0).length;
   }
 
@@ -295,7 +309,7 @@ export async function runOneCollector(
       last_source_id: lastSourceId,
       last_published_at: latestPublishedAt,
       last_collected_count: result.collected,
-      last_error: result.error || local?.report() || null,
+      last_error: result.error || reviewer?.report() || null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "source_code" }
