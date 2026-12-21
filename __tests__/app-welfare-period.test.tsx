@@ -2,6 +2,7 @@ import { Children, isValidElement } from "react";
 import { expect, it, vi } from "vitest";
 import WelfareDetailPage from "@/app/welfare/[id]/page";
 import { ApplyActionDetail } from "@/components/policy/apply-action-detail";
+import { buildApplyActionModel, type ApplyActionInput } from "@/lib/policy/apply-action-model";
 
 const sample = vi.hoisted(() => ({
   id: "example", source_code: "bizinfo", title: "전북 수출물류비 지원", description: "",
@@ -20,4 +21,34 @@ it("원자료의 시작일과 마감일을 앱 저장 정보가 있는 상세 �
     .flatMap(child => isValidElement<{ children?: React.ReactNode }>(child) ? Children.toArray(child.props.children) : [])
     .find(child => isValidElement(child) && child.type === ApplyActionDetail);
   expect(detail).toMatchObject({ props: { applyStart: "2026-12-10", applyEnd: "2026-12-16" } });
+});
+
+it("과제별 마감은 일반 기한과 예외 기한을 함께 표시하고 저장 날짜와 주소를 보존한다", async () => {
+  const original = { ...sample };
+  try {
+    Object.assign(sample, {
+      title: "2027년 환경기술개발사업 신규과제 추진계획 공고",
+      source_url: "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000128466",
+      description: "사업자는 2027.1.18.(월), 15:00까지, 환경R&D사업화 촉진 과제의 경우2027.2.26.(금), 15:00까지신청",
+      apply_start: "2026-12-18", apply_end: "2027-02-26",
+    });
+    const page = await WelfareDetailPage({ params: Promise.resolve({ id: sample.id }) });
+    const detail = Children.toArray(page.props.children)
+      .flatMap(child => isValidElement<{ children?: React.ReactNode }>(child) ? Children.toArray(child.props.children) : [])
+      .find(child => isValidElement(child) && child.type === ApplyActionDetail);
+    expect(detail).toMatchObject({ props: { applyEnd: "2027-02-26", sourcePage: "/welfare/example" } });
+    if (!isValidElement<ApplyActionInput>(detail)) throw new Error("신청 안내 누락");
+    const input = { ...detail.props, isClosed: false, dday: 1 };
+    const text = buildApplyActionModel(input).summary.when.text;
+    expect(text).toContain("2026.12.18부터");
+    expect(buildApplyActionModel({ ...input, isClosed: true }).summary.when.text).toContain("마감됨");
+    expect(buildApplyActionModel({ ...input, sourceUrl: null }).summary.when.text).toBe("D-1");
+    expect(text).toContain("일반 과제 2027.01.18 15:00");
+    expect(text).toContain("환경R&D사업화 촉진 과제 2027.02.26 15:00");
+    expect(buildApplyActionModel({ ...input, description: "" }).summary.when.text).toBe("D-1");
+    expect(buildApplyActionModel({ ...input, applyEnd: "2027-03-01" }).summary.when.text).toBe("D-1");
+  } finally {
+    Object.assign(sample, original);
+    Reflect.deleteProperty(sample, "source_url");
+  }
 });

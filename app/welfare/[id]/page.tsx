@@ -15,6 +15,7 @@ import { AdminAutoConfirmBadge } from "@/components/admin/admin-auto-confirm-bad
 import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-guide";
 import { ApplyActionDetail } from "@/components/policy/apply-action-detail";
 import { buildPolicyFaqs } from "@/lib/policy-faq";
+import { projectDeadlines } from "@/lib/policy/apply-action-model";
 
 export const revalidate = 3600;
 
@@ -75,7 +76,9 @@ export default async function WelfareDetailPage({ params }: Props) {
   const summaryFields: { label: string; value: string | null }[] = [
     { label: "자격 요건", value: program.eligibility },
     { label: "혜택 내용", value: program.benefits },
-    { label: "신청 기간", value: period },
+    { label: "신청 기간", value: projectDeadlines(
+      program.source_url, program.description, program.apply_start, program.apply_end,
+    ) ?? period },
     { label: "신청 방법", value: program.apply_method },
   ];
   const filledSummary = summaryFields.filter(
