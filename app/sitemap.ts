@@ -6,6 +6,7 @@ import { loadReviewedSearchPages } from "@/lib/search-sitemap";
 import { getPublishedNews } from "@/lib/editorial-news";
 import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-guide";
 import { cleanDescription } from "@/lib/utils";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
 
 // 새 자동 발행 글이 검색 제출 목록에 반영되도록 한 시간마다 갱신합니다.
 export const revalidate = 3600;
@@ -51,7 +52,7 @@ async function paginateAll<T>(
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com";
+  const baseUrl = getCanonicalSiteUrl();
 
   // Static pages — lastModified 는 SITEMAP_BUILD_TIME 고정 (Google "진짜 변경" 신호 정확화)
   const staticPages: MetadataRoute.Sitemap = [

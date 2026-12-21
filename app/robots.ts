@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
 
 // robots.txt — 검색엔진 봇별 명시 Allow.
 // 한국 검색 점유율 1위 네이버는 Yeti (모바일은 Yeti-Mobile) 사용.
@@ -42,7 +43,7 @@ const namedCrawlers = [
 ] as const;
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com";
+  const baseUrl = getCanonicalSiteUrl();
   return {
     rules: [
       {

@@ -36,12 +36,14 @@ describe("complete candidate curation", () => {
     await getGuides(50, { publicationOnly: true, signal });
     expect(mock.signals).toEqual([signal]);
   });
-  it("공개 목록은 검수 후보만 조회하되 변경된 최신 본문을 숨긴다", async () => {
+  it("공개 목록은 검수 후보만 조회하고, DB 본문이 바뀌어도 승인된 내장 본문을 유지한다", async () => {
     const slug = "documents-before-government-benefit";
     mock.rows = Array.from({ length: 450 }, (_, index) => row(index));
     mock.rows.push({ ...row(451), slug, title: "승인 후 바뀐 본문" });
     const guides = await getGuides(50, { publicationOnly: true });
-    expect(guides.some(guide => guide.slug === slug)).toBe(false);
+    const published = guides.find(guide => guide.slug === slug);
+    expect(published?.title).not.toBe("승인 후 바뀐 본문");
+    expect(published && getGuideEvidence(published)).toBeTruthy();
     expect(mock.ranges).toHaveLength(2);
   });
   it.each([50, 200, 450])("retains evidence-bound pilots with %i unrelated DB rows", async count => {
@@ -58,14 +60,14 @@ describe("complete candidate curation", () => {
     expect(guides.some(g => g.slug === "old-business")).toBe(true);
     expect(mock.ranges).toEqual([[0, 199], [200, 399], [400, 599], [451, 650]]);
   });
-  it("keeps DB priority for a changed same-slug version without borrowing evidence", async () => {
+  it("keeps the reviewed editorial body when a same-slug DB draft no longer matches evidence", async () => {
     const pilot = EDITORIAL_GUIDES.find(g => getGuideEvidence(g))!;
     mock.rows = [{ ...row(1), slug: pilot.slug, title: pilot.title }];
     const guides = await getGuides(200);
     const matches = guides.filter(g => g.slug === pilot.slug);
     expect(matches).toHaveLength(1);
-    expect(matches[0].id).toBe("synthetic-1");
-    expect(getGuideEvidence(matches[0])).toBeUndefined();
+    expect(matches[0].id).toBe(pilot.id);
+    expect(getGuideEvidence(matches[0])).toBeTruthy();
   });
   it("curates/filter builtins with no environment and excludes related ID before limit", async () => {
     mock.enabled = false;
@@ -105,7 +107,7 @@ describe("validated content and shared date provenance", () => {
   });
   it("uses bound actualUpdatedAt ahead of DB timestamps and omits future publication", () => {
     const pilot = EDITORIAL_GUIDES.find(g => getGuideEvidence(g))!;
-    expect(getGuideDisplayDates({ ...pilot, publishedAt: "2099-01-01", updatedAt: "2099-01-01" }, new Date("2026-10-05T12:00:00Z"))).toEqual({ publishedAt: undefined, updatedAt: getGuideEvidence(pilot)!.actualUpdatedAt });
+    expect(getGuideDisplayDates({ ...pilot, publishedAt: "2099-01-01", updatedAt: "2099-01-01" }, new Date("2026-12-21T12:00:00Z"))).toEqual({ publishedAt: undefined, updatedAt: getGuideEvidence(pilot)!.actualUpdatedAt });
   });
   it("accepts leap days and canonicalizes timestamp zones", () => {
     const guide = rowToGuide(row(0));

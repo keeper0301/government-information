@@ -4,7 +4,7 @@ import { NEXT_GUIDE_HEADINGS } from "@/lib/next-approved-guide-posts";
 // 공식 설명 범위는 승인 자료와 같으며, 사람 승인 여부는 별도 기록으로 대조합니다.
 const evidence: Record<string, GuideEvidence> = {
   "bokjiro-vs-gov24-difference": {
-    "verifiedBodySha256": "a6886668d476d155ed67bc629d5dca856336080ffc71e64d66a5bdffe098bca4",
+    "verifiedBodySha256": "c1e9c475cdc28f21e8bcde215af0994e8974ba437dc454aafd98dc9ea22a11f1",
     "question": "정부 혜택을 찾는 것과 복지서비스를 신청하는 것은 어디서 시작할까요?",
     "answer": "혜택을 넓게 찾으려면 정부24 혜택알리미, 복지서비스 정보를 찾고 신청 경로를 확인하려면 복지로에서 시작하세요. 어느 사이트에서 찾았든 신청할 사업의 공식 상세에서 대상·기간·제출처를 다시 확인해야 합니다.",
     "categorySlugs": [
@@ -14,7 +14,7 @@ const evidence: Record<string, GuideEvidence> = {
       "business"
     ],
     "status": "source-checked",
-    "actualUpdatedAt": "2026-10-05",
+    "actualUpdatedAt": "2026-12-21",
     "ownerReviewed": false,
     "sources": [
       {
@@ -41,10 +41,10 @@ const evidence: Record<string, GuideEvidence> = {
     ],
     "conditions": [],
     "headings": [],
-    "changeLog": "오래된 메뉴 설명을 갱신하고 검색·계산·신청·선정을 구분했습니다."
+    "changeLog": "검색·계산·신청·선정 구분을 유지하고, 포털 판단 실수와 확인 흐름·FAQ를 보강했습니다."
   },
   "policy-application-call-script": {
-    "verifiedBodySha256": "42dbd9f336fb712110225138803f691eb834cf7dd7a2d86ed3ff09c6ed4690ec",
+    "verifiedBodySha256": "e514987d59e60fbab718d5b1ab37960f1dcada485a71a569703fbd2d76014833",
     "question": "로그인 오류와 지원 자격 질문을 같은 곳에 문의해도 될까요?",
     "answer": "사이트 이용 문제와 사업 조건을 구분하고, 사업명·회차·헷갈리는 문구를 적어 문의하세요. 로그인이나 파일 첨부 문제인지, 자격·서류·중복 조건 질문인지 나누면 확인할 창구를 고르기 쉽습니다.",
     "categorySlugs": [
@@ -54,7 +54,7 @@ const evidence: Record<string, GuideEvidence> = {
       "business"
     ],
     "status": "source-checked",
-    "actualUpdatedAt": "2026-10-05",
+    "actualUpdatedAt": "2026-12-21",
     "ownerReviewed": false,
     "sources": [
       {
@@ -88,10 +88,10 @@ const evidence: Record<string, GuideEvidence> = {
     ],
     "conditions": [],
     "headings": [],
-    "changeLog": "범용 자격 예시를 실제 상담 사례처럼 보이지 않게 바꾸고, 문의 종류·통화 기록·접수 확인을 나눴습니다."
+    "changeLog": "문의 종류·통화 기록·접수 확인 구분을 유지하고, 창구 혼동 실수와 FAQ를 보강했습니다."
   },
   "deadline-policy-not-missing": {
-    "verifiedBodySha256": "a64811f516f1e230826adc6eb2b2ade7a16f560f2ec9dddbcc744c8f70fd2a60",
+    "verifiedBodySha256": "333a9d9fa5770533257e9117ff69dbf3cc360f0bce3da980e4eadfd73e75e643",
     "question": "지원사업 마감일만 달력에 넣으면 충분할까요?",
     "answer": "마감 날짜와 함께 종료 시각·접수 방식·예산 소진 조건을 기록하세요. 신청 당일 공식 접수 상태를 다시 보고, 제출 뒤에는 접수 내역이나 처리 상태를 확인해야 합니다.",
     "categorySlugs": [
@@ -101,7 +101,7 @@ const evidence: Record<string, GuideEvidence> = {
       "business"
     ],
     "status": "source-checked",
-    "actualUpdatedAt": "2026-10-05",
+    "actualUpdatedAt": "2026-12-21",
     "ownerReviewed": false,
     "sources": [
       {
@@ -128,7 +128,7 @@ const evidence: Record<string, GuideEvidence> = {
     ],
     "conditions": [],
     "headings": [],
-    "changeLog": "근거 없는 접수 혼잡 표현과 고정 알림 규칙을 걷어내고, 공식 종료 조건과 개인 준비 일정을 분리했습니다."
+    "changeLog": "공식 종료 조건과 개인 준비 일정 구분을 유지하고, 마감 실수·종료 유형 비교·FAQ를 보강했습니다."
   }
 };
 export const NEXT_GUIDE_EVIDENCE = Object.fromEntries(Object.entries(evidence).map(([slug, item]) => [slug, { ...item, headings: NEXT_GUIDE_HEADINGS[slug] }]));

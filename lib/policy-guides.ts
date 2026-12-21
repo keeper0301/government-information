@@ -134,6 +134,11 @@ export async function getGuides(limit = 50, options: GuideOptions = {}): Promise
     }
   }
   const merged = new Map<string, PolicyGuide>();
+  // 운영자 승인 기록이 있는 대표 가이드는 DB 초안보다 검수된 내장 본문을 우선합니다.
+  // DB 5칸 본문이 남아 있으면 해시가 어긋나 공개 가이드가 통째로 빠질 수 있습니다.
+  for (const guide of EDITORIAL_GUIDES) {
+    if (Object.prototype.hasOwnProperty.call(guideReviewRecords, guide.slug)) merged.set(guide.slug, guide);
+  }
   for (const guide of [...dbGuides, ...EDITORIAL_GUIDES]) {
     if (!merged.has(guide.slug)) merged.set(guide.slug, guide);
   }
@@ -162,10 +167,15 @@ export async function getGuideBySlug(slug: string): Promise<PolicyGuide | null> 
     // 저장된 최신 본문을 확인하지 못하면 예전 내장본의 승인을 재사용하지 않습니다.
     throw new Error("Guide data temporarily unavailable", { cause: error });
   }
+  if (builtin && Object.prototype.hasOwnProperty.call(guideReviewRecords, slug)) return builtin;
   return data ? rowToGuide(data) : builtin;
 }
 
 /** Related candidates use the same version and curation policy. */
-export async function getRelatedGuides(currentId: string, limit = 3): Promise<PolicyGuide[]> {
-  return getGuides(limit, { excludeId: currentId, publicationOnly: true });
+export async function getRelatedGuides(currentId: string, limit = 3, categorySlugs?: readonly string[]): Promise<PolicyGuide[]> {
+  const related = await getGuides(50, { excludeId: currentId, publicationOnly: true, categorySlugs });
+  if (related.length >= limit || !categorySlugs?.length) return related.slice(0, limit);
+  const extras = await getGuides(50, { excludeId: currentId, publicationOnly: true });
+  const seen = new Set(related.map(item => item.id));
+  return [...related, ...extras.filter(item => !seen.has(item.id))].slice(0, limit);
 }

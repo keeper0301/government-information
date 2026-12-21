@@ -14,6 +14,9 @@ import {
   WELFARE_EXCLUDED_FILTER,
   LOAN_EXCLUDED_FILTER,
 } from "@/lib/listing-sources";
+import { getGuides, getGuideDisplayDates } from "@/lib/policy-guides";
+import { getPublishedNews } from "@/lib/editorial-news";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
 
 export const revalidate = 3600;
 
@@ -22,9 +25,78 @@ function safeCdata(text: string): string {
   return (text ?? "").replace(/]]>/g, "]]]]><![CDATA[>");
 }
 
+type FeedItem = {
+  title: string;
+  description: string;
+  link: string;
+  pubDate: string;
+  guid: string;
+  category: string;
+};
+
+function rssResponse(baseUrl: string, items: FeedItem[]) {
+  const lastBuildDate = items[0]?.pubDate ?? new Date().toUTCString();
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>keepioo · 정책알리미</title>
+    <link>${baseUrl}</link>
+    <atom:link href="${baseUrl}/rss" rel="self" type="application/rss+xml" />
+    <description>${ADSENSE_REVIEW_MODE ? "복지·대출·지원금 신청을 쉽게 이해할 수 있도록 정리한 정책 가이드" : "한국 정부·지자체의 복지·대출·지원금과 정책 뉴스 큐레이션"}</description>
+    <language>ko</language>
+    <lastBuildDate>${lastBuildDate}</lastBuildDate>
+    <generator>keepioo.com</generator>
+${items
+  .map(
+    (it) => `    <item>
+      <title><![CDATA[${safeCdata(it.title)}]]></title>
+      <link>${it.link}</link>
+      <description><![CDATA[${safeCdata(it.description)}]]></description>
+      <pubDate>${it.pubDate}</pubDate>
+      <guid isPermaLink="true">${it.guid}</guid>
+      <category><![CDATA[${it.category}]]></category>
+      <dc:creator><![CDATA[keepioo]]></dc:creator>
+    </item>`,
+  )
+  .join("\n")}
+  </channel>
+</rss>`;
+
+  return new Response(xml, {
+    headers: {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+    },
+  });
+}
+
 export async function GET() {
-  const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com";
+  const baseUrl = getCanonicalSiteUrl();
+
+  if (ADSENSE_REVIEW_MODE) {
+    const guides = await getGuides(20, { publicationOnly: true });
+    const news = getPublishedNews().filter((article) => !article.automaticPublication);
+    const items: FeedItem[] = [
+      ...guides.map((guide) => ({
+        title: guide.title,
+        description: guide.posts[0] ?? "",
+        link: `${baseUrl}/guides/${guide.slug}`,
+        pubDate: new Date(getGuideDisplayDates(guide).updatedAt ?? "2026-12-21").toUTCString(),
+        guid: `${baseUrl}/guides/${guide.slug}`,
+        category: "신청 가이드",
+      })),
+      ...news.map((article) => ({
+        title: article.title,
+        description: article.answer,
+        link: `${baseUrl}/news/${article.slug}`,
+        pubDate: new Date(article.updatedAt).toUTCString(),
+        guid: `${baseUrl}/news/${article.slug}`,
+        category: "정책 소식",
+      })),
+    ];
+    return rssResponse(baseUrl, items);
+  }
+
   const supabase = await createClient();
 
   const [newsRes, blogRes, welfareRes, loanRes] = await Promise.all([
@@ -62,15 +134,6 @@ export async function GET() {
       .order("published_at", { ascending: false })
       .limit(10),
   ]);
-
-  type FeedItem = {
-    title: string;
-    description: string;
-    link: string;
-    pubDate: string;
-    guid: string;
-    category: string;
-  };
 
   const newsItems: FeedItem[] = (newsRes.data ?? []).map((n) => ({
     title: n.title,
@@ -120,38 +183,5 @@ export async function GET() {
     .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime())
     .slice(0, 65);
 
-  const lastBuildDate = items[0]?.pubDate ?? new Date().toUTCString();
-
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <channel>
-    <title>keepioo · 정책알리미</title>
-    <link>${baseUrl}</link>
-    <atom:link href="${baseUrl}/rss" rel="self" type="application/rss+xml" />
-    <description>${ADSENSE_REVIEW_MODE ? "복지·대출·지원금 신청을 쉽게 이해할 수 있도록 정리한 정책 가이드" : "한국 정부·지자체의 복지·대출·지원금과 정책 뉴스 큐레이션"}</description>
-    <language>ko</language>
-    <lastBuildDate>${lastBuildDate}</lastBuildDate>
-    <generator>keepioo.com</generator>
-${items
-  .map(
-    (it) => `    <item>
-      <title><![CDATA[${safeCdata(it.title)}]]></title>
-      <link>${it.link}</link>
-      <description><![CDATA[${safeCdata(it.description)}]]></description>
-      <pubDate>${it.pubDate}</pubDate>
-      <guid isPermaLink="true">${it.guid}</guid>
-      <category><![CDATA[${it.category}]]></category>
-      <dc:creator><![CDATA[keepioo]]></dc:creator>
-    </item>`,
-  )
-  .join("\n")}
-  </channel>
-</rss>`;
-
-  return new Response(xml, {
-    headers: {
-      "Content-Type": "application/rss+xml; charset=utf-8",
-      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
-    },
-  });
+  return rssResponse(baseUrl, items);
 }

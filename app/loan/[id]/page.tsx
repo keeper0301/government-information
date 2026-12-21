@@ -163,15 +163,15 @@ export default async function LoanDetailPage({ params }: Props) {
       <GovernmentServiceSchema
         name={program.title}
         description={program.description || ""}
-        url={`${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/loan/${program.id}`}
+        url={`${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/loan/${program.id}`}
         provider={program.source}
         category={program.category}
       />
       <BreadcrumbSchema
         items={[
-          { name: "홈", url: process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com" },
-          { name: "대출정보", url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/loan` },
-          { name: program.title, url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/loan/${program.id}` },
+          { name: "홈", url: process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com" },
+          { name: "대출정보", url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/loan` },
+          { name: program.title, url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/loan/${program.id}` },
         ]}
       />
       {faqs.length > 0 && <FAQSchema questions={faqs} />}

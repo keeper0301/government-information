@@ -90,15 +90,15 @@ export default async function WelfareDetailPage({ params }: Props) {
       <GovernmentServiceSchema
         name={program.title}
         description={program.description || ""}
-        url={`${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/welfare/${program.id}`}
+        url={`${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/welfare/${program.id}`}
         provider={program.source}
         category={program.category}
       />
       <BreadcrumbSchema
         items={[
-          { name: "홈", url: process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com" },
-          { name: "복지정보", url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/welfare` },
-          { name: program.title, url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://keepioo.com"}/welfare/${program.id}` },
+          { name: "홈", url: process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com" },
+          { name: "복지정보", url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/welfare` },
+          { name: program.title, url: `${process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}/welfare/${program.id}` },
         ]}
       />
       {faqs.length > 0 && <FAQSchema questions={faqs} />}

@@ -1,57 +1,57 @@
 {
   "documents-before-government-benefit": {
-    "snapshotSha256": "52b39071354ca33cc7794a7ec0c1f667d1358e98aac9a4e15353518b111f9e67",
+    "snapshotSha256": "7bf9e39ccb24e72192f481c8005ce9e4eae88d6390b3d996c9c6851ce71a59f9",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T04:43:06Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "small-business-policy-fund-mistakes": {
-    "snapshotSha256": "ffac99da647cea4d1fced35840ade831fb33edee1d2455c00a7ba30d4febb862",
+    "snapshotSha256": "dd2eb85d3ad4e6a7130bb7e37bd9cb77f7eada118fe2d45de4a2cc287675bb14",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T04:43:06Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "youth-rent-checklist-2026": {
-    "snapshotSha256": "d11a8346507065792885d0275df175ff740d48f6f27b1fb20165ec3d010d9c2d",
+    "snapshotSha256": "572c446122fa829e96f98c8e84e17543e7a1a54add1bc14071b7e029d46cece2",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T04:43:06Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "geunjang-earned-income-tax-credit-check": {
-    "snapshotSha256": "d6d8cda9153a71f7907f1a9c051eb2424290c16045d1c519df011da1af6691b4",
+    "snapshotSha256": "be0d73a44f0f47cda68ced7145f1f0a905db602b978e4c3ba6c8c5f2e08c9a13",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T04:43:06Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "policy-duplicate-benefit-limits": {
-    "snapshotSha256": "f3b3a84f93489e5c54373cb1c6c9e098bf6a6bbc33e398e8c9c91b0e1b2f757b",
+    "snapshotSha256": "8899ef09c8471c3e7e810f305cee23e05fb1e1d8cae2f0b97311b875020c4084",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T04:43:06Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "bokjiro-vs-gov24-difference": {
-    "snapshotSha256": "06ddd938e3029b325370f5f4cc09292dfe0909dd75472285c79a1cfc305e653a",
+    "snapshotSha256": "da5e47d489031d9ae639b09d0099e1b69f8ab12e0c94133220ab7f9ba8e0da83",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T08:45:10Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "policy-application-call-script": {
-    "snapshotSha256": "3ab721b761db9f0bc0ed5352d7dc26461c45630f419f5385d7c628a17421bc41",
+    "snapshotSha256": "77fa48f26ff2226637ec92ef183d161acda212016f592ac85bb49650e68e1d6f",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T08:45:10Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   },
   "deadline-policy-not-missing": {
-    "snapshotSha256": "85086df4c8089f37f12e3bd0e1496baa1a996bd41dac688b51482738d4d3c396",
+    "snapshotSha256": "3bf49b7a91a783331f551cd5e926e27f5282208cea4412cd01e0504140c7abf8",
     "reviewer": "키피오 운영자",
-    "reviewedAt": "2026-10-05T08:45:10Z",
+    "reviewedAt": "2026-12-21T12:00:00Z",
     "decision": "approved",
     "originalValueConfirmed": true
   }

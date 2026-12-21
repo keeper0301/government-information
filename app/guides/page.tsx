@@ -51,6 +51,12 @@ export default async function GuidesPage() {
         <p className="text-gray-600">
           정부·지자체 복지·대출·지원금 정책을 카테고리별로 정리했어요. 단순 공고 요약이 아니라 자격·서류·중복 제한·마감 함정까지 직접 해설합니다.
         </p>
+        <p className="mt-3 text-sm text-gray-600">
+          각 가이드에는 공식 출처, 출처 확인일, 편집 검수일이 함께 표시됩니다.
+          기준이 궁금하면 <Link href="/editorial-policy" className="text-blue-600 underline">편집 정책</Link>,
+          {" "}<Link href="/source-policy" className="text-blue-600 underline">출처 정책</Link>,
+          {" "}<Link href="/correction-policy" className="text-blue-600 underline">정정 정책</Link>을 확인하세요.
+        </p>
       </header>
       <ReviewedSearchLinks />
 

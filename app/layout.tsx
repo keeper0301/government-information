@@ -11,6 +11,7 @@ import { Ga4ConversionTracker } from "@/components/ga4-conversion-tracker";
 import { PWARegister } from "@/components/pwa-register";
 import { WebSiteSchema, OrganizationSchema } from "@/components/json-ld";
 import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { getPublishedNews } from "@/lib/editorial-news";
 import "./globals.css";
 
@@ -31,7 +32,7 @@ export const metadata: Metadata = {
     ADSENSE_REVIEW_MODE
       ? "보조금24·복지로·기업마당·온통청년 등 공식 출처를 기준으로 공공 지원제도 신청 전 확인할 자격·서류·마감 기준을 정리합니다."
       : "보조금24·복지로·기업마당·온통청년 데이터를 한곳에. 내 조건에 맞는 새 정부·지자체 정책을 이메일·알림톡으로 받아보세요.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"),
+  metadataBase: new URL(getCanonicalSiteUrl() || "https://www.keepioo.com"),
   applicationName: "keepioo",
   authors: [{ name: "keepioo" }],
   openGraph: {
@@ -127,15 +128,16 @@ export default async function RootLayout({
         <AdsenseLazyLoader />
         <WebSiteSchema
           name="정책알리미"
-          url={process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}
+          url={getCanonicalSiteUrl()}
           description="대한민국 복지 정보와 소상공인 대출·지원금 정보를 한곳에 모아 제공하는 플랫폼"
           alternateName={["keepioo", "키피오", "keepioo 정책알리미"]}
+          searchPath={ADSENSE_REVIEW_MODE ? "/guides" : "/welfare?q={search_term_string}"}
         />
         {/* 2026-05-27: founder(ceoName) 제거 — 사장님 본명 SEO/AI 색인 외부 노출 회피.
             법적 표기(전상법 §13, 개인정보보호법 §31)는 footer·about·privacy·terms 본문에서 충족. */}
         <OrganizationSchema
           name="정책알리미"
-          url={process.env.NEXT_PUBLIC_SITE_URL || "https://www.keepioo.com"}
+          url={getCanonicalSiteUrl()}
           description="공공기관 데이터 기반 복지·대출 정보 안내 서비스"
           legalName="키피오"
           taxId="657-24-02265"
