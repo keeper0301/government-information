@@ -68,128 +68,125 @@ export function financeRate(rate: string, type: string) {
   return clean(rate) + (detail ? " (" + detail + ")" : "");
 }
 
+// 두 기관의 한도 단위가 명시된 형식만 해석하고 다른 문장은 보존한다.
+export function guaranteeLimit(text: string, id?: string) {
+  if (id === "320" && text === "최대 10000") return "최대 10000만원";
+  if (id && !/^(312|313|314|315|316)$/.test(id)) return text;
+  const pair = text.match(/^(\d+) \* 같은 기업 당 보증금액 (\d+) 이내$/);
+  if (pair) return "최대 " + pair[1] + "만원 · 같은 기업당 보증금액 " + pair[2] + "만원 이내";
+  const tiers = text.match(/^Track1,2:본건 (\d+)이내\(같은기업당 최대 (\d+)이내\) Track3:본건 (\d+)이내\(같은기업당 (\d+)이내\)$/);
+  if (tiers && tiers[2] === tiers[4]) return "1·2유형 최대 " + tiers[1] + "만원 · 3유형 최대 " + tiers[3] + "만원 · 같은 기업당 " + tiers[2] + "만원 이내";
+  return text;
+}
+
+function productId(it: FscItem) {
+  const agency = original(it.ofrInstNm) || original(it.hdlInst) || "금융위원회";
+  return original(it.snq) || (agency + "-" + original(it.finPrdNm)).slice(0, 120);
+}
+
+// 전체 이력에는 전월 자료가 섞인다. 최신 월만 다시 읽고 완전성을 확인한 뒤 전달한다.
+async function monthlyProducts() {
+  async function read(month?: string) {
+    const params = new URLSearchParams({serviceKey:KEY,pageNo:"1",numOfRows:month?"500":"1",resultType:"json"});
+    if (month) params.set("basYm",month);
+    const body = (await portalPage(API + "?" + params, 1)).json<FscResponse>()?.response?.body;
+    const raw = body?.items?.item;
+    return {items:Array.isArray(raw)?raw:raw?[raw]:[],total:Number(body?.totalCount)};
+  }
+  const month = (await read()).items[0]?.basYm;
+  if (typeof month !== "string" || !/^\d{4}(0[1-9]|1[0-2])$/.test(month)) throw new Error("금융위 기준월 오류");
+  const {items,total} = await read(month);
+  if (!items.length || items.length !== total || items.some(it => it.basYm !== month || !clean(it.finPrdNm)))
+    throw new Error("금융위 기준월 혼입 또는 상품 누락");
+  const ids = items.map(productId);
+  if (new Set(ids).size !== ids.length) throw new Error("금융위 상품번호 중복");
+  return items;
+}
+
 const collector: Collector = {
   sourceCode: "fsc",
   label: "금융위 서민금융상품 (FSC)",
   enabled: () => !!KEY,
-
   async *fetch() {
-    const PER_PAGE = 100;
-    // MAX_PAGES 3 = 최대 300건. lastFetchedAt 증분 수집 미구현 + Vercel 60초
-    // 한도 방지. 금융상품은 매일 대량 신규 등록 안 됨, 상위 3페이지면 최신분 커버.
-    const MAX_PAGES = 3;
-
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const params = new URLSearchParams({
-        serviceKey: KEY,
-        pageNo: String(page),
-        numOfRows: String(PER_PAGE),
-        resultType: "json",
-      });
-
-      const data = (await portalPage(`${API}?${params}`, page)).json<FscResponse>();
-
-      const raw = data?.response?.body?.items?.item;
-      const items: FscItem[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
-      if (items.length === 0) break;
-
-      for (const it of items) {
-        const title = clean(it.finPrdNm);
-        if (!title) continue;
-
-        // 현존하지 않는 상품 스킵
-        if (it.prdExisYn === "N") continue;
-
-        const provider = clean(it.ofrInstNm);
-        const handler = clean(it.hdlInst);
-        const agency = provider || handler || "금융위원회";
-
-        // 같은 상품명 다른 기관 구분 — 제목에 기관 포함
-        const fullTitle =
-          provider && !title.includes(provider) ? `${title} (${provider})` : title;
-
-        const seq = original(it.snq);
-        const originalAgency = original(it.ofrInstNm) || original(it.hdlInst) || "금융위원회";
-        const sourceId = seq || `${originalAgency}-${original(it.finPrdNm)}`.slice(0, 120);
-
-        const limit = clean(it.lnLmt);
-        const rate = clean(it.irt);
-        const rateType = clean(it.irtCtg);
-        const target = clean(it.tgtFltr) || clean(it.trgt);
-        const condition = clean(it.suprTgtDtlCond);
-        const purpose = clean(it.usge);
-        const repay = clean(it.rdptMthd);
-        const maxTerm = clean(it.maxTotLnTrm);
-        const site = original(it.rltSite);
-        const contact = clean(it.cnpl);
-        const deadline = clean(it.mgmDln);
-        const area = clean(it.rsdAreaPamtEqltIstm);
-
-        // 본문 빌드
-        const parts: string[] = [];
-        if (target) parts.push(`지원대상: ${target}`);
-        if (condition) parts.push(`상세조건: ${condition}`);
-        if (purpose) parts.push(`대출용도: ${purpose}`);
-        if (limit) parts.push(`대출한도: ${limit}`);
-        const interestRate = financeRate(rate, rateType);
-        if (interestRate) parts.push("금리: " + interestRate);
-        if (repay) parts.push(`상환방식: ${repay}`);
-        if (maxTerm) parts.push(`최대 대출기간: ${maxTerm}`);
-        if (handler) parts.push(`취급기관: ${handler}`);
-        if (contact) parts.push(`문의: ${contact}`);
-        if (deadline) parts.push(`모집기한: ${deadline}`);
-        const description = parts.join("\n\n");
-
-        const loanAmount = limit || null;
-        // null 이면 UI 에서 "원문 링크가 수집되지 않았어요" 안내 + Google 검색 fallback.
-        const applyUrl: string | null =
-          site && /^https?:\/\//.test(site) ? site : null;
-
-        const textBlob = [fullTitle, target, purpose, description].join(" ");
-
-        const regionTags = extractRegionTags(textBlob);
-        if (regionTags.length === 0) regionTags.push("전국");
-
-        const occupationTags = extractOccupationTags(textBlob);
-
-        const eligibility = target || null;
-        const applyMethod = handler
-          ? contact
-            ? `${handler} (문의: ${contact})`
-            : handler
-          : contact
-          ? `문의: ${contact}`
-          : null;
-
-        const item: CollectedItem = {
-          sourceCode: "fsc",
-          sourceId,
-          table: "loan",
-          title: fullTitle,
-          category: "금융",
-          target: target || "서민·취약계층",
-          description: description.substring(0, 1500),
-          eligibility,
-          applyMethod,
-          applyUrl,
-          source: agency,
-          sourceUrl: applyUrl,
-          region: area || inferRegionFromTitle(title) || "전국",
-          loanAmount,
-          interestRate,
-          repaymentPeriod: maxTerm || repay || null,
-          regionTags,
-          ageTags: extractAgeTags(textBlob),
-          occupationTags,
-          benefitTags: Array.from(new Set(["금융", ...extractBenefitTags(textBlob)])),
-          householdTags: extractHouseholdTags(textBlob),
-          rawPayload: it,
-        };
-
-        yield item;
-      }
-
-      if (items.length < PER_PAGE) break;
+    for (const it of await monthlyProducts()) {
+      const title = clean(it.finPrdNm);
+      if (!title) continue;
+      // 현존하지 않는 상품 스킵
+      if (it.prdExisYn === "N") continue;
+      const provider = clean(it.ofrInstNm);
+      const handler = clean(it.hdlInst);
+      const agency = provider || handler || "금융위원회";
+      // 같은 상품명 다른 기관 구분 — 제목에 기관 포함
+      const fullTitle =
+        provider && !title.includes(provider) ? `${title} (${provider})` : title;
+      const sourceId = productId(it);
+      const limit = guaranteeLimit(clean(it.lnLmt), sourceId);
+      const rate = clean(it.irt);
+      const rateType = clean(it.irtCtg);
+      const target = clean(it.tgtFltr) || clean(it.trgt);
+      const condition = clean(it.suprTgtDtlCond);
+      const purpose = clean(it.usge);
+      const repay = clean(it.rdptMthd);
+      const maxTerm = clean(it.maxTotLnTrm);
+      const site = original(it.rltSite);
+      const contact = clean(it.cnpl);
+      const deadline = clean(it.mgmDln);
+      const area = clean(it.rsdAreaPamtEqltIstm);
+      // 본문 빌드
+      const parts: string[] = [];
+      if (target) parts.push(`지원대상: ${target}`);
+      if (condition) parts.push(`상세조건: ${condition}`);
+      if (purpose) parts.push(`대출용도: ${purpose}`);
+      if (limit) parts.push(`대출한도: ${limit}`);
+      const interestRate = financeRate(rate, rateType);
+      if (interestRate) parts.push("금리: " + interestRate);
+      if (repay) parts.push(`상환방식: ${repay}`);
+      if (maxTerm) parts.push(`최대 대출기간: ${maxTerm}`);
+      if (handler) parts.push(`취급기관: ${handler}`);
+      if (contact) parts.push(`문의: ${contact}`);
+      if (deadline) parts.push(`모집기한: ${deadline}`);
+      const description = parts.join("\n\n");
+      const loanAmount = limit || null;
+      // null 이면 UI 에서 "원문 링크가 수집되지 않았어요" 안내 + Google 검색 fallback.
+      const applyUrl: string | null =
+        site && /^https?:\/\//.test(site) ? site : null;
+      const textBlob = [fullTitle, target, purpose, description].join(" ");
+      const regionTags = extractRegionTags(textBlob);
+      if (regionTags.length === 0) regionTags.push("전국");
+      const occupationTags = extractOccupationTags(textBlob);
+      const eligibility = target || null;
+      const applyMethod = handler
+        ? contact
+          ? `${handler} (문의: ${contact})`
+          : handler
+        : contact
+        ? `문의: ${contact}`
+        : null;
+      const item: CollectedItem = {
+        sourceCode: "fsc",
+        sourceId,
+        table: "loan",
+        title: fullTitle,
+        category: "금융",
+        target: target || "서민·취약계층",
+        description: description.substring(0, 1500),
+        eligibility,
+        applyMethod,
+        applyUrl,
+        source: agency,
+        sourceUrl: applyUrl,
+        region: area || inferRegionFromTitle(title) || "전국",
+        loanAmount,
+        interestRate,
+        repaymentPeriod: maxTerm || repay || null,
+        regionTags,
+        ageTags: extractAgeTags(textBlob),
+        occupationTags,
+        benefitTags: Array.from(new Set(["금융", ...extractBenefitTags(textBlob)])),
+        householdTags: extractHouseholdTags(textBlob),
+        rawPayload: it,
+      };
+      yield item;
     }
   },
 };
