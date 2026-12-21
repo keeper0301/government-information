@@ -67,7 +67,8 @@ it("중기부 담당 부서를 지원 대상으로 쓰지 않고 기존 신청 �
   const log = {select:()=>log, eq:()=>log, maybeSingle:async()=>({data:null}), upsert:vi.fn()};
   vi.stubGlobal("fetch",async()=>new Response(xml));
   try {
-    await runOneCollector({from:(name:string)=>name==="source_fetch_log"?log:{upsert:write}} as never,
+    const table = {upsert:write, select:()=>table, eq:()=>table, in:async()=>({data:[],error:null})};
+    await runOneCollector({from:(name:string)=>name==="source_fetch_log"?log:table} as never,
       {...collector,enabled:()=>true});
     expect(write).toHaveBeenCalledWith([expect.objectContaining({target:expect.stringContaining("자영업자 고용보험")})],expect.anything());
     expect(write).not.toHaveBeenCalledWith([expect.objectContaining({eligibility:null})],expect.anything());

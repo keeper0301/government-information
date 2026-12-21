@@ -22,6 +22,14 @@ const verified: Record<string, [string, string, string]> = {
 };
 
 type Row = Record<string, string | null>;
+// 예전 중기부 자료는 수집 번호가 비어 있어 공식 게시판의 상세 주소에서만 번호를 확인한다.
+function mssNotice(row: Row) {
+  if (row.source_code !== "mss") return null;
+  const number = /^https:\/\/www\.mss\.go\.kr\/site\/smba\/ex\/bbs\/(View\.do\?cbIdx=310&bcIdx=[1-9]\d*)$/.exec(row.source_url ?? "")?.[1];
+  if (!number || (row.source_id !== null && row.source_id !== number)) return null;
+  return number;
+}
+
 function matches(row: Row, main: Row) {
   if (row.source_id && row.serv_id && row.source_id !== row.serv_id) return false;
   if (main.source_id && main.source_id !== main.serv_id) return false;
@@ -41,20 +49,24 @@ export async function GET(request: Request) {
     const client = createPublicClient();
     async function read(id: string) {
       const { data, error } = await client.from(loan ? "loan_programs" : "welfare_programs")
-        .select(fields + "duplicate_of_id," + (loan ? "loan_amount,interest_rate" :
-          "benefits,selection_criteria,source_url,source_code,source_id,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
+        .select(fields + "duplicate_of_id,source_url,source_code,source_id," + (loan ? "loan_amount,interest_rate" :
+          "benefits,selection_criteria,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
         .eq("id", id).not("is_hidden", "is", true).maybeSingle();
       if (error) throw new Error("공고 조회 실패");
       return data as unknown as Record<string, string | null> | null;
     }
     let row = await read(match[2]);
-    // 복지로 번호가 일치하는 공개 대표본 한 단계만 따라간다.
+    // 같은 기관의 공개 대표본 한 단계만 조회한다. 제목이나 기관 첫 화면으로 연결하지 않는다.
     if (row?.duplicate_of_id) {
-      if (loan || row.source_code !== "local-welfare" || !/^WLF\d{8}$/.test(row.source_id || row.serv_id || ""))
-        return new Response(null, { status: 404 });
+      const number = loan ? mssNotice(row) : null;
+      const eligible = loan ? !!number :
+        row.source_code === "local-welfare" && /^WLF\d{8}$/.test(row.source_id || row.serv_id || "");
+      if (!eligible) return new Response(null, { status: 404 });
       const main = await read(row.duplicate_of_id);
-      if (!main || main.duplicate_of_id || main.source_code !== row.source_code || !matches(row, main))
+      if (!main || main.duplicate_of_id || main.source_code !== row.source_code)
         return new Response(null, { status: 404 });
+      const same = loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
+      if (!same) return new Response(null, { status: 404 });
       row = main;
     }
     if (!row) return new Response(null, { status: 404 });
