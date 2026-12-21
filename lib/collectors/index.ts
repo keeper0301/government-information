@@ -83,8 +83,9 @@ export type Collector = {
 // 기본 20초. HTTP 429 (quota 초과) 는 자동 throw 해서 상위에서 잡음 →
 // runOneCollector 가 result.error 세팅 → 운영자 알림.
 // 포털 오류 본문에는 인증키와 요청 주소가 섞일 수 있어 숫자와 쪽수만 기록한다.
-export async function portalPage(url: string, page: number, headers?: Record<string, string>, retryGateway = false) {
-  const response = await fetchWithTimeout(url, { headers, retryGateway }).catch(error => {
+export async function portalPage(url: string, page: number, headers?: Record<string, string>, deadline?: number) {
+  const response = await fetchWithTimeout(url, { headers, deadline, retryGateway: deadline !== undefined,
+    timeoutMs: deadline === undefined ? undefined : 35000 }).catch(error => {
     if (error instanceof Error && error.message === "요청 한도 오류 429") throw error;
     throw new Error(`공공데이터 연결 실패 ${page}쪽`);
   });
@@ -124,6 +125,7 @@ export async function fetchWithTimeout(
     retries?: number;
     retryDelayMs?: number;
     retryGateway?: boolean;
+    deadline?: number;
   },
 ): Promise<Response> {
   const timeoutMs = opts?.timeoutMs ?? 20000;
@@ -135,10 +137,14 @@ export async function fetchWithTimeout(
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const remaining = opts?.deadline === undefined ? Infinity : opts.deadline - Date.now();
+    if (remaining <= 0) throw new Error("전체 조회 시간 초과");
+    const t = setTimeout(() => ctrl.abort(), Math.min(timeoutMs, remaining));
     try {
       const res = await fetch(url, {
-        signal: ctrl.signal,
+        // 응답 본문을 읽는 중에도 전체 제한을 유지한다.
+        signal: opts?.deadline === undefined ? ctrl.signal
+          : AbortSignal.any([ctrl.signal, AbortSignal.timeout(remaining)]),
         cache: "no-store",
         ...(opts?.headers ? { headers: opts.headers } : {}),
       });
@@ -152,6 +158,7 @@ export async function fetchWithTimeout(
       if (err instanceof Error && err.message === "요청 한도 오류 429") throw err;
       lastErr = err;
       // 재시도 전 짧은 대기 — 외부 서버 회복 시간 부여 (기본 300ms × attempt)
+      if (opts?.deadline !== undefined && Date.now() + retryDelayMs * (attempt + 1) >= opts.deadline) throw err;
       if (attempt < maxRetries) {
         await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
       }

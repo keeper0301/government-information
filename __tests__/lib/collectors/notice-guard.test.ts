@@ -34,6 +34,39 @@ it("서민금융 조회 중 실패하면 앞쪽 일부 상품도 보내지 않�
   await expect(kinfa.fetch(opts).next()).rejects.toThrow(/429/);
 });
 
+it("서민금융 30초 응답은 재요청 없이 받고 전체 대기는 75초 이내다", async () => {
+  vi.useFakeTimers();
+  try {
+    const get = vi.fn((_url, {signal}) => new Promise<Response>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("시간 초과")));
+      setTimeout(() => resolve(new Response("<totalCount>0</totalCount>")), 30000);
+    }));
+    vi.stubGlobal("fetch", get);
+    const pending = kinfa.fetch(opts).next().catch(() => null);
+    await vi.advanceTimersByTimeAsync(75000);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect((await pending)?.done).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+
+it("서민금융은 여러 쪽을 읽어도 75초가 지나면 일부 상품을 저장하지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    const get = vi.fn((_url, {signal}) => new Promise<Response>((resolve, reject) => {
+      const page = get.mock.calls.length;
+      signal.addEventListener("abort", () => reject(new Error("시간 초과")));
+      const rows = Array.from({length:100}, (_,i) =>
+        `<item><seq>${page*100+i}</seq><finprdnm>시험</finprdnm></item>`).join("");
+      setTimeout(() => resolve(new Response("<totalCount>300</totalCount>" + rows)), 30000);
+    }));
+    vi.stubGlobal("fetch", get);
+    const failed = expect(kinfa.fetch(opts).next()).rejects.toThrow(/3쪽/);
+    await vi.advanceTimersByTimeAsync(75000);
+    await failed;
+    expect(get).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});
+
 it("서민금융 제공기관 시간 초과 뒤 한 번만 재조회한다", async () => {
   const get=vi.fn().mockResolvedValueOnce(new Response("",{status:504}))
     .mockResolvedValueOnce(new Response("<totalCount>0</totalCount>"));
