@@ -3,7 +3,7 @@
 // ============================================================
 
 import type { Collector } from "./index";
-import { fetchWithTimeout } from "./index";
+import { portalPage } from "./index";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -47,23 +47,14 @@ const collector: Collector = {
     // bokjiro list 단독에서 quota 70% 점유하던 구조 완화.
     for (const code of CATEGORIES) {
       for (let page = 1; page <= 5; page++) {
-        let xml: string;
-        try {
-          const params = new URLSearchParams({
-            serviceKey: KEY,
-            callTp: "L",
-            pageNo: String(page),
-            numOfRows: "500",
-            srchKeyCode: code,
-          });
-          const res = await fetchWithTimeout(`${API}?${params}`);
-          if (!res.ok) break;
-          xml = await res.text();
-        } catch (err) {
-          // 429 는 fetchWithTimeout 이 throw → 상위 catch 로 올려 운영자 알림
-          if (err instanceof Error && err.message.includes("429")) throw err;
-          break;
-        }
+        const params = new URLSearchParams({
+          serviceKey: KEY,
+          callTp: "L",
+          pageNo: String(page),
+          numOfRows: "500",
+          srchKeyCode: code,
+        });
+        const xml = (await portalPage(`${API}?${params}`, page)).xml("servList");
 
         const totalMatch = xml.match(/<totalCount>(\d+)<\/totalCount>/);
         const apiTotal = totalMatch ? parseInt(totalMatch[1]) : 0;

@@ -45,7 +45,9 @@ function conflict(item: CollectedItem, rows: Saved[]) {
 export function localReview(db: SupabaseClient) {
   const reasons = new Map<string, number>();
   const seen = new Map<string, string>();
-  let remainingMs = 45000;
+  // 앞 묶음의 기존 글 재확인 때문에 뒤 묶음의 신규 원문을 놓치지 않는다.
+  let freshMs = 60000;
+  let existingMs = 45000;
   function hold(item: CollectedItem, reason: string) {
     reasons.set(reason, (reasons.get(reason) || 0) + 1);
     if (reasons.get(reason) === 1) console.warn("[복지로 검수]", item.sourceId, reason);
@@ -131,7 +133,7 @@ export function localReview(db: SupabaseClient) {
         if (!protectedRow) ready.push(verified);
         continue;
       }
-      (protectedRow ? pending : tasks).push(async () => {
+      (rows.length ? pending : tasks).push(async () => {
         try {
           const source = await readOfficial(item);
           for (const row of rows) {
@@ -148,16 +150,19 @@ export function localReview(db: SupabaseClient) {
         }
       });
     }
-    tasks.push(...pending);
-    const start = Date.now();
-    for (let i = 0; i < tasks.length; i += 3) {
-      if (Date.now() - start >= remainingMs) {
-        reasons.set("다음 수집 재검사", (reasons.get("다음 수집 재검사") || 0) + tasks.length - i);
-        break;
+    async function runChecks(queue: typeof tasks, budgetMs: number) {
+      const start = Date.now();
+      for (let i = 0; i < queue.length; i += 3) {
+        if (Date.now() - start >= budgetMs) {
+          reasons.set("다음 수집 재검사", (reasons.get("다음 수집 재검사") || 0) + queue.length - i);
+          break;
+        }
+        await Promise.all(queue.slice(i, i + 3).map(run => run()));
       }
-      await Promise.all(tasks.slice(i, i + 3).map(run => run()));
+      return budgetMs - (Date.now() - start);
     }
-    remainingMs -= Date.now() - start;
+    freshMs = await runChecks(tasks, freshMs);
+    existingMs = await runChecks(pending, existingMs);
     return ready;
   }
   return { review, report: () => [...reasons].map(([reason, count]) => reason + " " + count + "건").join(", ") };

@@ -1,0 +1,55 @@
+import { afterEach, expect, it, vi } from "vitest";
+import employment from "@/lib/collectors/employment";
+import smes from "@/lib/collectors/smes";
+import kinfa from "@/lib/collectors/kinfa";
+import { runOneCollector, type CollectedItem } from "@/lib/collectors";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+const opts = { lastFetchedAt: null };
+const row: CollectedItem = {sourceCode:"kstartup", sourceId:"7", table:"welfare",
+  title:"같은 공고", source:"센터", region:"서울", applyEnd:"2027-12-01"};
+
+it("기업마당 인력만 기존 기업마당 번호로 보완한다", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({jsonArray:[
+    {pblancId:"1",pblancNm:"다른 공고",lcategory:"수출"},
+    {pblancId:"2",pblancNm:"일자리",pldirSportRealmLclasCodeNm:"인력"}
+  ]}));
+  expect((await employment.fetch(opts).next()).value).toMatchObject({sourceCode:"bizinfo",sourceId:"2"});
+});
+
+it("행사 기간은 신청 기간으로 쓰지 않고 상대 주소를 복원한다", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({jsonArray:[{
+    eventInfoId:"EVEN_123",nttNm:"실무교육",eventBeginEndDe:"20270202 ~ 20270203",
+    bizinfoUrl:"/view.do?eventInfoId=EVEN_123",areaNm:"서울",originEngnNm:"센터",
+    nttCn:"설명",rceptPd:"~ 2027-01-01",registDe:"20261210"
+  }]}));
+  expect((await smes.fetch(opts).next()).value).toMatchObject({sourceId:"EVEN_123",applyStart:null,
+    applyEnd:"2027-01-01",sourceUrl:"https://www.bizinfo.go.kr/view.do?eventInfoId=EVEN_123"});
+});
+
+it("서민금융 조회 중 실패하면 앞쪽 일부 상품도 보내지 않는다", async () => {
+  const xml="<totalCount>101</totalCount>" + Array.from({length:100},(_,i)=>
+    `<item><seq>${i}</seq><finprdnm>시험</finprdnm></item>`).join("");
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(new Response(xml)).mockResolvedValueOnce(new Response("",{status:429})));
+  await expect(kinfa.fetch(opts).next()).rejects.toThrow(/429/);
+});
+
+it("서민금융 제공기관 시간 초과 뒤 한 번만 재조회한다", async () => {
+  const get=vi.fn().mockResolvedValueOnce(new Response("",{status:504}))
+    .mockResolvedValueOnce(new Response("<totalCount>0</totalCount>"));
+  vi.stubGlobal("fetch",get);
+  expect((await kinfa.fetch(opts).next()).done).toBe(true);
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("다른 출처의 동일 공고와 배치 내 중복은 건너뛰고 다른 회차는 보존한다", async () => {
+  const upsert=vi.fn(async()=>({error:null}));
+  const log={select:()=>log,eq:()=>log,maybeSingle:async()=>({data:null}),upsert:vi.fn()};
+  const saved={source_code:"bizinfo",source_id:"3",title:row.title,region:"서울",source:"센터",apply_end:row.applyEnd};
+  const table={upsert,select:()=>table,in:async()=>({data:[saved],error:null})};
+  const next={...row,sourceId:"8",applyEnd:"2027-12-20"};
+  const result=await runOneCollector({from:(n:string)=>n==="source_fetch_log"?log:table} as never,
+    {sourceCode:"kstartup",enabled:()=>true,label:"창업",async *fetch(){yield row;yield next;yield next;}});
+  expect(result).toMatchObject({collected:1,skipped:2,errors:0});
+  expect(upsert.mock.calls[0]).toEqual([[expect.objectContaining({source_id:"8"})],expect.anything()]);
+});

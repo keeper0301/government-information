@@ -14,7 +14,7 @@
 // ============================================================
 
 import type { Collector, CollectedItem } from "./index";
-import { fetchWithTimeout } from "./index";
+import { portalPage } from "./index";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -105,17 +105,7 @@ async function fetchList(page: number): Promise<Gov24Response> {
   url.searchParams.set("perPage", String(PER_PAGE));
   url.searchParams.set("serviceKey", KEY);
 
-  const res = await fetchWithTimeout(url.toString());
-  if (!res.ok) {
-    throw new Error(`gov24 serviceList ${page} HTTP ${res.status}`);
-  }
-  const text = await res.text();
-  // 인증 실패 시 XML 에러 반환하는 경우가 있음 — JSON 파싱 시도 후 실패하면 정보성 에러
-  try {
-    return JSON.parse(text) as Gov24Response;
-  } catch {
-    throw new Error(`gov24 응답 JSON 아님 (키 문제?): ${text.substring(0, 200)}`);
-  }
+  return (await portalPage(url.toString(), page)).json<Gov24Response>();
 }
 
 // ============================================================
@@ -131,14 +121,7 @@ const collector: Collector = {
     let consecutiveOld = 0;
 
     for (let page = 1; page <= MAX_PAGES; page++) {
-      let res: Gov24Response;
-      try {
-        res = await fetchList(page);
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("429")) throw err;
-        console.error(`[gov24] page ${page} 실패:`, err);
-        break;
-      }
+      const res = await fetchList(page);
 
       const items = res.data || [];
       if (items.length === 0) break;

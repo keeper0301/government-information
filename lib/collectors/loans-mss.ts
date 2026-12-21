@@ -3,7 +3,7 @@
 // ============================================================
 
 import type { Collector } from "./index";
-import { fetchWithTimeout } from "./index";
+import { portalPage } from "./index";
 import {
   extractAgeTags,
   extractBenefitTags,
@@ -50,6 +50,18 @@ function parseAllTags(block: string): Record<string, string> {
   return result;
 }
 
+// 동일한 사업명도 공고 회차에 따라 조건이 다르므로 공식 공고 번호에만 적용한다.
+const verifiedTargets: Record<string, string> = {
+  "1058246": "배달·택배 실적이 있는 소상공인 · 이후 수정 공고에서 매출 기준 변경",
+  "1058959": "배달·택배 실적이 있는 활동 소상공인 중 연 매출 3억 원 이하",
+  "1059960": "사업관리시스템에 등록된 중소·중견 스마트제조·스마트서비스 공급기업",
+  "1064197": "창업지원사업별로 대상이 다릅니다. 개별 모집 공고를 확인하세요.",
+  "1064362": "지역특화 프로젝트 참여 중소기업 · 세부 사업별 요건 확인",
+  "1064384": "자영업자 고용보험에 가입한 소상공인",
+  "1066759": "이전 공고입니다. 2026년 스타트업 법률지원사업 수정 공고를 확인하세요.",
+  "1067632": "창업기업과 예비창업자 · 수정 공고에서 예비창업자 전체로 확대"
+};
+
 function mapLoanCategory(text: string): string {
   if (/보증/.test(text)) return "보증";
   if (/지원금|보조/.test(text)) return "지원금";
@@ -74,29 +86,16 @@ const collector: Collector = {
     let totalPages = PAGE_CAP;
 
     for (let page = 1; page <= totalPages; page++) {
-      let xml: string;
-      try {
-        const params = new URLSearchParams({
-          serviceKey: KEY,
-          pageNo: String(page),
-          numOfRows: String(PER_PAGE),
-        });
-        // 2026-04-25: mss data.go.kr backend 가 User-Agent 없는 요청을 차단하기
-        // 시작 (응답 본문: "Error forwarding request to backend server").
-        // korea-kr 와 동일 UA 식별자로 통과시킴. 다른 data.go.kr collector
-        // (bokjiro/kinfa/fsc 등) 는 현재 UA 없이도 정상이라 mss 만 fix.
-        const res = await fetchWithTimeout(`${API}?${params}`, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 keepioo-bot (+https://www.keepioo.com)",
-          },
-        });
-        if (!res.ok) break;
-        xml = await res.text();
-        if (xml.includes("Unauthorized") || xml.includes("SERVICE_KEY")) break;
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("429")) throw err;
-        break;
-      }
+      const params = new URLSearchParams({
+        serviceKey: KEY,
+        pageNo: String(page),
+        numOfRows: String(PER_PAGE),
+      });
+      // 2026-04-25: mss data.go.kr backend 가 User-Agent 없는 요청을 차단하기
+      // 시작 (응답 본문: "Error forwarding request to backend server").
+      // korea-kr 와 동일 UA 식별자로 통과시킴. 다른 data.go.kr collector
+      // (bokjiro/kinfa/fsc 등) 는 현재 UA 없이도 정상이라 mss 만 fix.
+      const xml = (await portalPage(`${API}?${params}`, page, { "User-Agent": "Mozilla/5.0 keepioo-bot (+https://www.keepioo.com)" })).xml();
 
       if (page === 1) {
         const tm = xml.match(/<totalCount>(\d+)<\/totalCount>/);
@@ -126,7 +125,7 @@ const collector: Collector = {
           table: "loan",
           title,
           category: mapLoanCategory(title),
-          target: parseXmlTag(b, "writerPosition") || "소상공인",
+          target: verifiedTargets[viewUrl?.match(/[?&]bcIdx=(\d+)(?:&|$)/)?.[1] ?? ""] ?? "지원 자격은 해당 공고에서 확인하세요.",
           description: content.substring(0, 1500),
           applyUrl: viewUrl,
           applyStart: parseXmlTag(b, "applicationStartDate"),

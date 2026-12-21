@@ -49,10 +49,13 @@ async function requestPage(url: string, position: string, attempt: number) {
       !/<(?:totalCount|servList)>/.test(xml)) {
     // 거절·한도·대기 지시에는 재요청하지 않는다. 원문이나 인증 주소는 로그에 남기지 않는다.
     const unregistered = xml.includes("SERVICE_KEY_IS_NOT_REGISTERED_ERROR");
-    if (attempt === 1 && [502, 503, 504].includes(response.status) && !code && !unregistered &&
-        !response.headers.has("retry-after") && !xml.includes("<errMsg>")) return null;
-    const reason = code && code.length <= 4 ? "포털 코드 " + code :
-      unregistered ? "인증키 미등록" : "포털 코드 없음";
+    const temporary = [502, 503, 504].includes(response.status) && !code && !unregistered &&
+      !response.headers.has("retry-after") && /^(?:50[234] )?(?:Bad Gateway|Service Unavailable|Gateway Time-?out)?$/i.test(xml.trim());
+    if (attempt === 1 && temporary) return null;
+    // 코드만으로 원인을 단정하지 않고 포털이 명시한 오류 이름만 번역한다.
+    const hint = code === "10" && xml.includes("INVALID_REQUEST_PARAMETER_ERROR") ? ", 요청 변수 오류" : "";
+    const reason = code && code.length <= 4 ? "포털 코드 " + code + hint :
+      unregistered ? "인증키 미등록" : temporary ? "일시 장애 재시도 가능" : "포털 코드 없음";
     throw new Error(`지자체 복지 목록 응답 오류 ${response.status} (${position}, ${reason})`);
   }
   return xml;
