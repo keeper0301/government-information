@@ -2,7 +2,25 @@ import { afterEach, expect, it, vi } from "vitest";
 import employment from "@/lib/collectors/employment";
 import smes from "@/lib/collectors/smes";
 import kinfa from "@/lib/collectors/kinfa";
+import { financeDuplicates } from "@/lib/collectors/notice-guard";
 import { runOneCollector, type CollectedItem } from "@/lib/collectors";
+
+it("타 기관의 같은 번호·상품·제공처만 보류한다", async () => {
+  const table = { select:()=>table, eq:()=>table, in:async()=>({data:[
+    {source_id:"1",title:"대출 (은행)",source:"은행"},
+    {source_id:"2",title:"대출 (다른은행)",source:"다른은행"},
+    {source_id:"3",title:"다른 상품 (은행)",source:"은행"},
+  ]}) };
+  const items = ["1","2","3","4"].map(sourceId=>({...row,sourceId,table:"loan" as const,
+    sourceCode:"kinfa",title:"대출",source:"은행"}));
+  const held = await financeDuplicates({from:()=>table} as never,"kinfa",items);
+  expect([...held]).toEqual(["1"]);
+});
+it("금융위에서 먼저 조회해도 서민금융 상품을 새로 만들지 않는다", async () => {
+  const table = {select:()=>table,eq:()=>table,in:async()=>({data:[{source_id:"7",source:"은행",title:"상품"}]})};
+  const item = {...row,table:"loan" as const,sourceCode:"fsc",source:"은행",title:"상품 (은행)"};
+  expect(await financeDuplicates({from:()=>table} as never,"fsc",[item])).toEqual(new Set(["7"]));
+});
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const opts = { lastFetchedAt: null };

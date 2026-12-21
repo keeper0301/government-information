@@ -25,6 +25,7 @@
 
 import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
+import { financeRate } from "./fsc";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -117,18 +118,20 @@ const collector: Collector = {
         if (target) parts.push(`지원대상: ${target}`);
         if (condition) parts.push(`상세조건: ${condition}`);
         if (purpose) parts.push(`대출용도: ${purpose}`);
-        if (limitRaw) parts.push(`대출한도: 최대 ${limitRaw}만원`);
-        if (rate) parts.push(`금리: ${rate}%${rateType ? ` (${rateType})` : ""}`);
+        // 숫자만 제공한 경우에만 단위를 보충하고 문장이나 이미 있는 단위는 유지한다.
+        const amount = limitRaw.replace(/^최대\s*/, "");
+        const loanAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount)
+          ? "최대 " + amount + "만원" : limitRaw || null;
+        const numericRate = /^\d+(?:\.\d+)?(?:\s*~\s*\d+(?:\.\d+)?)?$/.test(rate);
+        const interestRate = financeRate(numericRate ? rate + "%" : rate, rateType);
+        if (loanAmount) parts.push("대출한도: " + loanAmount);
+        if (interestRate) parts.push("금리: " + interestRate);
         if (repay) parts.push(`상환방식: ${repay}`);
         if (maxTerm) parts.push(`최대 대출기간: ${maxTerm}년`);
         if (handler) parts.push(`취급기관: ${handler}`);
         if (contact) parts.push(`문의: ${contact}`);
         const description = parts.join("\n\n");
 
-        const loanAmount = limitRaw ? `최대 ${limitRaw}만원` : null;
-        const interestRate = rate
-          ? `${rate}%${rateType ? ` (${rateType})` : ""}`
-          : null;
         // rltsite (관련 사이트 URL) 가 비어있을 때 KINFA portal 메인 URL 로
         // fallback 하면 모든 정책이 같은 portal 페이지로 가버려서 사용자가 정확한
         // 정책 페이지를 찾지 못함 (2026-04-26 사용자 보고: "이 글과 원문 링크가

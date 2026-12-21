@@ -2,6 +2,29 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectedItem } from "./index";
 import { stripHtmlTags } from "@/lib/utils";
 
+// 다른 수집처에 동일한 번호·제공처·상품명이 있는 신규 건만 보류한다.
+// 금액이나 조건이 달라도 두 자료를 합치거나 기존 공고를 수정하지 않는다.
+export async function financeDuplicates(db: SupabaseClient, source: string, items: CollectedItem[]) {
+  const held = new Set<string>();
+  const candidates = items.filter(item => /^\d+$/.test(item.sourceId) && item.source?.trim() && item.title.trim());
+  if (!candidates.length) return held;
+  const other = source === "kinfa" ? "fsc" : "kinfa";
+  const {data,error} = await db.from("loan_programs").select("source_id,title,source")
+    .eq("source_code", other).in("source_id", candidates.map(item => item.sourceId));
+  if (error || !Array.isArray(data)) throw new Error("금융상품 중복 확인 실패");
+  for (const item of candidates) {
+    const title = stripHtmlTags(item.title).trim();
+    const agency = item.source.trim();
+    if (data.some(row => {
+      if (row.source_id !== item.sourceId || row.source?.trim() !== agency || !row.title) return false;
+      const existing = stripHtmlTags(row.title).trim();
+      const [plain, full] = source === "kinfa" ? [title, existing] : [existing, title];
+      return !!plain && (plain === full || full === plain + " (" + agency + ")");
+    })) held.add(item.sourceId);
+  }
+  return held;
+}
+
 // 원본 번호와 연결은 그대로 두고, 새 공고가 확실히 겹칠 때만 저장을 건너뛴다.
 export function noticeGuard(db: SupabaseClient, source: string) {
   if (!["employment", "bizinfo", "smes", "kstartup"].includes(source)) return null;

@@ -1,28 +1,4 @@
-// ============================================================
-// 금융위원회 서민금융상품기본정보 (FSC)
-// ============================================================
-// 엔드포인트: https://apis.data.go.kr/1160100/service/
-//            GetSmallLoanFinanceInstituteInfoService/getOrdinaryFinanceInfo
-// 응답: JSON (resultType=json)
-//
-// 핵심 필드 (기존 PHP class-finance-collector.php 참고):
-//   finPrdNm    → 상품명
-//   ofrInstNm   → 제공기관
-//   lnLmt       → 대출한도
-//   irt, irtCtg → 금리, 금리구분
-//   trgt/tgtFltr→ 대상
-//   suprTgtDtlCond → 상세조건
-//   usge        → 대출용도
-//   hdlInst     → 취급기관
-//   rdptMthd    → 상환방식
-//   maxTotLnTrm → 최대 대출기간
-//   rltSite     → 신청 URL
-//   cnpl        → 연락처
-//   mgmDln      → 모집기한
-//   snq         → 일련번호 (sourceId)
-//   prdExisYn   → 현존여부 ('N' 이면 폐지 상품)
-// ============================================================
-
+// 금융위원회 서민금융상품기본정보. 상품번호와 원자료는 표시 문구와 구분해 보존한다.
 import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
 import { inferRegionFromTitle } from "@/lib/regions";
@@ -78,6 +54,18 @@ function original(v: string | undefined): string {
 // 표시 문구만 복원한다. 번호와 주소, 원본 자료는 바꾸지 않는다.
 function clean(v: string | undefined): string {
   return original(v).replaceAll("&#40;", "(").replaceAll("&#41;", ")");
+}
+
+// 두 기관에서 공통으로 제공하는 금리 설명을 사용한다. 원문에 없는 조건은 붙이지 않는다.
+export function financeRate(rate: string, type: string) {
+  if (!rate) return null;
+  const detail = clean(type);
+  const terms = detail.match(/^일반\s+(\d+(?:\.\d+)?)\s*\/\s*사회적배려대상자\s+(\d+(?:\.\d+)?)\s+완제자\(최소 (\d+)개월 이상 이용\)\s+재대출\s+(\d+(?:\.\d+)?)$/);
+  if (terms && terms[4] === rate.replace(/%$/, "")) {
+    return "일반 연 " + terms[1] + "% / 사회적배려대상자 연 " + terms[2] +
+      "% / 최소 " + terms[3] + "개월 이상 이용 후 완제자 재대출 연 " + terms[4] + "%";
+  }
+  return clean(rate) + (detail ? " (" + detail + ")" : "");
 }
 
 const collector: Collector = {
@@ -143,7 +131,8 @@ const collector: Collector = {
         if (condition) parts.push(`상세조건: ${condition}`);
         if (purpose) parts.push(`대출용도: ${purpose}`);
         if (limit) parts.push(`대출한도: ${limit}`);
-        if (rate) parts.push(`금리: ${rate}${rateType ? ` (${rateType})` : ""}`);
+        const interestRate = financeRate(rate, rateType);
+        if (interestRate) parts.push("금리: " + interestRate);
         if (repay) parts.push(`상환방식: ${repay}`);
         if (maxTerm) parts.push(`최대 대출기간: ${maxTerm}`);
         if (handler) parts.push(`취급기관: ${handler}`);
@@ -152,9 +141,6 @@ const collector: Collector = {
         const description = parts.join("\n\n");
 
         const loanAmount = limit || null;
-        const interestRate = rate ? `${rate}${rateType ? ` (${rateType})` : ""}` : null;
-        // site (관련 사이트 URL) 가 비어있을 때 KINFA portal fallback 은 안티패턴.
-        // source 와 무관한 URL 로 가게 되어 사용자가 정확한 정책 페이지를 못 찾음.
         // null 이면 UI 에서 "원문 링크가 수집되지 않았어요" 안내 + Google 검색 fallback.
         const applyUrl: string | null =
           site && /^https?:\/\//.test(site) ? site : null;
@@ -166,10 +152,6 @@ const collector: Collector = {
 
         const occupationTags = extractOccupationTags(textBlob);
 
-        // eligibility / applyMethod — API 가 target·handler·contact 를 이미 내려주는데
-        // 기존엔 description 본문에만 합쳐두고 구조화 컬럼에는 안 넣었음. 결과적으로
-        // 상세 페이지 "핵심 정보" 카드의 자격 요건·신청 방법 칸이 300건 전부 비어
-        // 있었음. 여기서 두 컬럼을 채우면 다음 수집부터 카드가 자동으로 꽉 참.
         const eligibility = target || null;
         const applyMethod = handler
           ? contact
