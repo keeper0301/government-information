@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectedItem } from "./index";
+import { financeDuplicates } from "./notice-guard";
 
 type Row = Record<string, unknown>;
 
@@ -25,7 +26,7 @@ function conflicts(item: CollectedItem, saved: Row, next: Row, fields: string[])
 }
 
 export function reviewedFields(db: SupabaseClient, source: string, toRow: (item: CollectedItem) => Row) {
-  if (!["bokjiro", "mss", "fsc"].includes(source)) return null;
+  if (!["bokjiro", "mss", "fsc", "kinfa"].includes(source)) return null;
   const welfare = source === "bokjiro";
   const fields = shared.concat(welfare ? ["benefits"] : ["loan_amount", "interest_rate", "repayment_period"]);
   const table = welfare ? "welfare_programs" : "loan_programs";
@@ -50,12 +51,16 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
         for (const row of links.data) matched.add(row.source_url);
       }
     }
-    return { existing, matched };
+    const duplicates = source === "fsc" || source === "kinfa"
+      ? await financeDuplicates(db, source, batch.filter(item => !existing.has(item.sourceId)))
+      : new Set<string>();
+    return { existing, matched, duplicates };
   }
 
-  function keep(item: CollectedItem, {existing, matched}: Awaited<ReturnType<typeof readSaved>>) {
+  function keep(item: CollectedItem, {existing, matched, duplicates}: Awaited<ReturnType<typeof readSaved>>) {
     const saved = existing.get(item.sourceId);
-    if (saved ? !conflicts(item, saved, toRow(item), fields) : !matched.has(item.sourceUrl ?? "")) return true;
+    if (saved ? !conflicts(item, saved, toRow(item), fields) :
+      !duplicates.has(item.sourceId) && !matched.has(item.sourceUrl ?? "")) return true;
     held++;
     return false;
   }

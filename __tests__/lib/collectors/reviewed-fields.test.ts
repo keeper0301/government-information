@@ -3,18 +3,26 @@ import { runOneCollector, type CollectedItem } from "@/lib/collectors";
 
 type Stored = Record<string, unknown>;
 
+it("서민금융 재수집에서 검수한 금리와 한도를 지킨다", async () => {
+  const {writes,result} = await collect([item("kinfa"),item("kinfa","2"),item("kinfa","3")],
+    [{source_id:"1",interest_rate:"검수 금리"},{source_id:"2",loan_amount:"검수 한도"}]);
+  expect(writes.map(row=>row.source_id)).toEqual(["3"]);
+  expect(result.skipped).toBe(2);
+});
+
 function item(sourceCode: string, sourceId = "1"): CollectedItem {
   return { sourceCode, sourceId, table: sourceCode === "bokjiro" ? "welfare" : "loan",
     source: "기관", title: "사업" };
 }
 
 // 실제 수집 경로를 거치되 저장은 시험용 목록에서만 확인한다.
-async function collect(items: CollectedItem[], stored: Stored[], failure = false, retry: boolean | (() => void) = false) {
+async function collect(items: CollectedItem[], stored: Stored[], failure: boolean | string = false, retry: boolean | (() => void) = false) {
   const writes: Stored[] = [];
   const log = { select: () => log, eq: () => log, maybeSingle: async () => ({data:null}), upsert:vi.fn() };
   const table = {
     select: () => table, eq: vi.fn(() => table),
-    in: vi.fn(async (key:string, ids:string[]) => failure ? {data:null,error:{message:"비밀값"}} :
+    in: vi.fn(async (key:string, ids:string[]) => failure === true || (ids.length === 1 && ids[0] === failure)
+      ? {data:null,error:{message:"비밀값"}} :
       {data:stored.filter(row => ids.includes(String(row[key]))),error:null}),
     upsert: async (rows: Stored[] | Stored) => {
       if (retry && Array.isArray(rows)) {
@@ -48,9 +56,7 @@ it("재확인이 실패하면 남은 건을 한 번씩만 보류하고 내부 �
   const log = vi.spyOn(console,"error").mockImplementation(()=>{});
   const stored: Stored[] = [];
   try {
-    const {writes,result} = await collect([item("fsc"),item("fsc","2"),item("fsc","3")], stored, false, () => {
-      vi.spyOn(stored,"filter").mockReturnValueOnce([]).mockImplementation(() => { throw new Error("비밀값"); });
-    });
+    const {writes,result} = await collect([item("fsc"),item("fsc","2"),item("fsc","3")], stored, "2", true);
     expect(writes.map(row=>row.source_id)).toEqual(["1"]);
     expect(result).toMatchObject({collected:1,skipped:2,error:"재시도 전 기존 자료 조회 실패"});
   } finally { log.mockRestore(); }
