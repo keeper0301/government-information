@@ -85,6 +85,13 @@ it("서민금융은 여러 쪽을 읽어도 75초가 지나면 일부 상품을 
   } finally { vi.useRealTimers(); }
 });
 
+it("서민금융 포털이 제공기관 시간 초과 코드 05를 확정하면 같은 요청을 반복하지 않는다", async () => {
+  const get = vi.fn(async () => new Response("<returnReasonCode>05</returnReasonCode>",{status:504}));
+  vi.stubGlobal("fetch",get);
+  await expect(kinfa.fetch(opts).next()).rejects.toThrow(/504.*포털 코드 05/);
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
 it("서민금융 제공기관 시간 초과 뒤 한 번만 재조회한다", async () => {
   const get=vi.fn().mockResolvedValueOnce(new Response("",{status:504}))
     .mockResolvedValueOnce(new Response("<totalCount>0</totalCount>"));

@@ -151,6 +151,8 @@ export async function fetchWithTimeout(
       });
       if (res.status === 429) throw new Error("요청 한도 오류 429");
       if (opts?.retryGateway && [502, 504].includes(res.status) && attempt < maxRetries) {
+        // 포털이 제공기관 시간 초과를 확정하면 원래 응답을 넘겨 실패 근거를 보존한다.
+        if (res.status === 504 && /<(?:returnReasonCode|resultCode)>\s*05\s*</.test(await res.clone().text())) return res;
         await res.body?.cancel();
         throw new Error("제공기관 일시 장애");
       }
