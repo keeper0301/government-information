@@ -70,9 +70,14 @@ type FscResponse = {
 };
 
 // 유의미한 값 (dash 제외)
-function clean(v: string | undefined): string {
+function original(v: string | undefined): string {
   const s = (v || "").trim();
   return s === "-" ? "" : s;
+}
+
+// 표시 문구만 복원한다. 번호와 주소, 원본 자료는 바꾸지 않는다.
+function clean(v: string | undefined): string {
+  return original(v).replaceAll("&#40;", "(").replaceAll("&#41;", ")");
 }
 
 const collector: Collector = {
@@ -115,8 +120,9 @@ const collector: Collector = {
         const fullTitle =
           provider && !title.includes(provider) ? `${title} (${provider})` : title;
 
-        const seq = clean(it.snq);
-        const sourceId = seq || `${agency}-${title}`.slice(0, 120);
+        const seq = original(it.snq);
+        const originalAgency = original(it.ofrInstNm) || original(it.hdlInst) || "금융위원회";
+        const sourceId = seq || `${originalAgency}-${original(it.finPrdNm)}`.slice(0, 120);
 
         const limit = clean(it.lnLmt);
         const rate = clean(it.irt);
@@ -126,7 +132,7 @@ const collector: Collector = {
         const purpose = clean(it.usge);
         const repay = clean(it.rdptMthd);
         const maxTerm = clean(it.maxTotLnTrm);
-        const site = clean(it.rltSite);
+        const site = original(it.rltSite);
         const contact = clean(it.cnpl);
         const deadline = clean(it.mgmDln);
         const area = clean(it.rsdAreaPamtEqltIstm);
