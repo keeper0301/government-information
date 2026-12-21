@@ -115,7 +115,7 @@ const REGION_ALIASES: Record<string, RegionTag> = {
 export function extractRegionTags(text: string | null | undefined): RegionTag[] {
   if (!text) return [];
   // 행사명과 전환 표현만 지워 같은 공고 안의 실제 대전 지역명은 남긴다.
-  const areaText = text.replace(/(?:수산|기술)대전|대전환(?=$|[^가-힣]|을|의|에|으로|사업|지원)/g, " ");
+  const areaText = text.replace(/환경기술|(?:수산|기술)대전|대전환(?=$|[^가-힣]|을|의|에|으로|사업|지원)/g, " ");
   const matches = Object.entries(REGION_ALIASES).filter(([alias]) => areaText.includes(alias));
   return [...new Set(matches.map(([, tag]) => tag))];
 }

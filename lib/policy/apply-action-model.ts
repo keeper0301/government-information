@@ -183,7 +183,23 @@ function splitMethod(method: string | null): string[] {
   return [text];
 }
 
+// 기업마당 원문에 두 기한이 명시되고 마지막 날짜가 저장값과 일치할 때만 구분한다.
+export function projectDeadlines(url: string | null, description: string | null, start: string | null, end: string | null) {
+  if (!url?.startsWith("https://www.bizinfo.go.kr/") || !description || !end) return null;
+  const pair = description.match(/(\d{4}\.\d{1,2}\.\d{1,2})\.\([월화수목금토일]\),\s*([01]\d:[0-5]\d)까지,\s*환경R&D사업화 촉진 과제의 경우\s*(\d{4}\.\d{1,2}\.\d{1,2})\.\([월화수목금토일]\),\s*([01]\d:[0-5]\d)까지/);
+  if (!pair) return null;
+  const normalize = (date: string) => date.split(".").map(part => part.padStart(2, "0")).join(".");
+  const general = normalize(pair[1]);
+  const special = normalize(pair[3]);
+  const opening = formatDotDate(start);
+  if ((opening && opening > general) || general >= special || special !== formatDotDate(end)) return null;
+  const prefix = opening ? opening + "부터 · " : "";
+  return prefix + "일반 과제 " + general + " " + pair[2] + " · 환경R&D사업화 촉진 과제 " + special + " " + pair[4];
+}
+
 function buildWhen(input: ApplyActionInput): { text: string; urgent: boolean } {
+  const periods = projectDeadlines(input.sourceUrl, input.description, input.applyStart, input.applyEnd);
+  if (periods) return { text: (input.isClosed ? "마감됨 · " : "") + periods, urgent: true };
   if (input.isClosed) {
     const end = formatDotDate(input.applyEnd);
     return { text: end ? `마감됨 · ${end}` : "마감됨", urgent: true };
