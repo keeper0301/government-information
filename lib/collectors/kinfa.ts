@@ -25,7 +25,7 @@
 
 import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
-import { financeRate } from "./fsc";
+import { financeRate, guaranteeLimit } from "./fsc";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -121,7 +121,7 @@ const collector: Collector = {
         // 숫자만 제공한 경우에만 단위를 보충하고 문장이나 이미 있는 단위는 유지한다.
         const amount = limitRaw.replace(/^최대\s*/, "");
         const loanAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount)
-          ? "최대 " + amount + "만원" : limitRaw || null;
+          ? "최대 " + amount + "만원" : guaranteeLimit(limitRaw) || null;
         const numericRate = /^\d+(?:\.\d+)?(?:\s*~\s*\d+(?:\.\d+)?)?$/.test(rate);
         const interestRate = financeRate(numericRate ? rate + "%" : rate, rateType);
         if (loanAmount) parts.push("대출한도: " + loanAmount);

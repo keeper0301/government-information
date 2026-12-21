@@ -3,10 +3,42 @@ import fsc from "@/lib/collectors/fsc";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("번호가 없는 상품도 실제 저장 주소가 중복되면 전부 보류한다", async () => {
+  const item = {basYm:"202611",finPrdNm:"같은 상품",ofrInstNm:"제공기관"};
+  vi.stubGlobal("fetch", async () => Response.json({response:{body:{totalCount:2,items:{item:[item,item]}}}}));
+  await expect(fsc.fetch({lastFetchedAt:null}).next()).rejects.toThrow(/중복/);
+});
+
+it.each([["320","최대 10000만원"],["999","최대 10000"]])("단위를 대조한 상품에만 만원을 붙인다 %s", async (snq,amount) => {
+  const item = {basYm:"202611",snq,finPrdNm:"상품",lnLmt:"최대 10000"};
+  vi.stubGlobal("fetch", async () => Response.json({response:{body:{totalCount:1,items:{item}}}}));
+  expect((await fsc.fetch({lastFetchedAt:null}).next()).value).toMatchObject({loanAmount:amount});
+});
+
+it("첫 쪽에서 기준월을 읽고 해당 월 300번째 이후의 상품도 가져온다", async () => {
+  const rows = Array.from({length:329},(_,i)=>({snq:String(i+1),finPrdNm:"상품",basYm:"202611",prdExisYn:i===1?"N":"Y"}));
+  const get = vi.fn(async (url:string) => {
+    const monthly = new URL(url).searchParams.get("basYm")==="202611";
+    return Response.json({response:{body:{items:{item:monthly?rows:rows.slice(0,1)},totalCount:monthly?329:11461}}});
+  });
+  vi.stubGlobal("fetch",get);
+  const ids = [];
+  for await (const row of fsc.fetch({lastFetchedAt:null})) ids.push(row.sourceId);
+  expect(ids).toHaveLength(328);
+  expect(ids).toContain("329");
+  expect(ids).not.toContain("2");
+  expect(get).toHaveBeenCalledTimes(2);
+});
+it.each(["202610","202611"])("월 혼입 또는 같은 번호 중복 시 첫 상품부터 보류 %s",async basYm=>{
+  const items = [{snq:"1",finPrdNm:"상품",basYm:"202611"},{snq:"1",finPrdNm:"상품",basYm}];
+  vi.stubGlobal("fetch",async()=>Response.json({response:{body:{items:{item:items},totalCount:2}}}));
+  await expect(fsc.fetch({lastFetchedAt:null}).next()).rejects.toThrow(/금융위/);
+});
+
 it("조건부 재대출 금리를 일반 금리보다 먼저 표시하지 않는다", async () => {
-  const raw = {snq:"280",finPrdNm:"불법사금융예방대출",ofrInstNm:"서민금융진흥원",
+  const raw = {basYm:"202611",snq:"280",finPrdNm:"불법사금융예방대출",ofrInstNm:"서민금융진흥원",
     irt:"4.5%",irtCtg:"일반 12.5 / 사회적배려대상자 9.9 완제자&#40;최소 6개월 이상 이용&#41; 재대출 4.5"};
-  vi.stubGlobal("fetch", async () => Response.json({response:{body:{items:{item:[raw]}}}}));
+  vi.stubGlobal("fetch", async () => Response.json({response:{body:{totalCount:1,items:{item:[raw]}}}}));
   const {value} = await fsc.fetch({lastFetchedAt:null}).next();
   if (!value) throw new Error("금융위 상품 누락");
   expect(value.interestRate).toBe("일반 연 12.5% / 사회적배려대상자 연 9.9% / 최소 6개월 이상 이용 후 완제자 재대출 연 4.5%");
@@ -15,9 +47,9 @@ it("조건부 재대출 금리를 일반 금리보다 먼저 표시하지 않는
 });
 
 it.each(["300", ""])("금융위 괄호를 복원하며 상품 번호와 원문을 보존한다 %s", async snq => {
-  const raw = { snq, finPrdNm:"보증부 서민대출&#40;햇살론&#41;", ofrInstNm:"대전신용보증재단",
+  const raw = { basYm:"202611",snq, finPrdNm:"보증부 서민대출&#40;햇살론&#41;", ofrInstNm:"대전신용보증재단",
     lnLmt:"운영자금&#40;동일기업당 2000이내&#41;", rltSite:"https://example.com/a&#40;b&#41;" };
-  vi.stubGlobal("fetch", async () => Response.json({response:{body:{items:{item:[raw]}}}}));
+  vi.stubGlobal("fetch", async () => Response.json({response:{body:{totalCount:1,items:{item:[raw]}}}}));
   const {value} = await fsc.fetch({lastFetchedAt:null}).next();
   expect(value).toMatchObject({
     sourceId:snq || raw.ofrInstNm + "-" + raw.finPrdNm, rawPayload:raw,

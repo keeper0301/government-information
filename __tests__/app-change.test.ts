@@ -76,6 +76,21 @@ it("번호가 비어 있는 중기부 옛 주소는 같은 공식 공고의 최�
 });
 
 const fakeLink = mssLink.replace("www.mss.go.kr","example.org");
+const finance = {source_code:"kinfa",source_id:"280",source:"기관",title:"대출",
+  duplicate_of_id:previousLoan.duplicate_of_id,apply_end:null,interest_rate:"기존 표시"};
+const representative = {...finance,source_code:"fsc",title:"대출 (기관)",duplicate_of_id:null,interest_rate:"대표 표시"};
+it("금융상품 이전 주소는 공개 대표본의 번호·제공기관·상품명이 모두 같아야 연결한다", async () => {
+  result.mockResolvedValueOnce({data:finance}).mockResolvedValueOnce({data:representative});
+  const response = await request("loan");
+  expect(response.status).toBe(200);
+  result.mockResolvedValueOnce({data:representative});
+  expect(await response.json()).toEqual(await (await request("loan")).json());
+});
+it.each([{source_id:"281"},{source:"다른기관"},{title:"별개 대출"},{source_code:"kinfa"},
+  {duplicate_of_id:"다른 연결"},{source_url:"https://example.org"}])("잘못된 금융상품 연결 거부 %j",async change=>{
+  result.mockReset().mockResolvedValueOnce({data:finance}).mockResolvedValueOnce({data:{...representative,...change}});
+  try {expect((await request("loan")).status).toBe(404);} finally {result.mockReset();}
+});
 it.each([
   [{source_code:"kinfa"}, {source_code:"kinfa"}],
   [{}, {source_code:"fsc"}],

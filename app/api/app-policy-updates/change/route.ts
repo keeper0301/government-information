@@ -22,6 +22,14 @@ const verified: Record<string, [string, string, string]> = {
 };
 
 type Row = Record<string, string | null>;
+// 기존 서민금융 주소에서 금융위 대표 상품 한 단계만 허용한다.
+function sameProduct(old: Row, main: Row) {
+  const link = (value: string | null) => value?.replaceAll("&gt;", ">") ?? "";
+  return main.source_code === "fsc" && main.source_id === old.source_id &&
+    !!old.source?.trim() && old.source === main.source && !!old.title?.trim() &&
+    (main.title === old.title || main.title === old.title + " (" + old.source + ")") &&
+    link(main.source_url) === link(old.source_url);
+}
 // 예전 중기부 자료는 수집 번호가 비어 있어 공식 게시판의 상세 주소에서만 번호를 확인한다.
 function mssNotice(row: Row) {
   if (row.source_code !== "mss") return null;
@@ -49,23 +57,25 @@ export async function GET(request: Request) {
     const client = createPublicClient();
     async function read(id: string) {
       const { data, error } = await client.from(loan ? "loan_programs" : "welfare_programs")
-        .select(fields + "duplicate_of_id,source_url,source_code,source_id," + (loan ? "loan_amount,interest_rate" :
+        .select(fields + "duplicate_of_id,source_url,source_code,source_id," + (loan ? "loan_amount,interest_rate,title,source" :
           "benefits,selection_criteria,serv_id,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe"))
         .eq("id", id).not("is_hidden", "is", true).maybeSingle();
       if (error) throw new Error("공고 조회 실패");
       return data as unknown as Record<string, string | null> | null;
     }
     let row = await read(match[2]);
-    // 같은 기관의 공개 대표본 한 단계만 조회한다. 제목이나 기관 첫 화면으로 연결하지 않는다.
+    // 비공개·연쇄 연결은 거절하고 전달받은 주소의 기관과 번호를 검증한다.
     if (row?.duplicate_of_id) {
       const number = loan ? mssNotice(row) : null;
-      const eligible = loan ? !!number :
+      const finance = loan && row.source_code === "kinfa" && /^[1-9]\d*$/.test(row.source_id ?? "");
+      const eligible = loan ? finance || !!number :
         row.source_code === "local-welfare" && /^WLF\d{8}$/.test(row.source_id || row.serv_id || "");
       if (!eligible) return new Response(null, { status: 404 });
       const main = await read(row.duplicate_of_id);
-      if (!main || main.duplicate_of_id || main.source_code !== row.source_code)
+      if (!main || main.duplicate_of_id || (!finance && main.source_code !== row.source_code))
         return new Response(null, { status: 404 });
-      const same = loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
+      const same = finance ? sameProduct(row, main) :
+        loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
       if (!same) return new Response(null, { status: 404 });
       row = main;
     }
