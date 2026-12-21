@@ -79,6 +79,17 @@ const fakeLink = mssLink.replace("www.mss.go.kr","example.org");
 const finance = {source_code:"kinfa",source_id:"280",source:"기관",title:"대출",
   duplicate_of_id:previousLoan.duplicate_of_id,apply_end:null,interest_rate:"기존 표시"};
 const representative = {...finance,source_code:"fsc",title:"대출 (기관)",duplicate_of_id:null,interest_rate:"대표 표시"};
+it.each([
+  ["30","99e91f0e-d402-4f64-981a-6ae4e3162eca","0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f"],
+  ["210","2ce15e43-ab55-49df-a733-745977cb629e","9ea7f695-b264-44d3-826f-3e613be3b690"]
+])("기존 공고가 연결된 %s번은 검증된 두 주소에서만 반대로 연결한다",async (source_id,id,duplicate_of_id)=>{
+  const url = "https://www.keepioo.com/api/app-policy-updates/change?path=/loan/";
+  for (const [path,source,status] of [[id,"기관",200],[id.toUpperCase(),"기관",200],[id,"다른기관",404],[duplicate_of_id,"기관",404]] as const) {
+    result.mockReset().mockResolvedValueOnce({data:{...representative,source_id,duplicate_of_id}})
+      .mockResolvedValueOnce({data:{...finance,source_id,source,duplicate_of_id:null}});
+    try { expect((await GET(new Request(url+path))).status).toBe(status); } finally { result.mockReset(); }
+  }
+});
 it("금융상품 이전 주소는 공개 대표본의 번호·제공기관·상품명이 모두 같아야 연결한다", async () => {
   result.mockResolvedValueOnce({data:finance}).mockResolvedValueOnce({data:representative});
   const response = await request("loan");

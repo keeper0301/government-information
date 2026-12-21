@@ -22,10 +22,15 @@ const verified: Record<string, [string, string, string]> = {
 };
 
 type Row = Record<string, string | null>;
-// 기존 서민금융 주소에서 금융위 대표 상품 한 단계만 허용한다.
+// 다른 공고가 이미 서민금융 주소에 연결된 두 건만 기존 대표본을 유지한다.
+const retained = new Set([
+  "30/99e91f0e-d402-4f64-981a-6ae4e3162eca/0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f",
+  "210/2ce15e43-ab55-49df-a733-745977cb629e/9ea7f695-b264-44d3-826f-3e613be3b690"
+]);
+// 서민금융과 금융위 자료의 기관·번호·제목·원문 주소를 비교한다.
 function sameProduct(old: Row, main: Row) {
   const link = (value: string | null) => value?.replaceAll("&gt;", ">") ?? "";
-  return main.source_code === "fsc" && main.source_id === old.source_id &&
+  return old.source_code === "kinfa" && main.source_code === "fsc" && main.source_id === old.source_id &&
     !!old.source?.trim() && old.source === main.source && !!old.title?.trim() &&
     (main.title === old.title || main.title === old.title + " (" + old.source + ")") &&
     link(main.source_url) === link(old.source_url);
@@ -68,13 +73,15 @@ export async function GET(request: Request) {
     if (row?.duplicate_of_id) {
       const number = loan ? mssNotice(row) : null;
       const finance = loan && row.source_code === "kinfa" && /^[1-9]\d*$/.test(row.source_id ?? "");
-      const eligible = loan ? finance || !!number :
+      const reverse = loan && row.source_code === "fsc" &&
+        retained.has([row.source_id, match[2].toLowerCase(), row.duplicate_of_id].join("/"));
+      const eligible = loan ? finance || reverse || !!number :
         row.source_code === "local-welfare" && /^WLF\d{8}$/.test(row.source_id || row.serv_id || "");
       if (!eligible) return new Response(null, { status: 404 });
       const main = await read(row.duplicate_of_id);
-      if (!main || main.duplicate_of_id || (!finance && main.source_code !== row.source_code))
+      if (!main || main.duplicate_of_id || (!finance && !reverse && main.source_code !== row.source_code))
         return new Response(null, { status: 404 });
-      const same = finance ? sameProduct(row, main) :
+      const same = reverse ? sameProduct(main, row) : finance ? sameProduct(row, main) :
         loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
       if (!same) return new Response(null, { status: 404 });
       row = main;
