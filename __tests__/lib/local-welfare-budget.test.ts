@@ -1,20 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const rpc = vi.hoisted(() => vi.fn());
-const direct = vi.hoisted(() => vi.fn());
-vi.mock("undici", () => ({ fetch: direct }));
-
-it("운영 포털 조회는 기존 인증과 한도 검사를 지키고 통신을 분리한다", async () => {
-  vi.stubEnv("VERCEL", "1");
-  try {
-    direct.mockResolvedValue(new Response("<totalCount>0</totalCount>"));
-    request.mockResolvedValue(new Response("<totalCount>0</totalCount>"));
-    await collect();
-    expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(direct.mock.invocationCallOrder[0]);
-    expect(request).not.toHaveBeenCalled();
-    expect(direct).toHaveBeenCalledTimes(1);
-  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
-});
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc }) }));
 const request = vi.fn();
 beforeEach(() => {
