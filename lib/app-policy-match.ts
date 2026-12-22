@@ -28,10 +28,20 @@ function businessOnly(card: PolicyCard) {
   return ["중소기업", "창업벤처", "소상공인", "기업"].includes(card.target?.trim() ?? "");
 }
 
+// 재수집 전의 두 행사만 공식 지역 목록으로 보완합니다. 인천이 포함된 다른 공고는 건드리지 않습니다.
+const reviewedEvents = new Set([
+  "c81c38c8-37bb-4a32-a36a-9b92a34d2f67",
+  "ffbfe4cc-1ac6-4f1f-8ec5-316234c24ae5",
+]);
+
 // 점수는 탐색 순서에만 사용합니다. 지원 자격이나 실제 수급 가능성은 판정하지 않습니다.
 export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: string) {
   const patterns = selected.지역 ? getRegionMatchPatterns(selected.지역) : [];
-  return cards.filter(card => {
+  // 원본 카드를 바꾸지 않고 화면의 지역명과 추천 이유에도 같은 범위를 사용합니다.
+  return cards.map(card => {
+    if (card.region !== "전국" || !reviewedEvents.has(card.id) || !card.title.startsWith("[비수도권]")) return card;
+    return { ...card, region: "부산,대구,전남광주통합특별시,대전,울산,세종,강원,충북,충남,전북,경북,경남,제주" };
+  }).filter(card => {
     if (card.apply_end && card.apply_end.slice(0, 10) < today) return false;
     if (selected.분야 && selected.분야 !== card.category) return false;
     // 청년기업 등 사업자 공고는 연령만으로 개인 추천에 포함하지 않습니다.

@@ -28,3 +28,16 @@ it.each([null, {...detail,serv_id:"WLF00005513"}, {...detail,apply_end:"2027-02-
   single.mockReset().mockResolvedValueOnce({data:old}).mockResolvedValueOnce({data});
   expect(await readPublicProgram(old.id)).toEqual(old);
 });
+
+const notice = { ...old, source_code:"bizinfo", source_id:"PBLN_123", duplicate_of_id:null,
+  apply_method:null, raw_payload:{pblancId:"PBLN_123",reqstMthPapersCn:"방문, 이메일, 팩스 접수"} };
+it("기업마당 신청 안내만 보완하고 기존 주소와 기한을 지킨다", async () => {
+  single.mockReset().mockResolvedValueOnce({data:notice});
+  expect(await readPublicProgram(notice.id)).toEqual({...notice,apply_method:"방문, 이메일, 팩스 접수"});
+});
+it.each([{apply_method:"직접 검수"}, {source_id:"다른 공고"}, {policy_guidance:{status:"approved"}},
+  {raw_payload:{pblancId:"PBLN_123",reqstMthPapersCn:{}}}])("기존 검수값과 불일치 원자료 보호 %j", async extra => {
+  const data={...notice,...extra};
+  single.mockReset().mockResolvedValueOnce({data});
+  expect(await readPublicProgram(data.id)).toEqual(data);
+});

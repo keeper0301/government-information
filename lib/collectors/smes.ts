@@ -1,8 +1,21 @@
 import type { Collector } from "./index";
 import { fetchWithTimeout } from "./index";
 import { parsePeriod } from "./bizinfo-items";
-import { extractBenefitTags, extractRegionTags } from "@/lib/tags/taxonomy";
+import { extractBenefitTags, extractRegionTags, REGION_TAGS, type RegionTag } from "@/lib/tags/taxonomy";
 import { stripHtmlTags } from "@/lib/utils";
+
+// 행사 장소가 전국이어도 신청 대상은 공고의 지역 표기를 따릅니다.
+function eventArea(title: string, area: unknown, hashtags: unknown) {
+  const region = typeof area === "string" ? area.trim() : "";
+  if (!title.startsWith("[비수도권]") || (region && region !== "전국"))
+    return { region: region || "지역 확인 필요", regionTags: extractRegionTags(region) };
+  const tags = typeof hashtags === "string" ? hashtags.split(",") : [];
+  const regions = tags.map(tag => tag.trim().replace(/^#/, ""))
+    .map(tag => tag === "전남광주" ? "전남광주통합특별시" : tag)
+    .filter((tag): tag is RegionTag => tag !== "전국" && REGION_TAGS.some(name => name === tag));
+  const regionTags = [...new Set(regions)];
+  return { region: regionTags.join(",") || "지역 확인 필요", regionTags };
+}
 
 // 기업마당 행사 전용 목록. 중기부 사업공고를 다시 저장하지 않는다.
 const collector: Collector = {
@@ -40,7 +53,7 @@ const collector: Collector = {
         table: "welfare", sourceCode: "smes", sourceId: event.eventInfoId,
         title, category: event.eventInfoTyNm || "행사",
         source: event.originEngnNm || "기업마당", description: stripHtmlTags(event.nttCn || ""),
-        region: event.areaNm || "지역 확인 필요", regionTags: extractRegionTags(event.areaNm),
+        ...eventArea(title, event.areaNm, event.hashtags),
         benefitTags: extractBenefitTags(title), sourceUrl: detail.href, applyUrl: detail.href,
         publishedAt, applyStart: inconsistent ? null : start, applyEnd: inconsistent ? null : end,
         rawPayload: event,

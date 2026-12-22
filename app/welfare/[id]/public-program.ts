@@ -6,6 +6,7 @@ import { getPublishedGuide, type EvidenceProgram } from "@/lib/policy/evidence-g
 import { isPolicySearchPublic } from "@/lib/search-publication";
 import type { Metadata } from "next";
 import { verifiedClosure } from "@/lib/policy/verified-closure";
+import { noticeMethod } from "@/lib/collectors/bizinfo-items";
 import { legacyPeriod } from "@/lib/app-policy-period";
 
 export async function readPublicProgram(id: string) {
@@ -36,6 +37,11 @@ export async function readPublicProgram(id: string) {
   // 공식 종료일을 알 수 없으므로 옛 예정일을 다시 채우지 않습니다.
   if (data && verifiedClosure(id, data.source_code, data.source_id))
     return { ...data, apply_start: null, apply_end: null };
+  // 이미 검수한 설명의 비교 기준은 유지하고 원자료가 확실한 빈 항목만 채웁니다.
+  if (data?.source_code === "bizinfo" && !data.apply_method && !data.policy_guidance) {
+    const method = noticeMethod(data.raw_payload, data.source_id);
+    if (method) data = { ...data, apply_method: method };
+  }
   if (!data || data.apply_start !== null || data.apply_end !== null) return data;
   // 공고 원자료는 서버에서만 읽고 상세 화면과 검색 설명에 동일한 날짜를 쓴다.
   const dates = legacyPeriod(data.source_code, data.raw_payload?.reqstDt, data.raw_payload?.reqstBeginEndDe);

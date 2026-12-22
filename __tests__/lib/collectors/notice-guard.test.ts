@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import employment from "@/lib/collectors/employment";
+import bizinfo from "@/lib/collectors/bizinfo";
 import smes from "@/lib/collectors/smes";
 import kinfa from "@/lib/collectors/kinfa";
 import { financeDuplicates } from "@/lib/collectors/notice-guard";
@@ -124,4 +125,25 @@ it("다른 출처의 동일 공고와 배치 내 중복은 건너뛰고 다른 �
     {sourceCode:"kstartup",enabled:()=>true,label:"창업",async *fetch(){yield row;yield next;yield next;}});
   expect(result).toMatchObject({collected:1,skipped:2,errors:0});
   expect(upsert.mock.calls[0]).toEqual([[expect.objectContaining({source_id:"8"})],expect.anything()]);
+});
+
+it.each([
+  ["[비수도권] 교육", "부산,대구,전남광주,교육", "부산,대구,전남광주통합특별시"],
+  ["[비수도권] 교육", "인천,대구,교육", "인천,대구"],
+  ["[전국] 수도권 설명회", "서울,교육", "전국"],
+  ["[비수도권] 교육", "교육", "지역 확인 필요"],
+])("행사 대상은 제목과 명시된 지역을 함께 확인한다 %s %s", async (nttNm, hashtags, region) => {
+  vi.stubEnv("BIZINFO_API_KEY", "시험");
+  vi.stubGlobal("fetch", async () => Response.json({jsonArray:[{
+    eventInfoId:"EVEN_123", nttNm, hashtags, areaNm:"전국", bizinfoUrl:"/view.do?eventInfoId=EVEN_123",
+  }]}));
+  expect((await smes.fetch(opts).next()).value).toMatchObject({region});
+});
+
+it("기업마당 신규 수집 시 접수 방법과 원문을 함께 보존한다", async () => {
+  const original = {pblancId:"PBLN_123", pblancNm:"안심식당 공고", reqstMthPapersCn:"방문, 이메일, 팩스 접수<br>팩스 후 전화"};
+  vi.stubGlobal("fetch", async () => Response.json({jsonArray:[original]}));
+  expect((await bizinfo.fetch(opts).next()).value).toMatchObject({
+    sourceId:original.pblancId, applyMethod:"방문, 이메일, 팩스 접수\n팩스 후 전화", rawPayload:original,
+  });
 });

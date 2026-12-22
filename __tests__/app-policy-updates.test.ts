@@ -1,4 +1,5 @@
 import { it, expect, vi, beforeEach } from "vitest";
+import { rankPolicies } from "@/lib/app-policy-match";
 import { GET } from "@/app/api/app-policy-updates/route";
 import { policyPool } from "@/lib/app-policy-pool";
 
@@ -64,4 +65,22 @@ it("수집처 확인 실패는 다음 검사에서 재시도한다", async () =>
   vi.mocked(policyPool).mockResolvedValue({ today:"2026-12-15", cards:[sample] });
   sources.mockResolvedValueOnce({error:{message:"조회 실패"}});
   expect((await read()).status).toBe(503);
+});
+
+it.each([
+  ["c81c38c8-37bb-4a32-a36a-9b92a34d2f67", "[비수도권] 2026년 메인비즈 현장방문 맞춤 코칭 안내"],
+  ["ffbfe4cc-1ac6-4f1f-8ec5-316234c24ae5", "[비수도권] 2026년 재직자 AI 실무 교육 안내 및 교육생 모집"],
+])("전국 표시가 잘못된 행사는 수도권에 알리지 않는다 %s", async (id, title) => {
+  const card = { ...sample, id, title, region: "전국", apply_end: "2026-12-31" };
+  vi.mocked(policyPool).mockResolvedValue({today:"2026-12-15",cards:[card]});
+  for (const region of ["서울","경기","인천","전국"]) {
+    expect((await (await read("region="+region)).json()).latest).toBeNull();
+  }
+  expect((await (await read("region=부산")).json()).latest.title).toBe(title);
+  const [item] = rankPolicies([card], {지역:"부산"}, "2026-12-15");
+  expect(item.reasons).toEqual(["부산"]);
+  expect(item.card.region).not.toBe("전국");
+  expect(card.region).toBe("전국");
+  card.region = "인천,부산";
+  expect((await (await read("region=인천")).json()).latest.title).toBe(title);
 });
