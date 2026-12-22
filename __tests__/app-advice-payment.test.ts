@@ -9,6 +9,31 @@ vi.mock("@/lib/llm/gemini-news", () => ({ callGeminiNews: vi.fn() }));
 const rent = "youth-rent-checklist-2026";
 const slug = "geunjang-earned-income-tax-credit-check";
 
+it.each(["입금 날짜 알려줘", "지급 날짜는?", "언제 들어와요?", "언제쯤 나와요?", "얼마 만에 들어와요?",
+  "선정 결과 나온 후 언제 입금돼요?", "선정되면 언제 나와요?", "서류 제출 후 언제 입금되나요?",
+  "심사 결과 확인 후 언제 받아요?", "서류 제출 후 언제 들어와요?", "서류 제출 후 언제 받아요?"])("두 사업의 지급 질문을 구분한다 %s", text => {
+  expect(questionTopic("근로장려금 " + text)).toEqual({ slug, kind: 7 });
+  expect(questionTopic("청년월세 " + text)).toEqual({ slug: rent, kind: 7 });
+});
+
+it.each(["선정 결과 언제 나오나요?", "심사 결과 언제 나와요?", "언제 발표되나요?", "결과 발표일은?"])(
+  "결과 발표에 신청 기한이나 입금일을 안내하지 않는다 %s", text => {
+    for (const name of ["근로장려금", "청년월세"]) {
+      const topic = questionTopic(name + " " + text)!;
+      expect(topic.kind).toBe(9);
+      expect(allowedTopic(topic.slug, topic.kind)).toBe(false);
+    }
+  });
+
+it("입금 날짜 증빙과 신청 날짜를 지급일로 오인하지 않는다", () => {
+  expect(questionTopic("청년월세 입금 날짜 증빙 서류")).toEqual({ slug: rent, kind: 1 });
+  expect(questionTopic("근로장려금 입금 날짜 증빙 서류")).toEqual({ slug, kind: 1 });
+  expect(questionTopic("청년월세 신청 날짜 알려줘")).toEqual({ slug: rent, kind: 3 });
+  expect(questionTopic("근로장려금 신청 날짜 기준 소득은?")).toEqual({ slug, kind: 0 });
+  expect(questionTopic("청년월세 신청 언제 받아요?")).toEqual({ slug: rent, kind: 3 });
+  expect(questionTopic("청년월세 제출 후 입금 날짜 증빙 서류")).toEqual({ slug: rent, kind: 1 });
+});
+
 it.each(["지급일", "입금은 언제 돼요?", "지급 시기", "언제 받나요?", "언제 지급되나요?", "기한 후 신청했는데 언제 들어오나요?"])(
   "근로장려금 %s 질문은 신청 기한과 구분한다", q => {
     expect(questionTopic("근로장려금 " + q)).toEqual({ slug, kind: 7 });
