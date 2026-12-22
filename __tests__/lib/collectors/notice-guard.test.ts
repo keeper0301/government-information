@@ -16,6 +16,20 @@ it("타 기관의 같은 번호·상품·제공처만 보류한다", async () =>
   const held = await financeDuplicates({from:()=>table} as never,"kinfa",items);
   expect([...held]).toEqual(["1"]);
 });
+it.each(["kinfa","fsc"])("편집된 제목도 기관·상품번호·원제목이 일치할 때만 중복 보류한다 %s",async sourceCode=>{
+  const source = "세종신용보증재단";
+  const original_title = "세종특별자치시 소상공인 자금";
+  const saved = {source_id:"191",source,original_title,title:"세종 소상공인 운영자금 최대 7,000만원 보증대출"};
+  const candidate = {...row,table:"loan" as const,sourceCode,source,sourceId:"191",
+    title:sourceCode==="kinfa" ? original_title : original_title+" ("+source+")"};
+  for (const [change,expected] of [[{},true],[{source:"다른 기관"},false],[{source_id:"190"},false],
+    [{original_title:"다른 자금"},false],[{original_title:null},false],[{original_title:{}},false]] as const) {
+    const table = {select:()=>table,eq:()=>table,in:async()=>({data:[{...saved,...change}]})};
+    const held = await financeDuplicates({from:()=>table} as never,sourceCode,[candidate]);
+    expect(held.has("191")).toBe(expected);
+  }
+});
+
 it("금융위에서 먼저 조회해도 서민금융 상품을 새로 만들지 않는다", async () => {
   const table = {select:()=>table,eq:()=>table,in:async()=>({data:[{source_id:"7",source:"은행",title:"상품"}]})};
   const item = {...row,table:"loan" as const,sourceCode:"fsc",source:"은행",title:"상품 (은행)"};

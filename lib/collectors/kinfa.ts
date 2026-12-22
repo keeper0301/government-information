@@ -4,7 +4,6 @@
 // 엔드포인트: https://apis.data.go.kr/B553701/LoanProductSearchingInfo/
 //            LoanProductSearchingInfo/getLoanProductSearchingInfo
 // 응답: XML (기본)
-// 총 325건 내외
 //
 // 핵심 필드 (소문자):
 //   finprdnm   → 상품명
@@ -62,7 +61,8 @@ const collector: Collector = {
   enabled: () => !!KEY,
 
   async *fetch() {
-    const PER_PAGE = 100;
+    // 포털이 두 번째 쪽부터 요청 개수보다 많이 돌려주는 경우가 있어 한 번에 조회한다.
+    let pageSize = 500;
     // 한 쪽이라도 실패하면 기존 상품이 일부만 갱신되지 않게 저장 전에 모두 확인한다.
     const pending = new Map<string, CollectedItem>();
     const MAX_PAGES = 10;
@@ -74,13 +74,12 @@ const collector: Collector = {
       const params = new URLSearchParams({
         serviceKey: KEY,
         pageNo: String(page),
-        numOfRows: String(PER_PAGE),
+        numOfRows: String(pageSize),
       });
 
-      // 통신 실패와 제공기관 시간 초과를 합쳐 한 번만 재시도한다.
       const xml = (await portalPage(`${API}?${params}`, page, undefined, deadline)).xml();
       const count = parseXmlTag(xml, "totalCount");
-      if (!/^\d+$/.test(count) || Number(count) > MAX_PAGES * PER_PAGE) throw new Error("서민금융 전체 건수 오류");
+      if (!/^\d+$/.test(count) || Number(count) > 1000) throw new Error("서민금융 전체 건수 오류");
       total ??= Number(count);
       if (total !== Number(count)) throw new Error("서민금융 조회 중 건수 변경");
 
@@ -93,9 +92,8 @@ const collector: Collector = {
         const block = m[1];
 
         const title = parseXmlTag(block, "finprdnm").trim();
-        if (!title) continue;
-
-        const seq = parseXmlTag(block, "seq") || "";
+        const seq = parseXmlTag(block, "seq");
+        if (!title || !/^\d+$/.test(seq) || pending.has(seq)) throw new Error("서민금융 상품 누락 또는 중복");
         const limitRaw = clean(parseXmlTag(block, "lnlmt"));
         const rate = clean(parseXmlTag(block, "irt"));
         const rateType = clean(parseXmlTag(block, "irtCtg"));
@@ -111,7 +109,6 @@ const collector: Collector = {
         const area = clean(parseXmlTag(block, "rsdAreaPamtEqltIstm"));
 
         const agency = provider || handler || "서민금융진흥원";
-        const sourceId = seq || `${agency}-${title}`.slice(0, 120);
 
         // 본문 빌드
         const parts: string[] = [];
@@ -158,9 +155,9 @@ const collector: Collector = {
           ? `문의: ${contact}`
           : null;
 
-        const item: CollectedItem = {
+        pending.set(seq, {
           sourceCode: "kinfa",
-          sourceId,
+          sourceId: seq,
           table: "loan",
           title,
           category: "금융",
@@ -184,15 +181,16 @@ const collector: Collector = {
           benefitTags: Array.from(new Set(["금융", ...extractBenefitTags(textBlob)])),
           householdTags: extractHouseholdTags(textBlob),
           rawPayload: { seq, title, provider, handler, rate, limitRaw },
-        };
-
-        pending.set(sourceId, item);
+        });
       }
 
-      if (pending.size !== Math.min(total, page * PER_PAGE) || itemsOnPage > PER_PAGE)
+      // 제공처가 첫 쪽 분량을 제한하면 그 크기로 계속 읽고 마지막까지 건수를 대조한다.
+      if (page === 1 && itemsOnPage > 0 && itemsOnPage < total && itemsOnPage < pageSize) pageSize = itemsOnPage;
+      if (pending.size !== Math.min(total, page * pageSize) || itemsOnPage > pageSize)
         throw new Error("서민금융 상품 누락 또는 중복");
       if (pending.size === total) break;
     }
+    if (pending.size !== total) throw new Error("서민금융 전체 건수 불일치");
     yield* pending.values();
   },
 };
