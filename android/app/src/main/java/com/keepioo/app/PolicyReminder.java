@@ -67,16 +67,18 @@ public final class PolicyReminder extends BroadcastReceiver {
         return store(context).getLong("예약번호:" + address, 0L);
     }
 
-    // 이미 예약한 날짜가 새 공고와 다르면 알림을 해제합니다.
-    static void checkChange(Context context, String address, org.json.JSONObject data) {
+    // 기존 예약만 이동합니다. 사용자가 꺼 둔 알림은 새로 만들지 않습니다.
+    static String checkChange(Context context, String address, org.json.JSONObject data) {
         String enabled = enabledDate(context, address);
-        if (enabled == null) return;
         String date = data.isNull("deadline") ? null : data.optString("deadline");
-        if (!ReminderWindow.verifiedClosure(address, enabled)
-            && ReminderWindow.canUseDate(enabled, date, data.optBoolean("closed"))) return;
+        boolean closed = data.optBoolean("closed") || ReminderWindow.verifiedClosure(address, enabled);
+        var action = ReminderWindow.action(enabled, date, closed);
+        if (action == ReminderWindow.Action.KEEP) return null;
+        if (action == ReminderWindow.Action.MOVE && schedule(context, address, date))
+            return "마감 알림을 " + date + " 전날로 변경했습니다.";
+        // 이미 알림 시각이 지난 경우에도 옛 날짜로 보내지 않습니다.
         cancel(context, address);
-        android.widget.Toast.makeText(context, "정책 일정이 바뀌어 기존 마감 알림을 취소했습니다.",
-            android.widget.Toast.LENGTH_LONG).show();
+        return "마감일 변경으로 기존 알림 취소";
     }
 
     // 권한 요청 후나 앱 업데이트 이후에도 저장함의 최신 신청 상태를 다시 읽습니다.

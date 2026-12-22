@@ -80,14 +80,14 @@ final class SavedPolicyShelf {
     }
     void updateDetails(String address, JSONObject data) {
         if (!contains(address)) return;
-        PolicyReminder.checkChange(activity, address, data);
+        String message = data.optBoolean("unavailable") ? null : PolicyReminder.checkChange(activity, address, data);
+        if (message != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
         if (data.toString().equals(details.getString(address, null))) return;
         details.edit().putString(address, data.toString()).apply();
         if (view.getVisibility() != View.VISIBLE) PolicyWidget.refresh(activity);
     }
     void markUnavailable(String address) {
-        if (!contains(address)) return;
-        try { updateDetails(address, new JSONObject().put("unavailable", true)); }
+        try { updateDetails(address, facts(address).put("unavailable", true)); }
         catch (org.json.JSONException ignored) { /* 저장 자료의 제목과 주소는 유지합니다. */ }
     }
     void refresh() { refresh(null); }

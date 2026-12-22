@@ -90,3 +90,16 @@ it("사업 번호가 같아도 사업명이 바뀐 경우 최신 명칭을 옛 �
   ]);
   expect((await policyPool("", "")).cards.map(row => row.id)).toEqual(["최근"]);
 });
+it.each([true,false])("지난 행사를 제외하고 행사일을 접수일로 쓰지 않는다 %s",async latest=>{
+  const event = {source_code:"smes",apply_start:null,apply_end:null};
+  rows.mockReturnValueOnce([
+    {...event,id:"past",event_period:"20201001 ~ 20201002"},
+    {...event,id:"invalid",event_period:"20200230 ~ 20200230"},
+    {...event,id:"future",event_period:"20990101 ~ 20990202"},
+    {...event,id:"other",source_code:"bizinfo",event_period:"20201001 ~ 20201002"}
+  ]);
+  const {cards}=await policyPool("전국","",latest);
+  expect(cards.map(c=>c.id)).toEqual(["invalid","future","other"]);
+  expect(cards[1].apply_end).toBeNull();
+  expect(cards[1]).not.toHaveProperty("event_period");
+});

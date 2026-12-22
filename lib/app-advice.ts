@@ -7,6 +7,20 @@ import { createClient } from "./supabase/server";
 import { checkAndConsumeAiQuota } from "./quota";
 import { callGeminiNews } from "./llm/gemini-news";
 
+// 안내가 검수된 귀속연도만 판정하고 다음 연도 일정은 추측하지 않습니다.
+function earnedIncomePeriod() {
+  const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  if (day >= "2026-05-01" && day <= "2026-06-01") return "2025년 귀속 정기 신청 기간입니다.";
+  if (day >= "2026-06-02" && day <= "2026-12-01")
+    return "2025년 귀속 기한 후 신청 기간입니다." + (day >= "2026-09-01" && day <= "2026-09-15"
+      ? " 근로소득만 있다면 2026년 상반기분도 신청할 수 있습니다." : "");
+  if (day >= "2027-03-01" && day <= "2027-03-15")
+    return "2026년 하반기분 반기 신청 기간입니다. 근로소득만 있는 경우에 해당합니다.";
+  if (day > "2026-12-01" && day < "2027-03-01")
+    return "2025년 귀속 신청은 마감됐습니다. 2026년 하반기분 반기 신청은 2027년 3월 1일부터입니다.";
+  return "아래 일정만으로 현재 접수 여부를 판단할 수 없습니다. 국세청 최신 안내를 확인하세요.";
+}
+
 async function pickFact(title: string, kind: number, facts: string[]) {
   if (process.env.KEEPIO_APP_ADVICE_AI !== "enabled" || !process.env.GEMINI_API_KEY || !facts.length) return -1;
   try {
@@ -31,6 +45,15 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
   const { published, evidence } = getGuidePublication(guide);
   if (!published || !evidence) return null;
   const closed = evidence.status === "closed";
+  if (slug === "geunjang-earned-income-tax-credit-check" && !closed && kind === 8) {
+    return { slug, closed, title: "근로장려금 기한 후 신청 감액", selected: null, aiAvailable: false,
+      answer: "기한 후 신청에 따른 감액은 5%입니다.",
+      related: { item: "기한 후 감액", fact: "기한 후 신청하면 해당 장려금의 95%를 지급합니다.",
+        interpretation: "가구별 최대액의 95%가 아닙니다. 재산 등 다른 감액 사유에 따라 실제 지급액은 달라질 수 있습니다." },
+      sources: [{ agency: "국세청", checkedAt: "2026-12-22", title: "근로장려금 심사 및 지급",
+        url: "https://s.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7784&mi=2453", scope: "기한 후 신청 감액 기준" }],
+    };
+  }
   if (slug === "geunjang-earned-income-tax-credit-check" && !closed && kind === 5) {
     return { slug, closed, title: "근로장려금 최대 지급액", selected: null, aiAvailable: false,
       answer: "2025년 귀속 정기분 기준입니다. 실제 지급액은 가구 유형과 총급여액 등에 따라 달라집니다.",
@@ -75,7 +98,7 @@ export async function appAdvice(slug: string, kind: number, requestAi: boolean) 
       scope: period ? "2025년 귀속 정기 및 2026년 귀속 반기 일정" : "2025년 귀속 근로장려금 기준",
     }];
     return { slug, closed, related, title: guide.title, sources, selected: null, aiAvailable: false,
-      answer: period ? "소득을 얻은 연도와 신청 유형을 먼저 구분하세요." : "다른 귀속연도에는 아래 기준을 그대로 적용하지 마세요." };
+      answer: period ? earnedIncomePeriod() : "다른 귀속연도에는 아래 기준을 그대로 적용하지 마세요." };
   }
   // 검수된 항목 제목에 질문의 근거가 있을 때만 구체적인 내용을 덧붙입니다.
   const labels = [/자격|연령|대상|중복 제한 판단/, /서류|발급 서비스|증빙/, /신청 방법|안내 경로|신청 경로|직접·대리대출/, /기간|마감|기한/];
