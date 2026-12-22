@@ -56,7 +56,7 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
     expect(host.textContent).toContain("특정 사업의 중복 수급 기준을 확인한 자료는 아닙니다");
     expect(host.querySelector('a[href^="https://www.bokjiro.go.kr/"]')).toBeTruthy();
     expect(host.textContent).toContain("기수혜자 제외·동일 비용·지원액 차감");
-    for (const question of ["청년월세 언제 입금되나요", "청년 월세 지급일은?"]) {
+    for (const question of ["청년월세 언제 입금되나요", "청년 월세 지급일은?", "청년월세 언제 들어와요?"]) {
       await act(async () => {
         set.call(input, question);
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -65,6 +65,21 @@ it("지난 모집 안내를 서류보다 먼저 표시하고 유료 상담을 �
       expect(host.textContent).toContain("개인별 입금일");
       expect(host.textContent).not.toMatch(/마감된 모집|국세청|상담 1회 사용/);
       expect(host.querySelector('a[href*="bokjiro.go.kr"]')).toBeTruthy();
+    }
+    for (const question of ["근로장려금 언제 들어와요?", "근로장려금 언제 나와요?", "근로장려금 입금 날짜 알려줘",
+      "청년월세 선정 결과 언제 나오나요?", "근로장려금 심사 결과 언제 나와요?"]) {
+      await act(async () => {
+        set.call(input, question);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => host.querySelector("button")!.click());
+      if (question.includes("결과")) {
+        expect(host.textContent).toContain("공개 검수가 끝난 안내가 없습니다");
+        expect(host.textContent).not.toMatch(/개인별 입금일|신청 기간|마감된 모집|상담 1회 사용/);
+      } else {
+        expect(host.textContent).toContain("근로장려금 지급 시기");
+        expect(host.querySelector('a[href*="nts.go.kr"]')).toBeTruthy();
+      }
     }
     for (const question of ["청년월세 청주지원", "청년월세 추가 공고", "수원거주자 청년월세", "서울시 청년월세 서류", "전주시 청년 월세 마감", "2027년 청년월세 신청", "내년 청년 월세 서류", "청년 월세 2차", "제3차 청년월세", "전주 청년월세 서류", "청년월세 수원 신청", "청년 월세 2회차",
       "수원에서 청년월세 신청 가능해요?", "전주에 사는데 청년 월세 언제 신청하나요?", "청년월세 성남은 마감인가요?"]) {
