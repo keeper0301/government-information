@@ -10,6 +10,22 @@ function stamp(...values: unknown[]) {
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
+// 이미 저장한 알림 비교값을 유지하도록 확인된 표기만 과거 문자열로 환산합니다.
+// 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
+function loanStamp(row: Row) {
+  let amount = row.loan_amount, rate = row.interest_rate;
+  const key = row.source_code + "/" + row.source_id;
+  if (key === "kinfa/305" && amount === "운영자금 최대 2000만원, 창업자금 5000만원")
+    amount = "최대 운영자금 최대 2000, 창업자금 5000만원";
+  if (key === "kinfa/318") {
+    if (amount === "학자금 1000만원, 그 외 1500만원") amount = "최대 학자금 1000, 그 외 1500만원";
+    if (rate === "학자금 2%, 그 외 4%") rate = "학자금 2, 그 외 4%";
+  }
+  if ((key === "fsc/264" || key === "kinfa/264") && rate === "4.18% 이상 (변동금리)")
+    rate = "4.18~% (변동금리)";
+  return stamp(amount, rate);
+}
+
 // 번호가 바뀐 경우 직접 확인한 옛 번호, 대표 번호, 현재 원문과 대표 주소를 함께 대조한다.
 const verified: Record<string, [string, string, string]> = {
   WLF00006363: ["WLF00003704", "WLF00006363", "89d4f827-a38f-4069-84ff-be706d9d7459"],
@@ -110,7 +126,7 @@ export async function GET(request: Request) {
       deadline: closed ? null : dates.apply_end || null,
       ...(closed ? { closed: true } : {}),
       schedule: closed ? stamp("조기 마감") : stamp(dates.apply_start, dates.apply_end),
-      amount: loan ? stamp(row.loan_amount, row.interest_rate) : stamp(row.benefits),
+      amount: loan ? loanStamp(row) : stamp(row.benefits),
       conditions: stamp(row.target, row.eligibility, row.selection_criteria, row.required_documents),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch { return new Response(null, { status: 503 }); }

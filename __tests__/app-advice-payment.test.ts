@@ -43,7 +43,8 @@ it("근로장려금 지급액은 가구별 한도와 국세청 근거로 답한�
 it("신청일과 다른 정책에는 지급 안내를 붙이지 않는다", () => {
   expect(questionTopic("근로장려금 언제까지 신청하나요?")).toEqual({ slug, kind: 3 });
   expect(allowedTopic("youth-rent-checklist-2026", 7)).toBe(false);
-  expect(allowedTopic(slug, 8)).toBe(false);
+  expect(allowedTopic(slug, 8)).toBe(true);
+  expect(allowedTopic(slug, 9)).toBe(false);
 });
 
 it("신청 유형별 지급 기한과 심사 조회를 국세청 근거와 함께 안내한다", async () => {
@@ -51,4 +52,25 @@ it("신청 유형별 지급 기한과 심사 조회를 국세청 근거와 함�
   expect(result?.related?.fact).toContain("4개월");
   expect(result?.related?.interpretation).toContain("심사진행상황");
   expect(result?.sources[0].url).toContain("nts.go.kr");
+});
+it.each(["지원 기간은 언제까지인가요?", "몇 달 동안 지원하나요?"])("월세 지원 기간 %s", q=>{
+  expect(questionTopic("청년월세 "+q)).toEqual({slug:rent,kind:5});
+});
+it.each(["지금 신청 가능한가요?", "아직 접수 중인가요?", "지금 신청해도 되나요?"])("현재 접수 상태 %s",q=>{
+  expect(questionTopic("근로장려금 "+q)).toEqual({slug,kind:3});
+  expect(questionTopic("청년월세 "+q)).toEqual({slug:rent,kind:3});
+});
+it("기한 후 감액과 지급일을 분리한다",async()=>{
+  expect(questionTopic("근로장려금 기한 후 신청하면 얼마나 깎이나요?")).toEqual({slug,kind:8});
+  expect(allowedTopic(rent,8)).toBe(false);
+  expect((await appAdvice(slug,8,false))?.related?.fact).toContain("95%");
+});
+it("접수 상태는 한국 날짜로 판단한다", async()=>{
+  const clock = vi.spyOn(Date, "now");
+  try {
+    clock.mockReturnValue(Date.parse("2026-12-01T14:59:59Z"));
+    expect((await appAdvice(slug,3,false))?.answer).toContain("기한 후 신청 기간입니다");
+    clock.mockReturnValue(Date.parse("2026-12-01T15:00:00Z"));
+    expect((await appAdvice(slug,3,false))?.answer).toContain("마감");
+  } finally {clock.mockRestore()}
 });

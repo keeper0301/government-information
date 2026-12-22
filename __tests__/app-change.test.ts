@@ -21,9 +21,7 @@ it("공백은 무시하고 금액과 일정 및 조건을 따로 비교한다", 
   result.mockResolvedValueOnce({data:{target:"서울 주민", benefits:"첫 금액"}})
     .mockResolvedValueOnce({data:{target:"서울  주민", benefits:"변경 금액"}})
     .mockResolvedValueOnce({data:{target:"다른 대상", apply_end:"2027-01-01", benefits:"변경 금액"}});
-  const a = await (await request()).json();
-  const b = await (await request()).json();
-  const c = await (await request()).json();
+  const [a,b,c] = await Promise.all([request(),request(),request()].map(async res=>(await res).json()));
   expect(a.conditions).toBe(b.conditions);
   expect(a.amount).not.toBe(b.amount);
   expect(b.amount).toBe(c.amount);
@@ -113,27 +111,18 @@ it.each([{source_id:"281"},{source:"다른기관"},{title:"별개 대출"},{sour
   try {expect((await request("loan")).status).toBe(404);} finally {result.mockReset();}
 });
 it.each([
-  [{source_code:"kinfa"}, {source_code:"kinfa"}],
-  [{}, {source_code:"fsc"}],
-  [{source_id:mssNumber+"1"}, {}],
-  [{source_url:mssLink+"1"}, {}],
-  [{}, {source_url:mssLink+"1"}],
-  [{}, {source_id:mssNumber+"1"}],
-  [{}, {source_id:null}],
-  [{source_url:fakeLink}, {source_url:fakeLink}],
-  [{source_url:null}, {source_url:null}],
-  [{}, {duplicate_of_id:"다른 주소"}],
-  [{}, null],
+  [{source_code:"kinfa"}, {source_code:"kinfa"}], [{}, {source_code:"fsc"}], [{source_id:mssNumber+"1"}, {}],
+  [{source_url:mssLink+"1"}, {}], [{}, {source_url:mssLink+"1"}], [{}, {source_id:mssNumber+"1"}],
+  [{}, {source_id:null}], [{source_url:fakeLink}, {source_url:fakeLink}], [{source_url:null}, {source_url:null}],
+  [{}, {duplicate_of_id:"다른 주소"}], [{}, null],
 ] as const)("기관·원문·번호가 불확실하거나 대표 공고가 없으면 중단한다 %j %j", async (old, main) => {
   result.mockReset().mockResolvedValueOnce({data:{...previousLoan,...old}})
     .mockResolvedValueOnce({data:main && {...currentLoan,...main}});
-  try { expect((await request("loan")).status).toBe(404); }
-  finally { result.mockReset(); }
+  try { expect((await request("loan")).status).toBe(404); } finally { result.mockReset(); }
 });
 it("중기부 대표 공고 조회 오류를 공고 삭제로 판단하지 않는다", async () => {
   result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({error:true});
-  try { expect((await request("loan")).status).toBe(503); }
-  finally { result.mockReset(); }
+  try { expect((await request("loan")).status).toBe(503); } finally { result.mockReset(); }
 });
 const legacy = { source_code: "bizinfo", apply_start: null, apply_end: null,
   primary_period: null, period: "2026-12-10 ~ 2026-12-16" };
@@ -194,4 +183,18 @@ it.each([
   const current = await read("PBLN_000000000126438");
   expect(current.deadline).toBe("2026-12-31");
   expect(current.schedule).not.toBe(old.schedule);
+});
+it.each([
+  ["305","최대 운영자금 최대 2000, 창업자금 5000만원","운영자금 최대 2000만원, 창업자금 5000만원","기준금리 + 2.5%","기준금리 + 2.5%"],
+  ["318","최대 학자금 1000, 그 외 1500만원","학자금 1000만원, 그 외 1500만원","학자금 2, 그 외 4%","학자금 2%, 그 외 4%"],
+  ["264","100000만원","100000만원","4.18~% (변동금리)","4.18% 이상 (변동금리)"]
+])("금융상품 %s 표기 변경만 알림에서 제외",async(source_id,old,limit,rate,next)=>{
+  const read = async (loan_amount:string,interest_rate:string)=>{
+    result.mockResolvedValueOnce({data:{source_code:source_id==="264"?"fsc":"kinfa",source_id,loan_amount,interest_rate}});
+    return (await (await request("loan")).json()).amount;
+  };
+  const before=await read(old,rate);
+  expect(await read(limit,next)).toBe(before);
+  expect(await read(limit+" 변경",next)).not.toBe(before);
+  expect(await read(limit,next+" 변경")).not.toBe(before);
 });

@@ -22,6 +22,22 @@ final class ReminderWindow {
     }
 
     // 조회 중 저장 정보가 갱신되거나 새 날짜를 확인할 수 없으면 예약을 보존합니다.
+    static boolean canRefresh(String before, String current, String next, boolean unchanged, boolean reserved) {
+        // 실제 빈 값만 보완하고 손상된 문자열이나 기존 알림은 그대로 둡니다.
+        String old = before == null ? "" : before;
+        return unchanged && (!old.isEmpty() || !reserved)
+            && changed(old, current == null ? "" : current, next);
+    }
+
+    enum Action { KEEP, MOVE, CANCEL }
+    // 날짜를 못 읽은 경우와 확정된 마감을 구별합니다.
+    static Action action(String enabled, String date, boolean closed) {
+        if (enabled == null) return Action.KEEP;
+        if (closed) return Action.CANCEL;
+        if (ApplicationStage.calendarDay(date) < 0 || enabled.equals(date)) return Action.KEEP;
+        return Action.MOVE;
+    }
+
     static boolean changed(String before, String current, String next) {
         return before != null && before.equals(current) && !before.equals(next)
             && (before.isEmpty() || ApplicationStage.calendarDay(before) >= 0)

@@ -107,38 +107,39 @@ public final class PolicyWatchJob extends JobService {
         } finally { connection.disconnect(); }
     }
 
-    private boolean updateDeadline(String link, String saved, String next) {
+    private String updateDeadline(String link, String saved, String next) {
         String current = details().getString(link, null);
-        if (saved == null || current == null) return false;
+        if (saved == null || current == null) return null;
         try {
             JSONObject facts = new JSONObject(current);
             // 예전 저장본에는 마감일이 없거나 비어 있습니다. 확인 중 바뀐 저장본은 그대로 둡니다.
-            String old = new JSONObject(saved).optString("deadline", "");
+            JSONObject original = new JSONObject(saved);
+            String old = original.isNull("deadline") ? null : original.optString("deadline");
+            String date = facts.isNull("deadline") ? null : facts.optString("deadline");
+            String enabled = PolicyReminder.enabledDate(this, link);
             if (facts.optBoolean("closed") || facts.optBoolean("unavailable")
-                || (old.isEmpty() && (!saved.equals(current) || PolicyReminder.enabledDate(this, link) != null))
-                || !ReminderWindow.changed(old, facts.optString("deadline", ""), next)) return false;
+                || !ReminderWindow.canRefresh(old, date, next, saved.equals(current),
+                    enabled != null)) return null;
             details().edit().putString(link, facts.put("deadline", next).toString()).apply();
             PolicyWidget.refresh(this);
-            if (!old.equals(PolicyReminder.enabledDate(this, link))) return false;
-            PolicyReminder.cancel(this, link);
-            return true;
-        } catch (org.json.JSONException ignored) { return false; }
+            if (old == null || old.isEmpty() || !old.equals(PolicyReminder.enabledDate(this, link))) return null;
+            return PolicyReminder.checkChange(this, link, facts);
+        } catch (org.json.JSONException ignored) { return null; }
     }
 
     // 날짜가 비었거나 조회가 실패한 것만으로는 예약을 취소하지 않습니다.
-    private boolean closeVerified(String link, String saved) {
-        if (saved == null || !saved.equals(details().getString(link, null))) return false;
+    private String closeVerified(String link, String saved) {
+        if (saved == null || !saved.equals(details().getString(link, null))) return null;
         try {
             JSONObject facts = new JSONObject(saved);
             String deadline = facts.optString("deadline", "");
-            if (!ReminderWindow.verifiedClosure(link, deadline)) return false;
+            if (!ReminderWindow.verifiedClosure(link, deadline)) return null;
             facts.put("closed", true).put("deadline", JSONObject.NULL);
             details().edit().putString(link, facts.toString()).apply();
             PolicyWidget.refresh(this);
-            if (!deadline.equals(PolicyReminder.enabledDate(this, link))) return false;
-            PolicyReminder.cancel(this, link);
-            return true;
-        } catch (org.json.JSONException ignored) { return false; }
+            if (!deadline.equals(PolicyReminder.enabledDate(this, link))) return null;
+            return PolicyReminder.checkChange(this, link, facts);
+        } catch (org.json.JSONException ignored) { return null; }
     }
 
     private void compare(JobParameters job, String link, String before, String after, String saved, String deadline, boolean closed) {
@@ -147,13 +148,13 @@ public final class PolicyWatchJob extends JobService {
             disable(this, link);
             return;
         }
-        boolean cancelled = closed ? closeVerified(link, saved) : updateDeadline(link, saved, deadline);
-        if (before.equals(after) && !cancelled) return;
+        String reminder = closed ? closeVerified(link, saved) : updateDeadline(link, saved, deadline);
+        if (before.equals(after) && reminder == null) return;
         String[] old = before.split(":"), next = after.split(":");
-        if (old.length == 3 || cancelled) {
+        if (old.length == 3 || reminder != null) {
             var labels = new String[]{"일정", "지원 내용", "신청 조건·서류"};
             var changed = new ArrayList<String>();
-            if (cancelled) changed.add("마감일 변경으로 기존 알림 취소");
+            if (reminder != null) changed.add(reminder);
             for (int i = 0; i < labels.length && old.length == 3; i++) if (!old[i].equals(next[i])) changed.add(labels[i]);
             var manager = getSystemService(NotificationManager.class);
             var open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(link));

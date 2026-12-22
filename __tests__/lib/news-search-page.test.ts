@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EDITORIAL_NEWS } from '@/lib/editorial-news-data';
 import { searchPublishedNews } from '@/lib/news-publication/search';
+import reviews from '@/lib/news-publication/news-list-reviews-20261214.json';
+const snapshot = vi.hoisted(() => vi.fn());
+const articleRows = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc, from: () => ({select() {return this}, eq(){return this}, in: articleRows}) }) }));
 vi.mock('@/lib/news-publication/reviewed-list', () => ({
   loadReviewedListArticles: async () => { throw new Error('자동 발행 글을 공개 목록에 넣으면 안 됩니다'); },
 }));
 vi.mock('@/lib/editorial-news', async () => {
   const { EDITORIAL_NEWS } = await import('@/lib/editorial-news-data');
-  return { getPublishedNews: () => [EDITORIAL_NEWS[0]] };
+  return { getNewsSnapshot: snapshot, getPublishedNews: () => [EDITORIAL_NEWS[0]] };
 });
 
 describe('공개 뉴스 검색', () => {
@@ -29,4 +32,20 @@ describe('공개 뉴스 검색', () => {
     expect(result.page).toBe(1);
     expect(result.articles).toHaveLength(1);
   });
+});
+it('원문 검수값이 일치하는 네 편만 목록에 추가하고 변조·미승인 글은 제외한다', async () => {
+  const ids = ['148973472','148973394','148973020','148973703','148973216'];
+  const data = ids.map(source_id => ({source_id, article: {...EDITORIAL_NEWS[0], slug:'policy-brief-'+source_id,
+    automaticPublication:{checkedAt:'2026-12-14',sourceHash:'검사'}}}));
+  articleRows.mockResolvedValue({data});
+  snapshot.mockImplementation((a: {slug:keyof typeof reviews}) => reviews[a.slug]);
+  const {matchesApprovedNews} = await import('@/lib/news-publication/approved-list');
+  expect((await searchPublishedNews({})).allCount).toBe(5);
+  const first = data[0].article;
+  expect(matchesApprovedNews(first,first.slug)).toBe(true);
+  expect(matchesApprovedNews(first,data[1].article.slug)).toBe(false);
+  snapshot.mockReturnValue('수정된 본문');
+  expect((await searchPublishedNews({})).allCount).toBe(1);
+  articleRows.mockResolvedValue({error:true});
+  expect((await searchPublishedNews({})).allCount).toBe(1);
 });

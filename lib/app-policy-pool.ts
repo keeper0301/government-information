@@ -8,10 +8,11 @@ import { getRegionMatchPatterns } from "./regions";
 import { WELFARE_EXCLUDED_FILTER } from "./listing-sources";
 import { cleanPreferences, type PolicyCard } from "./app-policy-match";
 
-type Candidate = PolicyCard & { source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
+type Candidate = PolicyCard & { event_period?: string | null; source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
 
 // 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
 function publicCard({ source_code, primary_period, period, ...card }: Candidate) {
+  delete card.event_period;
   delete card.source_id;
   delete card.serv_id;
   if (card.apply_start === null && card.apply_end === null)
@@ -19,12 +20,24 @@ function publicCard({ source_code, primary_period, period, ...card }: Candidate)
   return card;
 }
 
+// 행사 종료는 추천에서만 사용합니다. 접수 종료일로 저장하거나 알림을 취소하지 않습니다.
+function pastEvent(card: Candidate, today: string) {
+  if (card.source_code !== "smes" || typeof card.event_period !== "string") return false;
+  const dates = card.event_period.trim().match(/^(20\d{6})\s*~\s*(20\d{6})$/);
+  if (!dates || dates[1] > dates[2]) return false;
+  const [start, end] = dates.slice(1).map(x => x.slice(0,4) + "-" + x.slice(4,6) + "-" + x.slice(6));
+  return end < today && [start, end].every(value => {
+    const day = new Date(value + "T00:00:00Z");
+    return Number.isFinite(day.getTime()) && day.toISOString().slice(0,10) === value;
+  });
+}
+
 // 공통 후보만 조회합니다. 개인 조건과 추천 순서는 서버로 전송하지 않습니다.
 const readPool = unstable_cache(async (region: string, category: string, today: string, latestOnly: boolean) => {
   const client = createPublicClient();
   function baseQuery(scope: string) {
     let query = client.from("welfare_programs")
-      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe")
+      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe,event_period:raw_payload->>eventBeginEndDe")
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null)
       .or("apply_end.is.null,apply_end.gte." + today);
     if (category) query = query.eq("category", category);
@@ -58,6 +71,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   }
   const unique = new Map<string, Candidate>();
   for (const card of groups.flat()) {
+    if (pastEvent(card, today)) continue;
     if (verifiedClosure(card.id, card.source_code, card.source_id)) continue;
     const code = card.serv_id || card.source_id;
     const consistent = !card.serv_id || !card.source_id || card.serv_id === card.source_id;
@@ -70,7 +84,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   }
   return [...unique.values()]
     .map(publicCard).filter(card => !card.apply_end || card.apply_end >= today);
-}, ["app-policy-pool-v9"], { revalidate: 300 });
+}, ["app-policy-pool-v10"], { revalidate: 300 });
 
 export async function policyPool(region: string, category: string, latestOnly = false) {
   const valid = cleanPreferences({ 지역: region, 분야: category });

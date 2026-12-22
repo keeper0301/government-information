@@ -4,6 +4,26 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 public class ReminderWindowTest {
+    @Test public void missingDateIsDifferentFromDamagedText() {
+        String next = "2026-12-24";
+        assertEquals(true, ReminderWindow.canRefresh("", "", next, true, false));
+        assertEquals(true, ReminderWindow.canRefresh(null, null, next, true, false));
+        assertEquals(false, ReminderWindow.canRefresh("null", "null", next, true, false));
+        assertEquals(false, ReminderWindow.canRefresh(null, null, next, true, true));
+        assertEquals(false, ReminderWindow.canRefresh(null, null, next, false, false));
+        assertEquals(false, ReminderWindow.canRefresh("2026-12-23", "2026-12-23", next, false, true));
+    }
+
+    @Test public void keepMissingAndMoveOnlyAnExistingReminder() {
+        String old = "2026-12-28", next = "2026-12-29";
+        assertEquals(ReminderWindow.Action.KEEP, ReminderWindow.action(old, null, false));
+        assertEquals(ReminderWindow.Action.KEEP, ReminderWindow.action(old, "2026-02-30", false));
+        assertEquals(ReminderWindow.Action.KEEP, ReminderWindow.action(null, next, false));
+        assertEquals(ReminderWindow.Action.KEEP, ReminderWindow.action(old, old, false));
+        assertEquals(ReminderWindow.Action.CANCEL, ReminderWindow.action(old, null, true));
+        assertEquals(ReminderWindow.Action.MOVE, ReminderWindow.action(old, next, false));
+    }
+
     @Test public void verifiedClosureOnly() {
         String link = "https://www.keepioo.com/welfare/d54ff922-f26b-44e1-bd61-36b5337d0d74";
         assertEquals(true, ReminderWindow.verifiedClosure(link, "2026-12-31"));
