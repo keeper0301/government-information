@@ -164,7 +164,10 @@ function ApplyHowSection({
 }
 
 export function ApplyActionDetail(props: Props) {
-  const model = buildApplyActionModel(props);
+  // 과거 상품은 공유 주소와 기존 알림 정보를 유지하고 신청 동작만 차단합니다.
+  const archived = props.kind === "loan" && props.title.startsWith("[과거 상품]");
+  const model = buildApplyActionModel(archived ? { ...props, applyUrl: null, isClosed: true } : props);
+  if (archived) model.summary.when = { text: "과거 상품 · 현재 신청 안내 없음", urgent: false };
   const programTable = props.kind === "welfare" ? "welfare_programs" : "loan_programs";
   // 신청 달력과 같은 마감일을 사용하고, 존재하지 않는 날짜는 예약에서 제외합니다.
   const end = props.applyEnd;
@@ -180,9 +183,9 @@ export function ApplyActionDetail(props: Props) {
     <>
       <AdminReviewStatus checkedAt={props.reviewCheckedAt} reviewedAt={props.reviewReviewedAt} />
       <span hidden data-keepio-policy-facts={JSON.stringify(appFacts)} />
-      <Suspense fallback={null}>
+      {!archived && <Suspense fallback={null}>
         <ApplyAlimtalkIntent programId={props.programId} programType={props.kind} />
-      </Suspense>
+      </Suspense>}
 
       {model.chips.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -214,7 +217,7 @@ export function ApplyActionDetail(props: Props) {
         sourceUrl={props.sourceUrl}
       />
 
-      <VisitInfoTracker
+      {!archived && <VisitInfoTracker
         active={model.route === "visit"}
         className="mb-3 rounded-2xl border border-grey-200 bg-white p-5"
         programId={props.programId}
@@ -228,7 +231,7 @@ export function ApplyActionDetail(props: Props) {
           programTable={programTable}
           sourcePage={props.sourcePage}
         />
-      </VisitInfoTracker>
+      </VisitInfoTracker>}
 
       <section className="mb-3 rounded-2xl border border-grey-200 bg-white p-5">
         <SectionTitle index={3}>믿을 수 있는 정보인가요?</SectionTitle>
@@ -257,13 +260,13 @@ export function ApplyActionDetail(props: Props) {
       )}
       <CollapsedOriginal body={model.originalBody} />
 
-      <ApplyBottomBar
+      {!archived && <ApplyBottomBar
         programId={props.programId}
         programTable={programTable}
         sourcePage={props.sourcePage}
         primary={model.primary}
         secondary={model.secondary}
-      />
+      />}
     </>
   );
 }

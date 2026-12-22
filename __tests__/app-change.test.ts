@@ -187,14 +187,14 @@ it.each([
 it.each([
   ["305","최대 운영자금 최대 2000, 창업자금 5000만원","운영자금 최대 2000만원, 창업자금 5000만원","기준금리 + 2.5%","기준금리 + 2.5%"],
   ["318","최대 학자금 1000, 그 외 1500만원","학자금 1000만원, 그 외 1500만원","학자금 2, 그 외 4%","학자금 2%, 그 외 4%"],
-  ["264","100000만원","100000만원","4.18~% (변동금리)","4.18% 이상 (변동금리)"]
-])("금융상품 %s 표기 변경만 알림에서 제외",async(source_id,old,limit,rate,next)=>{
-  const read = async (loan_amount:string,interest_rate:string)=>{
-    result.mockResolvedValueOnce({data:{source_code:source_id==="264"?"fsc":"kinfa",source_id,loan_amount,interest_rate}});
+  ["264","100000만원","100000만원","4.18~% (변동금리)","4.18% 이상 (변동금리)","fsc"],
+  ["198","1500만원","1500만원","2~4% (고정금리)","2~4%","fsc","은행동행론 (신용회복위원회)"]
+])("금융상품 %s 표기 변경만 알림에서 제외",async(source_id,old,limit,rate,next,source_code="kinfa",title="")=>{
+  const cases = [[old,rate,title],[limit,next,title],["1700만원",next,title],[limit,"2~5%",title]];
+  if (title) cases.push([limit,next,"다른 상품"]);
+  const [before, corrected, ...changes] = await Promise.all(cases.map(async ([loan_amount,interest_rate,name])=>{
+    result.mockResolvedValueOnce({data:{source_code,source_id,loan_amount,interest_rate,title:name}});
     return (await (await request("loan")).json()).amount;
-  };
-  const before=await read(old,rate);
-  expect(await read(limit,next)).toBe(before);
-  expect(await read(limit+" 변경",next)).not.toBe(before);
-  expect(await read(limit,next+" 변경")).not.toBe(before);
+  }));
+  expect([corrected === before, changes.includes(before)]).toEqual([true, false]);
 });

@@ -15,6 +15,9 @@ function stamp(...values: unknown[]) {
 function loanStamp(row: Row) {
   let amount = row.loan_amount, rate = row.interest_rate;
   const key = row.source_code + "/" + row.source_id;
+  // 은행동행론의 금리 유형 삭제만 이전 표시와 같은 값으로 비교합니다.
+  if (key === "fsc/198" && row.title === "은행동행론 (신용회복위원회)" && rate === "2~4%")
+    rate = "2~4% (고정금리)";
   if (key === "kinfa/305" && amount === "운영자금 최대 2000만원, 창업자금 5000만원")
     amount = "최대 운영자금 최대 2000, 창업자금 5000만원";
   if (key === "kinfa/318") {

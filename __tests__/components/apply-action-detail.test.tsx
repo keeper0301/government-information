@@ -16,6 +16,10 @@ vi.mock("@/lib/nav/nav-auth-state", () => ({
 }));
 
 import { ApplyActionDetail } from "@/components/policy/apply-action-detail";
+// 로그인 후 신청 처리가 실제로 화면에 포함되는지 구분합니다.
+vi.mock("@/components/policy/apply-alimtalk-intent", () => ({
+  ApplyAlimtalkIntent: () => <span data-alarm-intent="enabled" />,
+}));
 import { DetailSignupCardView } from "@/components/policy/detail-signup-card";
 import type { ApplyActionInput } from "@/lib/policy/apply-action-model";
 
@@ -46,6 +50,30 @@ const input: ApplyActionInput = {
 };
 
 describe("ApplyActionDetail", () => {
+  const loan = { ...input, kind: "loan" as const, source: "서민금융진흥원", sourceUrl: null,
+    programId: "d57d3370-d240-445e-871b-d3bbfac0efcc", sourcePage: "/loan/d57d3370-d240-445e-871b-d3bbfac0efcc",
+    contactInfo: null, applyMethod: "현재 취급 여부는 1397에 문의하세요.",
+    guide: null, reviewCheckedAt: null, reviewReviewedAt: null };
+
+  it.each([null, "https://www.kinfa.or.kr/apply/123"])("과거 상품은 신청 없이 이전 주소로 열람한다 %s", applyUrl => {
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} title="[과거 상품] 미소금융 취업성공대출"
+      applyUrl={applyUrl} />);
+    expect(html).not.toMatch(/신청 방법 알림톡|신청은 이렇게|공식 사이트에서 신청하기|가까운 서민금융진흥원 방문/);
+    expect(html).not.toContain("data-alarm-intent");
+    expect(html).toContain("1397");
+    expect(html).toContain("원문 전체 보기");
+    const facts = html.match(/data-keepio-policy-facts="([^"]+)"/)?.[1];
+    expect(JSON.parse((facts ?? "").replaceAll("&quot;", '"'))).toMatchObject({
+      closed: loan.isClosed, deadline: loan.applyEnd, path: loan.sourcePage,
+    });
+  });
+
+  it("같은 기관의 일반 상품에는 신청 안내를 유지한다", () => {
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} title="미소금융 운영자금" />);
+    expect(html).toContain("data-alarm-intent");
+    expect(html).toContain("신청 방법 알림톡 받기");
+  });
+
   it.each([
     ["loan", "2026-12-18", false, "2026-12-18"],
     ["welfare", "2026-12-31", false, "2026-12-31"],
