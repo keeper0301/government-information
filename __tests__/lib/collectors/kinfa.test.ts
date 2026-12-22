@@ -74,3 +74,49 @@ it.each([
   expect(value.description.split("\n")).toContain("금리: " + expected);
   expect(value.description).toContain("대출한도: " + amount + "\n");
 });
+
+async function product(fields: string) {
+  const xml = "<totalCount>1</totalCount><item><seq>327</seq><finprdnm>상품</finprdnm>" +
+    fields + "<rdptmthd>분할상환</rdptmthd></item>";
+  vi.stubGlobal("fetch", async () => new Response(xml));
+  const {value} = await kinfa.fetch({lastFetchedAt:null}).next();
+  if (!value?.description) throw new Error("상품 누락");
+  return value;
+}
+
+it.each([
+  ["6개월", "6개월"], ["~5년", "~5년"], ["은행별 상이", "은행별 상이"],
+  ["6(개월)", "6(개월)"], ["6(단위: 개월)", "6(단위: 개월)"],
+  ["5(시설자금: 5년 초과 가능)", "5년(시설자금: 5년 초과 가능)"],
+  ["소득발생시 상환", "소득발생시 상환"], ["5.5", "5.5년"], ["1~5", "1~5년"],
+  ["4, 5", "4, 5년"], ["5&amp;#40;1년 단위 선택 가능&amp;#41;", "5년(1년 단위 선택 가능)"],
+  ["5(최대 60개월, 보증기간 이내)", "5년(최대 60개월, 보증기간 이내)"],
+  ["시설 5년운전 2년", "시설 5년 · 운전 2년"], ["(운전) 5(시설) 8", "운전 5년 · 시설 8년"],
+  ["-", null], ["", null],
+])("기간과 상환방식을 구분한다 %s", async (term, expected) => {
+  const row = await product(`<maxtotlntrm>${term}</maxtotlntrm>`);
+  expect(row.repaymentPeriod).toBe(expected);
+  expect(row.description).toContain("상환방식: 분할상환");
+  if (expected) expect(row.description?.split("\n")).toContain("최대 대출기간: " + expected);
+  else expect(row.description).not.toContain("최대 대출기간");
+});
+
+it.each([
+  ["~19.99", "~19.99%", "2,000~3,000", "2,000~3,000만원"],
+  ["은행금리-1.8", "은행금리-1.8%", "학기당 200", "학기당 200만원"],
+  ["기준금리 + 2.5", "기준금리 + 2.5%", "운영자금 최대 2000, 창업자금 5000", "운영자금 최대 2000만원, 창업자금 5000만원"],
+  ["학자금2, 그 외 4", "학자금 2%, 그 외 4%", "학자금 1000, 그 외 1500", "학자금 1000만원, 그 외 1500만원"],
+  ["5(중저신용) , 4(고신용)", "중저신용 5% · 고신용 4%", "(시설) 50,000(운전) 20,000", "시설 50,000만원 · 운전 20,000만원"],
+  ["1.5 / 2.6", "1.5% / 2.6%", "100만원", "100만원"],
+  ["은행별 상이(10.5이하)", "은행별 상이(10.5% 이하)", "최대 1~2", "최대 1~2만원"],
+  ["은행별 상이(6~7)", "은행별 상이(6~7%)", "2억원~3억원", "2억원~3억원"],
+  ["2년간 2~3", "2년간 2~3%", "본건 100원", "본건 100원"],
+  ["~CD3개월물 + 1.5", "~CD3개월물 + 1.5%", "별도 협의", "별도 협의"],
+  ["최초 5년간 1.35년 이후 2.3", "최초 5년간 1.35년 이후 2.3", "5,00010,000", "5,00010,000"],
+  ["기준금리 + 2.5%p", "기준금리 + 2.5%p", "최대 2억원", "최대 2억원"],
+])("금리와 한도는 확인된 단위만 보충한다 %s", async (rate, expected, limit, amount) => {
+  const row = await product(`<irt>${rate}</irt><lnlmt>${limit}</lnlmt>`);
+  expect(row).toMatchObject({interestRate:expected,loanAmount:amount,rawPayload:{rate,limitRaw:limit}});
+  expect(row.description?.split("\n")).toContain("금리: " + expected);
+  expect(row.description?.split("\n")).toContain("대출한도: " + amount);
+});

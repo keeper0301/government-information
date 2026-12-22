@@ -24,7 +24,7 @@
 
 import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
-import { financeRate, guaranteeLimit } from "./fsc";
+import { kinfaAmount, kinfaRate, kinfaTerm } from "./kinfa-display";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -115,16 +115,14 @@ const collector: Collector = {
         if (target) parts.push(`지원대상: ${target}`);
         if (condition) parts.push(`상세조건: ${condition}`);
         if (purpose) parts.push(`대출용도: ${purpose}`);
-        // 숫자만 제공한 경우에만 단위를 보충하고 문장이나 이미 있는 단위는 유지한다.
-        const amount = limitRaw.replace(/^최대\s*/, "");
-        const loanAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount)
-          ? "최대 " + amount + "만원" : guaranteeLimit(limitRaw) || null;
-        const numericRate = /^\d+(?:\.\d+)?(?:\s*~\s*\d+(?:\.\d+)?)?$/.test(rate);
-        const interestRate = financeRate(numericRate ? rate + "%" : rate, rateType);
+        // 기간이 없으면 비워 두고 상환방식은 본문에서만 따로 안내한다.
+        const loanAmount = kinfaAmount(limitRaw);
+        const interestRate = kinfaRate(rate, rateType);
+        const repaymentPeriod = kinfaTerm(maxTerm);
         if (loanAmount) parts.push("대출한도: " + loanAmount);
         if (interestRate) parts.push("금리: " + interestRate);
         if (repay) parts.push(`상환방식: ${repay}`);
-        if (maxTerm) parts.push(`최대 대출기간: ${maxTerm}년`);
+        if (repaymentPeriod) parts.push("최대 대출기간: " + repaymentPeriod);
         if (handler) parts.push(`취급기관: ${handler}`);
         if (contact) parts.push(`문의: ${contact}`);
         const description = parts.join("\n\n");
@@ -174,7 +172,7 @@ const collector: Collector = {
           region: area || inferRegionFromTitle(title) || "전국",
           loanAmount,
           interestRate,
-          repaymentPeriod: maxTerm ? `${maxTerm}년` : repay || null,
+          repaymentPeriod,
           regionTags,
           ageTags: extractAgeTags(textBlob),
           occupationTags: extractOccupationTags(textBlob),
