@@ -1,9 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { GET } from "@/app/api/app-policy-updates/change/route";
-const result = vi.fn();
-const select = vi.fn();
-const visibility = vi.fn();
-const lookup = vi.fn();
+const result = vi.fn(), select = vi.fn(), visibility = vi.fn(), lookup = vi.fn();
 vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
   from: () => ({
     select(fields: string) { select(fields); return this; },
@@ -11,9 +8,8 @@ vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
     not(...args: unknown[]) {visibility(...args); return this;}, is() {return this;}, maybeSingle: result,
   }),
 }) }));
-const request = (kind = "welfare") => GET(new Request("https://www.keepioo.com/api/app-policy-updates/change?path=/" +
-  kind + "/12345678-1234-1234-1234-123456789abc"));
-
+const request = (kind = "welfare", id = "12345678-1234-1234-1234-123456789abc") =>
+  GET(new Request("https://www.keepioo.com/api/app-policy-updates/change?path=/" + kind + "/" + id));
 it("허용되지 않은 주소와 공개되지 않은 자료는 반환하지 않는다", async () => {
   expect((await request("admin")).status).toBe(400);
   expect(result).not.toHaveBeenCalled();
@@ -43,7 +39,6 @@ it("시작일만 변경되면 마감일은 유지하고 미정인 날짜는 비�
   result.mockResolvedValueOnce({data:{apply_end:null}});
   expect((await (await request()).json()).deadline).toBeNull();
 });
-
 it("대출은 금리와 한도를 조회하고 복지 전용 열을 제외한다", async () => {
   result.mockResolvedValueOnce({data:{interest_rate:"금리"}});
   expect((await request("loan")).status).toBe(200);
@@ -51,14 +46,12 @@ it("대출은 금리와 한도를 조회하고 복지 전용 열을 제외한다
   expect(select.mock.lastCall?.[0]).not.toContain("selection_criteria");
   expect(select.mock.lastCall?.[0]).not.toContain("raw_payload");
 });
-
 const mssNumber = "View.do?cbIdx=310&bcIdx=1064384";
 const mssLink = "https://www.mss.go.kr/site/smba/ex/bbs/" + mssNumber;
 const previousLoan = { source_code:"mss", source_id:null, source_url:mssLink,
   duplicate_of_id:"92c20e9b-025b-4fb7-8f52-6864c44fa7f8", apply_end:null };
 const currentLoan = { source_code:"mss", source_id:mssNumber, source_url:mssLink,
   apply_end:"2026-12-31", loan_amount:"검수한 한도", target:"검수한 대상" };
-
 it("번호가 비어 있는 중기부 옛 주소는 같은 공식 공고의 최신 변경 정보만 받는다", async () => {
   visibility.mockClear();
   result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({data:currentLoan});
@@ -74,20 +67,37 @@ it("번호가 비어 있는 중기부 옛 주소는 같은 공식 공고의 최�
   result.mockResolvedValueOnce({data:currentLoan});
   expect(alias).toEqual(await (await request("loan")).json());
 });
-
 const fakeLink = mssLink.replace("www.mss.go.kr","example.org");
+it.each([
+  ["2f79e6c9-9b80-4777-a705-821404fc6b6c","bizinfo","PBLN_000000000121832","9ea7f695-b264-44d3-826f-3e613be3b690"],
+  ["3a0d6352-c64c-4e73-a8d9-42e3963b4ae6","press_l2_confirm","7b7c974e-3252-43ff-8b91-b4256e88f810","0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f"]
+])("과거 공고는 원래 조건을 비교하고 다른 번호는 거절한다 %s",async(id,source_code,source_id,duplicate_of_id)=>{
+  const data = {source_code,source_id,duplicate_of_id,apply_end:"2026-12-31"};
+  result.mockResolvedValueOnce({data});
+  expect((await (await request("loan",id)).json()).deadline).toBe(data.apply_end);
+  result.mockResolvedValueOnce({data:{...data,source_id:"다른 번호"}});
+  expect((await request("loan",id)).status).toBe(404);
+});
 const finance = {source_code:"kinfa",source_id:"280",source:"기관",title:"대출",
   duplicate_of_id:previousLoan.duplicate_of_id,apply_end:null,interest_rate:"기존 표시"};
 const representative = {...finance,source_code:"fsc",title:"대출 (기관)",duplicate_of_id:null,interest_rate:"대표 표시"};
+it("이전 주소에서 최대 표기만 무시하고 실제 금액과 금리 변경은 감지한다",async()=>{
+  const old = {...finance,loan_amount:"최대 5000만원"};
+  result.mockResolvedValueOnce({data:{...old,duplicate_of_id:null}});
+  const before = (await (await request("loan")).json()).amount;
+  for (const [loan_amount,interest_rate,same] of [["5000만원","기존 표시",true],["6000만원","기존 표시",false],["5000만원","새 금리",false]] as const) {
+    result.mockResolvedValueOnce({data:old}).mockResolvedValueOnce({data:{...representative,loan_amount,interest_rate}});
+    expect((await (await request("loan")).json()).amount===before).toBe(same);
+  }
+});
 it.each([
   ["30","99e91f0e-d402-4f64-981a-6ae4e3162eca","0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f"],
   ["210","2ce15e43-ab55-49df-a733-745977cb629e","9ea7f695-b264-44d3-826f-3e613be3b690"]
 ])("기존 공고가 연결된 %s번은 검증된 두 주소에서만 반대로 연결한다",async (source_id,id,duplicate_of_id)=>{
-  const url = "https://www.keepioo.com/api/app-policy-updates/change?path=/loan/";
   for (const [path,source,status] of [[id,"기관",200],[id.toUpperCase(),"기관",200],[id,"다른기관",404],[duplicate_of_id,"기관",404]] as const) {
     result.mockReset().mockResolvedValueOnce({data:{...representative,source_id,duplicate_of_id}})
       .mockResolvedValueOnce({data:{...finance,source_id,source,duplicate_of_id:null}});
-    try { expect((await GET(new Request(url+path))).status).toBe(status); } finally { result.mockReset(); }
+    try { expect((await request("loan",path)).status).toBe(status); } finally { result.mockReset(); }
   }
 });
 it("금융상품 이전 주소는 공개 대표본의 번호·제공기관·상품명이 모두 같아야 연결한다", async () => {
@@ -120,16 +130,13 @@ it.each([
   try { expect((await request("loan")).status).toBe(404); }
   finally { result.mockReset(); }
 });
-
 it("중기부 대표 공고 조회 오류를 공고 삭제로 판단하지 않는다", async () => {
   result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({error:true});
   try { expect((await request("loan")).status).toBe(503); }
   finally { result.mockReset(); }
 });
-
 const legacy = { source_code: "bizinfo", apply_start: null, apply_end: null,
   primary_period: null, period: "2026-12-10 ~ 2026-12-16" };
-
 it("기업마당 원자료의 마감 연장을 감지하고 같은 기간이 정식 날짜로 옮겨져도 중복 안내하지 않는다", async () => {
   result.mockResolvedValueOnce({ data: legacy })
     .mockResolvedValueOnce({ data: { ...legacy, period: "2026-12-10 ~ 2026-12-18" } })
@@ -143,21 +150,18 @@ it("기업마당 원자료의 마감 연장을 감지하고 같은 기간이 정
   expect(extended).toEqual(normalized);
   expect(select.mock.lastCall?.[0]).toContain("period:raw_payload->>reqstBeginEndDe");
 });
-
 it.each([{ primary_period: "예산 소진 시까지" }, { source_code: "other" },
   { apply_start: "2026-12-11" }, { period: "2026-12-10 ~ 2026-12-32" },
   { period: "2026-12-18 ~ 2026-12-10" }])("불확실한 원자료를 마감일로 쓰지 않는다 %j", async change => {
   result.mockResolvedValueOnce({ data: { ...legacy, ...change } });
   expect((await (await request()).json()).deadline).toBeNull();
 });
-
 it("공개된 같은 사업의 옛 주소로도 대표 정책 마감을 확인한다", async () => {
   result.mockResolvedValueOnce({data:{source_code:"local-welfare", source_id:"WLF00005512",
     duplicate_of_id:"12345678-1234-1234-1234-123456789abd"}})
     .mockResolvedValueOnce({data:{source_code:"local-welfare",serv_id:"WLF00005512",apply_end:"2027-03-01"}});
   expect((await (await request()).json()).deadline).toBe("2027-03-01");
 });
-
 it.each([null, { serv_id: "WLF00000000" }, { serv_id: "WLF00005512", duplicate_of_id: "다른주소" }])(
   "사라졌거나 다른 사업이거나 재연결된 대표본은 사용하지 않는다", async main => {
     result.mockResolvedValueOnce({ data: { source_code: "local-welfare", source_id: "WLF00005512",
@@ -165,7 +169,6 @@ it.each([null, { serv_id: "WLF00000000" }, { serv_id: "WLF00005512", duplicate_o
       .mockResolvedValueOnce({ data: main && { source_code: "local-welfare", ...main } });
     expect((await request()).status).toBe(404);
   });
-
 it("사업번호가 변경된 검증 쌍은 같은 공식 원문과 대표 연결이 모두 필요하다", async () => {
   const source_url = "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006683&wlfareInfoReldBztpCd=02";
   const alias = {source_code:"local-welfare",source_id:"WLF00006147",source_url,
@@ -177,16 +180,14 @@ it("사업번호가 변경된 검증 쌍은 같은 공식 원문과 대표 연�
     expect((await request()).status).toBe(status);
   }
 });
-
 it.each([
   ["d54ff922-f26b-44e1-bd61-36b5337d0d74","PBLN_000000000122526"],
   ["28fb5584-4ae7-4a95-8d68-5550588c10e3","PBLN_000000000123797"],
   ["3c84ed08-34b1-4883-9735-f11722f74c83","PBLN_000000000123983"],
 ])("조기 종료는 같은 주소의 다른 사업과 구분한다 %s", async (id, code) => {
-  const url = "https://www.keepioo.com/api/app-policy-updates/change?path=/welfare/" + id;
   async function read(source_id: string) {
     result.mockResolvedValueOnce({data:{ source_code:"bizinfo", source_id, apply_end:"2026-12-31" }});
-    return (await GET(new Request(url))).json();
+    return (await request("welfare",id)).json();
   }
   const old = await read(code);
   expect(old).toMatchObject({ closed: true, deadline: null });

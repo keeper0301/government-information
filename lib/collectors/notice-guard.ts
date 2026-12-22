@@ -9,7 +9,11 @@ export async function financeDuplicates(db: SupabaseClient, source: string, item
   const candidates = items.filter(item => /^\d+$/.test(item.sourceId) && item.source?.trim() && item.title.trim());
   if (!candidates.length) return held;
   const other = source === "kinfa" ? "fsc" : "kinfa";
-  const {data,error} = await db.from("loan_programs").select("source_id,title,source")
+  // 편집된 표시 제목은 유지하고 상대 기관 원자료에서 상품명 한 칸만 추가로 확인한다.
+  const fields = other === "fsc"
+    ? "source_id,title,source,original_title:raw_payload->>finPrdNm"
+    : "source_id,title,source,original_title:raw_payload->>title";
+  const {data,error} = await db.from("loan_programs").select(fields)
     .eq("source_code", other).in("source_id", candidates.map(item => item.sourceId));
   if (error || !Array.isArray(data)) throw new Error("금융상품 중복 확인 실패");
   for (const item of candidates) {
@@ -17,6 +21,8 @@ export async function financeDuplicates(db: SupabaseClient, source: string, item
     const agency = item.source.trim();
     if (data.some(row => {
       if (row.source_id !== item.sourceId || row.source?.trim() !== agency || !row.title) return false;
+      const original = typeof row.original_title === "string" ? stripHtmlTags(row.original_title).trim() : "";
+      if (original && (title === original || (source === "fsc" && title === original + " (" + agency + ")"))) return true;
       const existing = stripHtmlTags(row.title).trim();
       const [plain, full] = source === "kinfa" ? [title, existing] : [existing, title];
       return !!plain && (plain === full || full === plain + " (" + agency + ")");

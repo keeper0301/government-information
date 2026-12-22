@@ -22,6 +22,20 @@ const verified: Record<string, [string, string, string]> = {
 };
 
 type Row = Record<string, string | null>;
+// 별도 공고의 사업 총액과 개별 상품의 대출 한도는 다르므로 원래 공고만 비교한다.
+const originalNotices = new Set([
+  "2f79e6c9-9b80-4777-a705-821404fc6b6c/bizinfo/PBLN_000000000121832/9ea7f695-b264-44d3-826f-3e613be3b690",
+  "3a0d6352-c64c-4e73-a8d9-42e3963b4ae6/press_l2_confirm/7b7c974e-3252-43ff-8b91-b4256e88f810/0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f"
+]);
+
+// 동일한 단순 한도만 이전 주소의 표기로 비교한다. 금리·조건은 대표 상품 값을 쓴다.
+function stableLimit(old: Row, main: Row) {
+  const before = old.loan_amount ?? "";
+  const after = main.loan_amount ?? "";
+  const simple = /^(?:최대\s*)?((?:\d+|\d{1,3}(?:,\d{3})+)만원)$/;
+  const value = before.match(simple)?.[1];
+  return value && value === after.match(simple)?.[1] ? before : main.loan_amount;
+}
 // 다른 공고가 이미 서민금융 주소에 연결된 두 건만 기존 대표본을 유지한다.
 const retained = new Set([
   "30/99e91f0e-d402-4f64-981a-6ae4e3162eca/0ca3cdde-7eaf-497f-baa0-779e5f7b6a9f",
@@ -70,7 +84,8 @@ export async function GET(request: Request) {
     }
     let row = await read(match[2]);
     // 비공개·연쇄 연결은 거절하고 전달받은 주소의 기관과 번호를 검증한다.
-    if (row?.duplicate_of_id) {
+    if (row?.duplicate_of_id && !(loan && originalNotices.has(
+      [match[2].toLowerCase(), row.source_code, row.source_id, row.duplicate_of_id].join("/")))) {
       const number = loan ? mssNotice(row) : null;
       const finance = loan && row.source_code === "kinfa" && /^[1-9]\d*$/.test(row.source_id ?? "");
       const reverse = loan && row.source_code === "fsc" &&
@@ -84,7 +99,7 @@ export async function GET(request: Request) {
       const same = reverse ? sameProduct(main, row) : finance ? sameProduct(row, main) :
         loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
       if (!same) return new Response(null, { status: 404 });
-      row = main;
+      row = finance || reverse ? { ...main, loan_amount: stableLimit(row, main) } : main;
     }
     if (!row) return new Response(null, { status: 404 });
     const closed = !loan && verifiedClosure(match[2], row.source_code, row.source_id);
