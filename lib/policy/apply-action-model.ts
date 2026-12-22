@@ -156,9 +156,11 @@ function classifyRoute(input: {
   hasPhone: boolean;
   isClosed: boolean;
 }): ApplyRoute {
-  // 기업마당 공고에는 이메일·팩스 등 실제 접수 경로가 따로 있습니다.
+  // 기업마당 공고와 복지로 사업 안내는 신청 방법을 설명하는 페이지입니다.
   if (input.applyUrl) {
     const url = new URL(input.applyUrl);
+    if (/^(?:www\.)?bokjiro\.go\.kr$/.test(url.hostname)
+      && url.pathname === "/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do") return "notice";
     if (/^(?:www\.)?bizinfo\.go\.kr$/.test(url.hostname)
       && url.pathname.endsWith("/selectSIIA200Detail.do")) return "notice";
   }
