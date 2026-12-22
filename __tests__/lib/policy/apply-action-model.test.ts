@@ -181,17 +181,17 @@ describe("상세 매칭 필터와 이벤트 이름", () => {
   });
 });
 
-it.each(["이메일 접수", "팩스 접수", "우편 제출", "방문, 이메일, 팩스 접수", "온라인·방문 접수", "온라인 접수", null])(
-  "기업마당 안내 주소를 접수처로 표시하지 않는다 %s", applyMethod => {
-    const href = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_123";
+const bizinfo = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_123";
+const bokjiro = "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00000187&wlfareInfoReldBztpCd=02";
+const methods = ["직접 지원(별도 신청사항 없음)", "전화 접수", "이메일 접수", "팩스 접수", "우편 제출", "방문, 이메일, 팩스 접수", "온라인·방문 접수", "온라인 접수", null];
+it.each([bizinfo, bokjiro].flatMap(href => methods.map(applyMethod => ({ href, applyMethod }))))(
+  "안내 주소를 접수처로 표시하지 않는다 $href $applyMethod", ({ href, applyMethod }) => {
     const model = buildApplyActionModel({...base, applyMethod, applyUrl:href, sourceUrl:href});
     expect(model.primary).toMatchObject({type:"source", href});
     expect(model.summary.how).toBe(applyMethod ?? "공식 공고에서 신청 방법 확인");
     expect(model.steps.map(s=>s.text).join(" ")).not.toMatch(/공식 사이트에서 신청하기|가까운 .*방문/);
   });
-
-it("공고 끝의 팩스 유의사항과 별도 온라인 신청 주소는 보존한다", () => {
-  const sourceUrl = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_123";
+it.each([bizinfo, bokjiro])("공고 끝의 팩스 유의사항과 별도 온라인 신청 주소는 보존한다 %s", sourceUrl => {
   const applyMethod = "팩스 접수\n신청서\n동의서\n사업자등록증\n팩스 후 반드시 전화";
   const notice = buildApplyActionModel({...base, sourceUrl, applyUrl:sourceUrl, applyMethod});
   expect(notice.steps.map(step=>step.text).join(" ")).toContain("팩스 후 반드시 전화");
