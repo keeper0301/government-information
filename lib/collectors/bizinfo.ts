@@ -19,7 +19,7 @@ import { isOutdatedByTitle, currentMinAllowedYear } from "@/lib/utils";
 const API_URL = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
 const KEY = process.env.BIZINFO_API_KEY || "";
 
-import { extractBizinfoItems, parsePeriod, parsePubDate, type BizinfoItem } from "./bizinfo-items";
+import { extractBizinfoItems, noticeMethod, parsePeriod, parsePubDate, type BizinfoItem } from "./bizinfo-items";
 export { extractBizinfoItems, parsePeriod, parsePubDate, type BizinfoItem };
 // hashTags 파싱 + 표준 태그 매핑
 // 단위 테스트에서 직접 호출하기 위해 export.
@@ -174,6 +174,7 @@ const collector: Collector = {
         category: it.lcategory || it.pldirSportRealmLclasCodeNm || "기타",
         target: it.trgetNm || null,
         description: it.bsnsSumryCn || it.description || null,
+        applyMethod: noticeMethod(it, sourceId),
         applyUrl: it.pblancUrl || it.link || null,
         applyStart: start,
         applyEnd: end,

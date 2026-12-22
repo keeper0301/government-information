@@ -1,3 +1,14 @@
+import { cleanDescription } from "@/lib/utils";
+
+// 원문과 공고번호가 일치할 때만 접수 방법을 사용합니다.
+export function noticeMethod(raw: unknown, sourceId: string | null): string | null {
+  if (!sourceId || !raw || typeof raw !== "object") return null;
+  const item = raw as BizinfoItem;
+  if (item.pblancId !== sourceId || typeof item.reqstMthPapersCn !== "string") return null;
+  const method = cleanDescription(item.reqstMthPapersCn)?.trim();
+  return method && method.length <= 1000 ? method : null;
+}
+
 // 단위 테스트가 classifyTable 호출 시 mock item 타입으로 사용. 외부 영향 없음.
 export type BizinfoItem = {
   title?: string;
@@ -15,6 +26,7 @@ export type BizinfoItem = {
   creatPnttm?: string;
   reqstDt?: string;        // 신청기간
   reqstBeginEndDe?: string;
+  reqstMthPapersCn?: string;
   trgetNm?: string;        // 지원대상
   hashTags?: string;       // "2022,금융,충북,대전,중소벤처기업부"
   inqireCo?: string | number;

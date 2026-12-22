@@ -5,6 +5,7 @@ import { useState } from "react";
 import { appAdvice } from "@/lib/app-advice";
 import { outsideRentGuide, questionTopic } from "@/lib/app-question";
 
+const rentPayment = "개인별 입금일은 키피오에서 조회할 수 없습니다. 선정 안내문에서 지급 일정을 확인하고, 입금이 늦어지면 신청한 시·군·구에 문의하세요.";
 const rentScope = "검수된 안내는 전국 사업의 2026년 신규 모집에만 해당합니다. 지역이나 모집 연도가 다르면 해당 공고에서 신청 기간과 서류를 확인하세요.";
 
 export function AppPolicyAdvice() {
@@ -24,6 +25,12 @@ export function AppPolicyAdvice() {
     if (topic.slug === "youth-rent-checklist-2026" && outsideRentGuide(text)) {
       setAnswer(null);
       setNotice(rentScope);
+      return;
+    }
+    // 개인별 날짜를 모집 마감일이나 근로장려금 지급일로 대신하지 않습니다.
+    if (topic.slug === "youth-rent-checklist-2026" && topic.kind === 7) {
+      setAnswer(null);
+      setNotice(rentPayment);
       return;
     }
     setBusy(true);
@@ -48,6 +55,8 @@ export function AppPolicyAdvice() {
       <button disabled={busy || !text.trim()} className="min-h-11 rounded-xl bg-blue-700 px-4 text-white">조회</button>
     </form>
     <p role="status" className="text-sm">{busy ? "공식 근거를 확인하고 있어요." : notice}</p>
+    {notice === rentPayment && <a className="inline-block py-3 text-blue-700 underline"
+      href="https://m.bokjiro.go.kr/ssis-tem/ssis-tem/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00004661" target="_blank" rel="noopener noreferrer">복지로 청년월세 지원 안내 보기</a>}
     {notice === rentScope && <Link className="inline-block py-3 text-blue-700 underline" href="/welfare">전체 정책에서 공고 찾기</Link>}
     {answer && <div className="space-y-3 text-sm leading-relaxed">
       {answer.closed && <strong className="block text-amber-900">마감된 모집입니다. 아래 조건과 서류는 지난 회차 기준이며 다음 모집에서는 달라질 수 있습니다.</strong>}

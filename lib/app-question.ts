@@ -29,18 +29,18 @@ export function questionTopic(input: string) {
   if (policies.length > 1 && !combined && !/중복|동시/.test(compact)) return null;
   const match = policies.length > 1 || combined ? duplicate : topics.find(([pattern]) => pattern.test(compact));
   if (!match) return null;
-  // 신청한 뒤 받을 시점을 묻는 경우에는 접수 기한과 구분합니다.
-  if (match[1] === "geunjang-earned-income-tax-credit-check"
+  const documents = /서류|등본|초본|준비물|구비|증빙|통장사본|임대차계약서/.test(compact);
+  // 월세 이체 내역 등 증빙을 물을 때는 지급 시기와 구분합니다.
+  if ((match[1] === "geunjang-earned-income-tax-credit-check" || (!documents && match[1] === "youth-rent-checklist-2026"))
     && /(?:지급|입금)(?:일|시기|기한|예정일|은?언제)|언제(?:쯤)?(?:지급|입금|받|들어오|나오)|얼마만에(?:지급|입금|받|들어오|나오)/.test(compact))
     return { slug: match[1], kind: 7 };
-  // 증빙 서류와 신청 시기 질문은 금액 자체를 묻는 질문과 구분합니다.
-  const documents = /서류|등본|초본|준비물|구비|증빙|통장사본|임대차계약서/.test(compact);
   // 신청할 수 있는 기간과 실제로 지원금을 받는 기간은 구분합니다.
   if (!documents && match[1] === "youth-rent-checklist-2026" && /지원기간|지급기간/.test(compact)
     && !/(신청|접수|모집)(기간|기한|일정)|마감/.test(compact)) return { slug: match[1], kind: 5 };
   if (!documents && match[1] === "geunjang-earned-income-tax-credit-check"
-    && /기한후/.test(compact) && /깎|감액|차감|감소|몇%|몇퍼센트/.test(compact)) return { slug: match[1], kind: 8 };
-  const status = /(?:지금|현재|아직|오늘)(?:도|은|부터)?(?:신청|접수|모집)(?:가능|중|해도|할수|받)/.test(compact)
+    && /기한후|(?:신청|접수)?(?:기간|기한)(?:이|을)?(?:지나|넘기|지난)/.test(compact)
+    && /깎|감액|차감|감소|줄어|줄었|줄까|몇%|몇퍼센트/.test(compact)) return { slug: match[1], kind: 8 };
+  const status = /(?:지금|현재|아직|오늘)(?:도|은|부터)?(?:신청|접수|모집)(?:가능|중|해도|할수|받|되나|될까|돼요|됩니까)/.test(compact)
     && !/대상|자격|조건|서류/.test(compact);
   const deadline = status || /기한|언제|마감|주의|(?:신청|접수|모집)(?:가능한?|할수있는)?(?:기간|시기|일(?!자?기준))/.test(compact);
   // 가구 소득 한도와 지급액을 구분하고 서류·신청 기간 질문을 우선합니다.

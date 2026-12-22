@@ -4,7 +4,7 @@
 import { cleanDescription } from "@/lib/utils";
 import { isDeepLink, sanitizeApplyUrl } from "@/lib/utils/apply-url";
 
-export type ApplyRoute = "online" | "visit" | "phone";
+export type ApplyRoute = "online" | "visit" | "phone" | "notice";
 
 export type ApplyActionInput = {
   title: string;
@@ -156,6 +156,12 @@ function classifyRoute(input: {
   hasPhone: boolean;
   isClosed: boolean;
 }): ApplyRoute {
+  // 기업마당 공고에는 이메일·팩스 등 실제 접수 경로가 따로 있습니다.
+  if (input.applyUrl) {
+    const url = new URL(input.applyUrl);
+    if (/^(?:www\.)?bizinfo\.go\.kr$/.test(url.hostname)
+      && url.pathname.endsWith("/selectSIIA200Detail.do")) return "notice";
+  }
   const method = input.applyMethod ?? "";
   const saysVisit = /방문|내방|창구|주민센터|행정복지센터|동\s*행정/.test(method);
   const saysPhone = /전화|유선|콜센터/.test(method);
@@ -236,6 +242,7 @@ function buildHow(input: ApplyActionInput, route: ApplyRoute, sourceName: string
     .map((line) => line.trim())
     .find(Boolean);
   if (method) return method;
+  if (route === "notice") return "공식 공고에서 신청 방법 확인";
   if (route === "online") return "공식 사이트에서 신청";
   if (route === "phone") return "전화 문의";
   return `가까운 ${sourceName} 방문`;
@@ -248,6 +255,11 @@ function buildSteps(input: {
   phone: ApplyPhone | null;
   sourceName: string;
 }): ApplyStep[] {
+  if (input.route === "notice") {
+    // 공고 마지막의 접수처와 유의사항까지 전달합니다.
+    const lines = cleanDescription(input.applyMethod).split(/\n+/).map(line => line.trim()).filter(Boolean);
+    return (lines.length ? lines : ["공식 공고에서 신청 방법 확인"]).map(text => ({ text }));
+  }
   const methodSteps = splitMethod(input.applyMethod);
   const steps: ApplyStep[] = [];
   if (input.route === "online" && input.applyUrl) {
@@ -343,7 +355,7 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
 
   const primary: ApplyPrimary = !input.isClosed && route === "online" && applyUrl
     ? { type: "apply", href: applyUrl, label: "공식 사이트에서 신청하기" }
-    : input.isClosed && (sourceUrl || applyUrl)
+    : (input.isClosed || route === "notice") && (sourceUrl || applyUrl)
       ? { type: "source", href: (sourceUrl || applyUrl) as string, label: "공식 공고 보기" }
       : { type: "alimtalk", label: "신청 방법 알림톡 받기" };
 

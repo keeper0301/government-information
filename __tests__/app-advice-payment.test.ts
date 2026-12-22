@@ -74,3 +74,19 @@ it("접수 상태는 한국 날짜로 판단한다", async()=>{
     expect((await appAdvice(slug,3,false))?.answer).toContain("마감");
   } finally {clock.mockRestore()}
 });
+
+it.each([
+  ["지금 신청 되나요", 3], ["오늘도 접수돼요?", 3], ["신청기간 지나면 얼마 줄어요", 8],
+  ["기한 후 얼마나 줄어드나요", 8], ["지금 신청 조건", 0], ["신청기간 지나면 언제 입금되나요", 7],
+  ["신청 기간 지나면 서류는?", 3], ["지금 신청하면 얼마 받아요", 5],
+] as const)("근로장려금 표현 구분 %s", (text, kind) => {
+  expect(questionTopic("근로장려금 " + text)).toEqual({ slug, kind });
+});
+it("청년월세 지급일과 지원 기간을 구분한다", () => {
+  expect(questionTopic("청년월세 언제 입금되나요")).toEqual({ slug: rent, kind: 7 });
+  expect(questionTopic("청년월세 지급기간은 언제까지인가요")).toEqual({ slug: rent, kind: 5 });
+});
+
+it("임대차 입금일 증빙은 개인별 지원금 지급일과 구분한다", () => {
+  expect(questionTopic("청년월세 입금일 증빙 서류")).toEqual({slug:rent, kind:1});
+});
