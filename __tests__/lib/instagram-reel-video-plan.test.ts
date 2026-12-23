@@ -108,4 +108,68 @@ describe("reel-video-plan", () => {
     expect(plan.slides.at(-1)?.body).toContain("댓글 키워드\n사장님지원");
     expect(plan.slides.at(-1)?.body).not.toContain("댓글 키워드\n사장님 정부지원");
   });
+
+  it("keeps question headings, years, and interpuncts out of reel facts", () => {
+    const boeun = buildReelVideoPlan({
+      slug: "sv8bkreo",
+      title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
+      category: "소상공인",
+      meta_description:
+        "2026년 보은군 청년 소상공인에게 월 최대 30만원의 점포 임차료를 지원합니다. 보은군 6개월 이상 거주 만 18~45세 청년 소상공인 중 사업자등록 5년 이내, 세금 300만원 이하 조건입니다.",
+      content: `
+<p><strong>보은군 청년 소상공인 점포 임차료 지원사업</strong>은 보은군에 거주하며 사업을 운영하는 청년 소상공인의 임차료 부담을 덜어주어 안정적인 자립을 돕는 제도입니다.</p>
+<h2>지원 내용은 무엇인가요?</h2>
+<table>
+<tr><th>지원 대상</th><th>지원 금액</th><th>신청 기간</th><th>신청 방법</th></tr>
+<tr><td>보은군 청년 소상공인</td><td>월 최대 30만 원</td><td>2026년 4분기</td><td>온라인 (비즈정보 원스톱 서비스)</td></tr>
+</table>
+`,
+    });
+    const boeunText = boeun.slides.map((slide) => `${slide.title}\n${slide.body}\n${slide.hero ?? ""}`).join("\n");
+    expect(boeunText).not.toMatch(/무엇인가요|지원 은 무엇인가요/);
+    expect(boeunText).not.toMatch(/^년 보은군|기준 — 년 /m);
+    expect(boeun.slides[2].body).toMatch(/30만\s*원/);
+    expect(boeun.slides[2].hero).toMatch(/30만\s*원/);
+    expect(boeun.slides[2].hero).not.toMatch(/300만\s*원/);
+    expect(boeun.slides[3].body).toMatch(/접수 — .*(비즈정보|온라인)/);
+    expect(boeun.slides[3].body).not.toMatch(/접수 — .*4분기/);
+
+    const gangneung = buildReelVideoPlan({
+      slug: "37o84x38",
+      title: "2026년 강릉시 어르신 이·미용비 지원: 저소득 65세 이상 혜택",
+      category: "노년",
+      meta_description: "2026년 강릉시 저소득 어르신은 이·미용권을 반기별 4매, 연 8매 받을 수 있습니다.",
+      content: `
+<p><strong>강릉시 어르신 이·미용비 지원 사업</strong>은 강릉시가 저소득 취약계층 어르신들의 보건복지 증진을 위해 마련한 제도입니다.</p>
+<h2>지원 내용은 무엇인가요?</h2>
+<table>
+<tr><th>지원 대상</th><th>지원 내용</th><th>신청 시기</th><th>신청 방법</th></tr>
+<tr><td>강릉시 만 65세 이상 생계·의료 수급자</td><td>이·미용권 (반기별 4매 / 연 8매)</td><td>상시</td><td>거주지 행정복지센터 방문</td></tr>
+</table>
+`,
+    });
+    const gangneungText = gangneung.slides.map((slide) => `${slide.body}\n${slide.hero ?? ""}`).join("\n");
+    expect(gangneungText).not.toMatch(/무엇인가요|미용비 지원 사업 은/);
+    expect(gangneung.slides[2].body).toMatch(/이·미용권|8매|4매/);
+    expect(gangneung.slides[3].body).toMatch(/행정복지센터/);
+
+    const yangyang = buildReelVideoPlan({
+      slug: "c6lawr8x",
+      title: "2026년 양양군 출산장려금: 셋째 출산 시 최대 1,500만원 지원",
+      category: "육아·가족",
+      meta_description: "셋째 자녀 출산 시 강원 양양군에서 최대 1,500만원의 출산장려금을 지원합니다.",
+      content: `
+<h2>어떤 지원을 받을 수 있나요?</h2>
+<table>
+<tr><th>지원 대상</th><th>지원 금액 (2026년 기준)</th><th>신청 방법</th></tr>
+<tr><td>양양군 출산 가정</td><td>첫째: 200만 원 (일시금)<br>둘째: 500만 원 (일시금)<br>셋째 이상: 1,500만 원 (일시금)</td><td>읍면사무소 방문 신청</td></tr>
+</table>
+`,
+    });
+    const yangyangText = yangyang.slides.map((slide) => `${slide.body}\n${slide.hero ?? ""}`).join("\n");
+    expect(yangyangText).not.toMatch(/\(2026년 기준\) 신청 방법|어떤 지원을 받을 수 있나요/);
+    expect(yangyang.slides[2].hero).toMatch(/1,?500만\s*원/);
+    expect(yangyang.slides[2].body).not.toMatch(/지원 대상 지원 금액/);
+    expect(yangyang.slides[3].body).toMatch(/읍면사무소/);
+  });
 });
