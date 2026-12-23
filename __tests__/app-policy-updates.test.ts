@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
 vi.mock("@/lib/app-policy-pool", () => ({ policyPool: vi.fn() }));
 const sample = { id: "18e5c339-9de6-4299-b466-0481df0c4610", title: "서울 주거", region: "서울", category: "주거",
   apply_end: null, age_tags: null, occupation_tags: null, household_tags: null, household_target_tags: null,
-  income_target_level: null, created_at: new Date(Date.now() - 1000).toISOString() };
+  income_target_level: null, published_at: "2026-12-15T00:00:00Z", created_at: new Date(Date.now() - 1000).toISOString() };
 const read = (query = "region=서울&category=주거") => GET(new Request("https://www.keepioo.com/api/app-policy-updates?" + query));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,4 +83,27 @@ it.each([
   expect(card.region).toBe("전국");
   card.region = "인천,부산";
   expect((await (await read("region=인천")).json()).latest.title).toBe(title);
+});
+
+it.each(["2026-01-06T00:00:00Z", "2026-12-08T14:59:59Z", "2026-12-15T15:00:00Z", "오류", null])(
+  "새로 수집해도 게시일이 오래됐거나 불명확하면 다음 공고를 고른다 %s", async published_at => {
+    const next = { ...sample, id: "11111111-1111-1111-1111-111111111111",
+      published_at: "2026-12-08T15:00:00Z", created_at: new Date(Date.now() - 60000).toISOString() };
+    const first = { ...sample, published_at, apply_start: "2026-12-14", apply_end: "2026-12-31" };
+    vi.mocked(policyPool).mockResolvedValue({ today: "2026-12-15", cards: [first, next] });
+    expect((await (await read()).json()).latest.id).toBe(next.id);
+  });
+
+it.each([
+  [null, "2026-12-09", "2026-12-31", true],
+  [null, "2026-12-08", "2026-12-31", false],
+  [null, "2026-12-16", "2026-12-31", false],
+  [null, "2026-12-12", null, false],
+  ["2026-01-06T00:00:00Z", "2026-12-12", "2026-12-31", false],
+] as const)("창업 공고의 접수 시작 근거를 구별한다 %s %s %s", async (published_at, apply_start, apply_end, allowed) => {
+  const card = { ...sample, published_at, apply_start, apply_end, intakeVerified: true };
+  vi.mocked(policyPool).mockResolvedValue({ today: "2026-12-15", cards: [card] });
+  expect((await (await read()).json()).latest).toEqual(allowed ? {
+    id: sample.id, title: "[접수 시작] " + sample.title, created: Date.parse(sample.created_at),
+  } : null);
 });
