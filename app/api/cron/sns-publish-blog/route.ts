@@ -6,7 +6,7 @@
 // SNS env 미설정 시 graceful skip (ok:false / reason:'skipped_no_credentials').
 //
 // 인스타는 별도 cron (/api/cron/instagram-publish) 이 DB-based OAuth + carousel
-// 카드 3장 발행으로 처리. 여기 포함 X (2026-05-14 review 정리).
+// 카드 7장 발행으로 처리. 여기 포함 X (2026-05-14 review 정리).
 
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";

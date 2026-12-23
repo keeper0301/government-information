@@ -182,7 +182,8 @@ describe("instagram-publish dry-run", () => {
       isNewAccount: true,
       candidate: { id: "post-1", slug: "slug-1", attempt_count: 0 },
     });
-    expect(body.cardUrls).toHaveLength(3);
+    expect(body.cardUrls).toHaveLength(7);
+    expect(body.cardUrls[0]).toContain("cardnews-v2");
     expect(mocks.publishCarousel).not.toHaveBeenCalled();
     expect(mocks.logAdminAction).not.toHaveBeenCalled();
   });

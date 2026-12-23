@@ -20,6 +20,7 @@ import { logAdminAction } from "@/lib/admin-actions";
 import { assessExternalPublishQuality } from "@/lib/blog/quality-gate";
 import { authorizeCronRequest } from "@/lib/cron-auth";
 import { resolveInstagramCardHook } from "@/lib/instagram/card-hook";
+import { CARDNEWS_CARD_INDEXES, cardnewsImagePath } from "@/lib/instagram/cardnews-version";
 
 export const dynamic = "force-dynamic";
 // 2026-05-12: jitter (max 90s) + container polling (max 60s) + 5 Graph API
@@ -361,13 +362,9 @@ export async function GET(request: Request) {
     });
   }
 
-  // 카드 3장 public URL (api/instagram-card 가 만드는 1080×1350, 4:5 portrait)
+  // 카드 7장 public URL (api/instagram-card 가 만드는 1080×1350, cardnews-v2)
   const base = siteUrl();
-  const cardUrls: [string, string, string] = [
-    `${base}/api/instagram-card/${encodeURIComponent(post.slug)}/1`,
-    `${base}/api/instagram-card/${encodeURIComponent(post.slug)}/2`,
-    `${base}/api/instagram-card/${encodeURIComponent(post.slug)}/3`,
-  ];
+  const cardUrls = CARDNEWS_CARD_INDEXES.map((index) => `${base}${cardnewsImagePath(post.slug, index)}`);
 
   const cardHook = resolveInstagramCardHook({
     title: post.title,
@@ -425,9 +422,9 @@ export async function GET(request: Request) {
   // 카드 endpoint cold start warmup (2026-05-14 review 정리)
   // Instagram 이 image_url fetch 시 cold start 응답 못 받으면 "Media ID is not available"
   // / container ERROR 사고 가능 (5/11~5/12 첫 발행 fail 추정 원인).
-  // 첫 카드 GET 1회로 Pretendard font + Supabase query 캐시 활성화 → 세 카드 모두 warm.
+  // 7장 GET 으로 Pretendard font + HarfBuzz wasm + 사진 캐시를 활성화한다.
   try {
-    await fetch(cardUrls[0], { method: "GET", cache: "no-store" });
+    await Promise.all(cardUrls.map((url) => fetch(url, { method: "GET", cache: "no-store" })));
   } catch {
     // warmup 실패는 무시 (best-effort — 발행 본체는 계속 진행)
   }
@@ -439,6 +436,8 @@ export async function GET(request: Request) {
       meta_description: post.meta_description,
       category: post.category,
       tags: post.tags,
+      content: post.content,
+      slug: post.slug,
       detailUrl: `${base}/blog/${post.slug}`,
       cardUrls,
     },

@@ -1,12 +1,12 @@
 // ============================================================
 // 인스타그램 Graph API carousel 자동 발행 client
 // ============================================================
-// blog_posts 새 글 → 카드 3장 (api/instagram-card) + 캡션 → 인스타 carousel 발행.
+// blog_posts 새 글 → 카드 7장 (api/instagram-card, cardnews-v2) + 캡션 → 인스타 carousel 발행.
 //
-// Graph API flow (5 steps):
-//   1~3. 카드별 media container 생성 (is_carousel_item=true)
-//   4.   carousel container 생성 (media_type=CAROUSEL, children=[c1,c2,c3])
-//   5.   media_publish (carousel container → 실제 게시)
+// Graph API flow:
+//   1~7. 카드별 media container 생성 (is_carousel_item=true)
+//   8.   carousel container 생성 (media_type=CAROUSEL, children=[c1..c7])
+//   9.   media_publish (carousel container → 실제 게시)
 //
 // Credentials (instagram_oauth_tokens 테이블 — OAuth flow Phase 2 이후):
 //   access_token — Long-Lived (60일, refresh cron 자동 연장)
@@ -20,8 +20,8 @@ import { buildInstagramCaption, type CaptionInput } from "./caption";
 const API_BASE = "https://graph.instagram.com/v23.0";
 
 export type PublishInput = CaptionInput & {
-  /** /api/instagram-card 가 만드는 1080×1350 (4:5) 카드 3장의 public URL */
-  cardUrls: [string, string, string];
+  /** /api/instagram-card 가 만드는 1080×1350 (4:5) 카드 7장의 public URL */
+  cardUrls: string[];
 };
 
 export type PublishCreds = {
@@ -60,7 +60,7 @@ async function createCardContainer(
 }
 
 /**
- * carousel container 생성 — 자식 container_id 3개 + 캡션 묶음.
+ * carousel container 생성 — 자식 container_id 7개 + 캡션 묶음.
  */
 async function createCarouselContainer(
   childIds: string[],
@@ -177,7 +177,11 @@ export async function publishCarousel(
     const { token, userId } = creds;
     const caption = buildInstagramCaption(input);
 
-    // 1~3. 카드별 container 생성 (sequential — 동시 호출 시 rate limit 위험)
+    if (input.cardUrls.length < 2 || input.cardUrls.length > 10) {
+      throw new Error(`carousel card count out of range: ${input.cardUrls.length}`);
+    }
+
+    // 카드별 container 생성 (sequential — 동시 호출 시 rate limit 위험)
     const childIds: string[] = [];
     for (const cardUrl of input.cardUrls) {
       const id = await createCardContainer(cardUrl, token, userId);

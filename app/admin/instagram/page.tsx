@@ -1,12 +1,12 @@
 // ============================================================
 // /admin/instagram — 인스타그램 카드뉴스 자동 생성
 // ============================================================
-// keepioo 자동 발행 블로그 → 1080×1350 (4:5 portrait) 카드 3장 자동 생성.
+// keepioo 자동 발행 블로그 → 1080×1350 (4:5 portrait) 카드 7장 자동 생성.
 // 인스타 자체 게시는 Meta API 복잡도 + 사장님 비즈니스 계정 필요로 반자동.
 //
 // 사장님 흐름 (5분/글):
 //   1) 어드민에서 정책 1편 선택
-//   2) 카드 3장 미리보기 확인 (표지 / 핵심정보 / CTA)
+//   2) 카드 7장 미리보기 확인 (표지 / 핵심 숫자 / 대상 / 신청 / 주의 / 저장 / 아웃트로)
 //   3) 「캡션 복사」 클릭
 //   4) 각 카드 우클릭 → "이미지 저장"
 //   5) 인스타 앱에서 멀티이미지 게시 + 캡션 paste
@@ -56,6 +56,7 @@ type RecentPost = {
   meta_description: string | null;
   category: string | null;
   tags: string[] | null;
+  content: string | null;
   published_at: string;
   instagram_published_at: string | null;
   instagram_media_id: string | null;
@@ -68,7 +69,7 @@ async function loadRecentPosts(): Promise<RecentPost[]> {
   const { data } = await admin
     .from("blog_posts")
     .select(
-      "id, slug, title, meta_description, category, tags, published_at, instagram_published_at, instagram_media_id, instagram_error, instagram_attempt_count",
+      "id, slug, title, content, meta_description, category, tags, published_at, instagram_published_at, instagram_media_id, instagram_error, instagram_attempt_count",
     )
     .not("published_at", "is", null)
     .order("published_at", { ascending: false })
@@ -161,7 +162,7 @@ export default async function AdminInstagramPage({
       <AdminPageHeader
         kicker="ADMIN · 마케팅"
         title="인스타 카드뉴스"
-        description="블로그 발행 시 인스타 carousel 자동 게시 (5분 cron) — 카드 3장 + 캡션 + 해시태그"
+        description="블로그 발행 시 인스타 carousel 자동 게시 — 카드뉴스 v2 7장 + 캡션"
       />
 
       {/* OAuth 연결 결과 inline alert */}
@@ -237,6 +238,8 @@ export default async function AdminInstagramPage({
               meta_description: post.meta_description,
               category: post.category,
               tags: post.tags,
+              content: post.content,
+              slug: post.slug,
               detailUrl: `https://www.keepioo.com/blog/${post.slug}`,
             });
             return (
@@ -263,25 +266,33 @@ export default async function AdminInstagramPage({
                   <CopyCaption caption={caption} />
                 </div>
 
-                {/* 카드 3장 미리보기 — 그리드 */}
-                <div className="grid grid-cols-3 gap-2 mb-3">
-                  {[1, 2, 3].map((idx) => (
+                {/* 카드 7장 미리보기 — 그리드 */}
+                <div className="grid grid-cols-4 gap-2 mb-3">
+                  {[
+                    [1, "표지"],
+                    [2, "핵심 숫자"],
+                    [3, "대상·조건"],
+                    [4, "신청 방법"],
+                    [5, "주의사항"],
+                    [6, "저장 요약"],
+                    [7, "아웃트로"],
+                  ].map(([idx, label]) => (
                     <a
                       key={idx}
-                      href={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}`}
+                      href={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}?v=cardnews-v2`}
                       target="_blank"
                       rel="noopener"
                       className="block group"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}`}
+                        src={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}?v=cardnews-v2`}
                         alt={`카드 ${idx}`}
                         className="w-full aspect-[4/5] rounded border border-grey-200 group-hover:border-blue-400 transition-colors"
                         loading="lazy"
                       />
                       <p className="text-[11px] text-grey-600 mt-1 text-center">
-                        {idx === 1 ? "표지" : idx === 2 ? "핵심 정보" : "CTA"}
+                        {label}
                       </p>
                     </a>
                   ))}

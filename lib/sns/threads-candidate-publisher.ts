@@ -139,6 +139,9 @@ async function buildLlmCandidateThreadsText(candidate: ThreadsCandidateInput): P
 
 룰:
 - 500자 이하.
+- 한 줄 훅으로 시작하고 짧은 문단은 빈 줄로 나눈다. 핵심 사실은 이모지 줄.
+- 목록은 중간에서 쪼개지 마라.
+- 사진 출처·크레딧은 쓰지 마라.
 - URL 넣지 마라.
 - @keepioo_official 언급 1회.
 - 댓글 키워드 "${keyword}" 포함.

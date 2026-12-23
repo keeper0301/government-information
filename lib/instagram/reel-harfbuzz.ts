@@ -12,12 +12,27 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+const ROUTE_WASM_DIRS = [
+  ["api", "cron", "instagram-reels-render"],
+  ["api", "instagram-card", "[slug]", "[index]"],
+];
+
+function routeWasmCandidates(): string[] {
+  const roots = [process.cwd(), "/var/task"];
+  const paths: string[] = [];
+  for (const root of roots) {
+    for (const parts of ROUTE_WASM_DIRS) {
+      paths.push(join(root, ".next", "server", "app", ...parts, "hb.wasm"));
+    }
+  }
+  return paths;
+}
+
 export function resolveHarfbuzzWasmPath(): string | null {
   const candidates = [
     join(process.cwd(), "node_modules", "harfbuzzjs", "hb.wasm"),
     join("/var/task", "node_modules", "harfbuzzjs", "hb.wasm"),
-    join(process.cwd(), ".next", "server", "app", "api", "cron", "instagram-reels-render", "hb.wasm"),
-    join("/var/task", ".next", "server", "app", "api", "cron", "instagram-reels-render", "hb.wasm"),
+    ...routeWasmCandidates(),
   ];
   return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
@@ -27,11 +42,7 @@ export function ensureHarfbuzzWasm(): string {
   if (!source) {
     throw new Error("harfbuzzjs hb.wasm is missing from the serverless bundle");
   }
-  const destinations = [
-    join(process.cwd(), ".next", "server", "app", "api", "cron", "instagram-reels-render", "hb.wasm"),
-    join("/var/task", ".next", "server", "app", "api", "cron", "instagram-reels-render", "hb.wasm"),
-  ];
-  for (const dest of destinations) {
+  for (const dest of routeWasmCandidates()) {
     if (dest === source || existsSync(dest)) continue;
     try {
       mkdirSync(dirname(dest), { recursive: true });

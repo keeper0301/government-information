@@ -1,7 +1,7 @@
 // ============================================================
 // /admin/instagram/preview-categories — 8 카테고리 시각 검증 페이지
 // ============================================================
-// 사장님 5/17 contrast fix 검수 시 8 카테고리 × 3 카드 = 24 카드 한 페이지
+// 사장님 5/17 contrast fix 검수 시 8 카테고리 × 7 카드 = 56 카드 한 페이지
 // 그리드로 표시. 모바일 인스타 앱 검수 보조 도구.
 //
 // 사용처:
@@ -9,7 +9,7 @@
 //   - 미래 인스타 카드 디자인 변경 후 회귀 검수
 //   - AdSense 검수자 관점에서 카테고리별 시각 일관성 점검
 //
-// 카드 PNG 는 /api/instagram-card/{slug}/{1·2·3} 가 즉시 생성 (24h 캐시).
+// 카드 PNG 는 /api/instagram-card/{slug}/{1..7} 가 즉시 생성 (cardnews-v2).
 // ============================================================
 
 import type { Metadata } from "next";
@@ -52,7 +52,7 @@ export default async function Page() {
       </a>
       <AdminPageHeader
         title="인스타 카테고리 시각 검증"
-        description="8 카테고리 × 카드 3장 = 24 카드 한 화면 비교. 5/16 contrast fix 후 시각 변경 검수용."
+        description="8 카테고리 × 카드 7장 = 56 카드 한 화면 비교. 카드뉴스 v2 시각 검수용."
       />
 
       <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm leading-relaxed text-slate-700">
@@ -106,19 +106,25 @@ function CategoryRow({ row }: { row: Awaited<ReturnType<typeof loadCategoryPrevi
       </header>
 
       {row.slug ? (
-        <div className="grid grid-cols-3 gap-3">
-          {[1, 2, 3].map((idx) => (
+        <div className="grid grid-cols-4 gap-3">
+          {[
+            [1, "표지"],
+            [2, "핵심 숫자"],
+            [3, "대상·조건"],
+            [4, "신청 방법"],
+            [5, "주의사항"],
+            [6, "저장 요약"],
+            [7, "아웃트로"],
+          ].map(([idx, label]) => (
             <a
               key={idx}
-              href={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}`}
+              href={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}?v=cardnews-v2`}
               target="_blank"
               rel="noopener"
               className="block overflow-hidden rounded-lg border border-slate-200 transition hover:border-slate-400"
             >
-              {/* 1080×1350 PNG → 4:5 비율 축소 (CSS aspect-ratio). 카드 한 장당
-                  데스크톱 약 216×270, 모바일 자동 축소. */}
               <Image
-                src={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}`}
+                src={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}?v=cardnews-v2`}
                 alt={`${row.category} 카드 ${idx}`}
                 width={1080}
                 height={1350}
@@ -127,8 +133,7 @@ function CategoryRow({ row }: { row: Awaited<ReturnType<typeof loadCategoryPrevi
                 loading="lazy"
               />
               <div className="border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-center text-xs text-slate-600">
-                카드 {idx} ·{" "}
-                {idx === 1 ? "표지" : idx === 2 ? "핵심정보" : "CTA"}
+                카드 {idx} · {label}
               </div>
             </a>
           ))}
