@@ -36,6 +36,7 @@ import { getUrgentPrograms } from "@/lib/programs";
 import { getProgramCounts } from "@/lib/home-stats";
 import { getDataFreshness, formatFreshness } from "@/lib/data-freshness";
 import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { AppInvite } from "@/components/app-invite";
 import { HomeEditorialShell } from "@/components/home-editorial-shell";
 import Loading from "@/components/page-loading-shell";
 
@@ -541,5 +542,11 @@ async function PersonalizedHome() {
 }
 
 export default function Home() {
-  return <><main><HomeEditorialShell /></main>{!ADSENSE_REVIEW_MODE && <Suspense fallback={<Loading />}><PersonalizedHome /></Suspense>}</>;
+  return <>
+    <main>
+      <HomeEditorialShell />
+      <AppInvite home />
+    </main>
+    {!ADSENSE_REVIEW_MODE && <Suspense fallback={<Loading />}><PersonalizedHome /></Suspense>}
+  </>;
 }
