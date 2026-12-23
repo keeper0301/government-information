@@ -8,10 +8,14 @@ import { getRegionMatchPatterns } from "./regions";
 import { WELFARE_EXCLUDED_FILTER } from "./listing-sources";
 import { cleanPreferences, type PolicyCard } from "./app-policy-match";
 
-type Candidate = PolicyCard & { event_period?: string | null; source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
+type AlertDates = { published_at?: string | null; intakeVerified?: boolean };
+type Candidate = PolicyCard & AlertDates & { event_period?: string | null; source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
 
 // 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
-function publicCard({ source_code, primary_period, period, ...card }: Candidate) {
+function publicCard({ source_code, primary_period, period, ...card }: Candidate, latestOnly: boolean) {
+  // 창업진흥원의 접수 전용 필드만 대체 근거로 인정합니다. 행사 기간은 사용하지 않습니다.
+  if (!latestOnly) delete card.published_at;
+  if (latestOnly && card.published_at === null && source_code === "kstartup") card.intakeVerified = true;
   delete card.event_period;
   delete card.source_id;
   delete card.serv_id;
@@ -37,9 +41,17 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   const client = createPublicClient();
   function baseQuery(scope: string) {
     let query = client.from("welfare_programs")
-      .select("id,title,target,category,region,apply_start,apply_end,created_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe,event_period:raw_payload->>eventBeginEndDe")
+      .select("id,title,target,category,region,apply_start,apply_end,created_at,published_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe,event_period:raw_payload->>eventBeginEndDe")
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null)
       .or("apply_end.is.null,apply_end.gte." + today);
+    if (latestOnly) {
+      // 오래된 일괄 수집분이 조회 한도 60건을 채우기 전에 한국 날짜로 먼저 거릅니다.
+      const first = firstAlertDay(today);
+      query = query.or(
+        `and(published_at.gte.${first}T00:00:00+09:00,published_at.lte.${today}T23:59:59.999999+09:00),` +
+        `and(published_at.is.null,source_code.eq.kstartup,apply_start.gte.${first},apply_start.lte.${today},apply_end.gte.${today})`
+      );
+    }
     if (category) query = query.eq("category", category);
     if (scope === "전국") query = query.or("region.eq.전국");
     else if (scope) {
@@ -83,8 +95,12 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
       unique.set(key, card);
   }
   return [...unique.values()]
-    .map(publicCard).filter(card => !card.apply_end || card.apply_end >= today);
-}, ["app-policy-pool-v10"], { revalidate: 300 });
+    .map(card => publicCard(card, latestOnly)).filter(card => !card.apply_end || card.apply_end >= today);
+}, ["app-policy-pool-v11"], { revalidate: 300 });
+
+function firstAlertDay(today: string) {
+  return new Date(Date.parse(today + "T00:00:00Z") - 6 * 86400000).toISOString().slice(0, 10);
+}
 
 export async function policyPool(region: string, category: string, latestOnly = false) {
   const valid = cleanPreferences({ 지역: region, 분야: category });

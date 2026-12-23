@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/public", () => ({
     rpc,
     from() {
       const chain = {
-        select: () => chain, not: () => chain, is: () => chain, or: () => chain,
+        select: () => chain, not: () => chain, is: () => chain, or: (rule: string) => { filters(rule); return chain; },
         filter: (...args: string[]) => { filters(...args); return chain; },
         eq: () => chain, order: () => chain,
         limit: () => ({ data: rows() ?? Array.from({length: 60}, (_, i) => ({ id: String(i) })) }),
@@ -102,4 +102,24 @@ it.each([true,false])("지난 행사를 제외하고 행사일을 접수일로 �
   expect(cards.map(c=>c.id)).toEqual(["invalid","future","other"]);
   expect(cards[1].apply_end).toBeNull();
   expect(cards[1]).not.toHaveProperty("event_period");
+});
+
+it("알림만 한국 날짜 기준 7일로 먼저 거르고 창업 접수 근거를 구별한다", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-01-02T00:01:00+09:00"));
+    const base = { id: "창업", source_code: "kstartup", apply_start: "2025-12-30",
+      apply_end: "2026-01-05", published_at: null };
+    filters.mockClear();
+    rows.mockReturnValueOnce([base]);
+    const normal = await policyPool("", "");
+    expect(normal.cards[0]).not.toHaveProperty("published_at");
+    expect(normal.cards[0]).not.toHaveProperty("intakeVerified");
+    expect(filters).not.toHaveBeenCalledWith(expect.stringContaining("published_at"));
+    rows.mockReturnValueOnce([base, { ...base, id: "행사", source_code: "smes" }]);
+    const alerts = await policyPool("", "", true);
+    expect(filters).toHaveBeenCalledWith(expect.stringContaining("published_at.gte.2025-12-27T00:00:00"));
+    expect(alerts.cards[0]).toMatchObject({ published_at: null, intakeVerified: true });
+    expect(alerts.cards[1]).not.toMatchObject({ intakeVerified: true });
+  } finally { vi.useRealTimers(); }
 });
