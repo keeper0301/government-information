@@ -195,6 +195,14 @@ export function fitWrappedText(input: {
 
 const TRAILING_ELLIPSIS_RE = /(?:\.{2,}|…)+$/u;
 const TRAILING_PUNCT_RE = /[.。．,，、…]$/u;
+const INCOMPLETE_LAST_TOKEN_RE =
+  /^(?:은|는|이|가|을|를|의|에|로|와|과|만|도|및|또는|등|위한|대한|관한|통해|따라|수)$/u;
+const INCOMPLETE_SUFFIX_RE =
+  /(?:하며|하고|되며|되고|으며|면서|거나|지만|는데|으므로|므로|해서|하여|제공하며)$/u;
+const DANGLING_MODIFIER_RE = /(?:위치한|해당하는|운영하는|지원하는|게시될|공고될|위한|대한|관한|될|할)$/u;
+const ATTACHED_PARTICLE_RE = /(?:으로|에서|에게|부터|까지|을|를|은|는|의|에)$/u;
+const PARTICLE_EXCEPTIONS_RE = /(?:마을|가을|겨울|오늘|하늘|하나|어느)$/u;
+const AMOUNT_RE = /(?:월\s*)?최대\s*\d[\d,.]*\s*(?:만|천|억)?\s*원|\d[\d,.]*\s*(?:만|천|억)\s*원|\d+\s*매/;
 
 export function stripOverlayEllipsis(text: string): string {
   return text
@@ -206,43 +214,149 @@ export function stripOverlayEllipsis(text: string): string {
     .trim();
 }
 
-export function clampWithoutStackedEllipsis(text: string, max: number): string {
-  const clean = stripOverlayEllipsis(text);
-  if (clean.length <= max) return clean;
-  const budget = Math.max(1, max);
-  let cut = clean.slice(0, budget);
-  const sentenceBreak = Math.max(
-    cut.lastIndexOf("다."),
-    cut.lastIndexOf("요."),
-    cut.lastIndexOf(". "),
-    cut.lastIndexOf("! "),
-    cut.lastIndexOf("? "),
+export function dedupeHeadingBody(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const restated = clean.match(
+    /^(.{4,28}?)\s+((?:신청\s*방법|지원\s*(?:대상|내용|금액)|접수\s*방법)(?:은|는)\s+.+)$/u,
   );
-  if (sentenceBreak >= Math.floor(max * 0.45)) {
-    const marker = cut.slice(sentenceBreak).match(/^(다\.|요\.|\.|!|\?)/)?.[0] ?? "";
-    cut = cut.slice(0, sentenceBreak + Math.max(marker.length, 1));
-  } else {
-    const breakAt = Math.max(
-      cut.lastIndexOf(" "),
-      cut.lastIndexOf("·"),
-      cut.lastIndexOf(","),
-      cut.lastIndexOf("/"),
-    );
-    if (breakAt >= Math.floor(max * 0.4)) cut = cut.slice(0, breakAt);
+  if (restated?.[1] && restated[2] && /신청|접수|방문|온라인|지원|대상/.test(restated[1])) {
+    return restated[2].trim();
   }
-  cut = cut
-    .replace(/[:：·,/\s]+$/g, "")
-    .replace(/\s+(?:첫째|둘째|셋째|넷째)(?:\s*이상)?$/u, "")
-    .replace(/\s+[은는이가을를의에로와과만도]$/u, "")
-    .trim();
-  if (!cut) cut = clean.slice(0, budget).trim();
-  if (TRAILING_PUNCT_RE.test(cut) || TRAILING_ELLIPSIS_RE.test(cut)) return cut;
-  return cut;
+  return clean;
+}
+
+function stripTrailingPunctuation(text: string): string {
+  return text.replace(/[:：·,/\s]+$/g, "").trim();
+}
+
+export function isCompleteOverlayPhrase(text: string): boolean {
+  const clean = stripTrailingPunctuation(stripOverlayEllipsis(text)).replace(/[.。．!?？]+$/u, "").trim();
+  if (clean.length < 2) return false;
+  const tokens = clean.split(" ").filter(Boolean);
+  const last = tokens.at(-1) ?? "";
+  if (INCOMPLETE_LAST_TOKEN_RE.test(last)) return false;
+  if (INCOMPLETE_SUFFIX_RE.test(last) || INCOMPLETE_SUFFIX_RE.test(clean)) return false;
+  if (DANGLING_MODIFIER_RE.test(last)) return false;
+  if (last.length >= 2 && ATTACHED_PARTICLE_RE.test(last) && !PARTICLE_EXCEPTIONS_RE.test(last)) return false;
+  if (/(?:될|할|있을)\s*수$/u.test(clean)) return false;
+  if (/(?:^|\s)(?:첫째|둘째|셋째|넷째)(?:\s*이상)?$/u.test(clean)) return false;
+  return true;
+}
+
+function stripAttachedParticle(text: string): string {
+  const tokens = text.split(" ").filter(Boolean);
+  const last = tokens.at(-1) ?? "";
+  if (last.length >= 2 && ATTACHED_PARTICLE_RE.test(last) && !PARTICLE_EXCEPTIONS_RE.test(last)) {
+    tokens[tokens.length - 1] = last.replace(ATTACHED_PARTICLE_RE, "");
+    return tokens.join(" ").trim();
+  }
+  return text;
+}
+
+function dropIncompleteTail(text: string): string {
+  let current = stripTrailingPunctuation(text);
+  while (current && !isCompleteOverlayPhrase(current)) {
+    const stripped = stripAttachedParticle(current);
+    if (stripped !== current && stripped.length >= 2) {
+      current = stripped;
+      continue;
+    }
+    const breakAt = Math.max(
+      current.lastIndexOf(" "),
+      current.lastIndexOf("·"),
+      current.lastIndexOf(","),
+      current.lastIndexOf("/"),
+    );
+    if (breakAt < 1) break;
+    current = stripTrailingPunctuation(current.slice(0, breakAt));
+  }
+  return current;
+}
+
+function compactAmountPhrase(text: string): string | null {
+  const amount = text.match(AMOUNT_RE)?.[0]?.replace(/\s+/g, " ").trim();
+  if (!amount) return null;
+  if (/지원|지급|받/.test(text)) return `${amount} 지원`;
+  return amount;
+}
+
+function isSentenceLike(text: string): boolean {
+  return /(?:다|요|음|함|됨|임|까)[.。．!?？]?$/u.test(text);
+}
+
+function preferCompactFact(original: string, candidate: string, budget: number): string {
+  const amount = compactAmountPhrase(original);
+  if (
+    amount
+    && amount.length <= budget
+    && isCompleteOverlayPhrase(amount)
+    && !isSentenceLike(candidate)
+    && (!isCompleteOverlayPhrase(original) || original.length > budget)
+  ) {
+    return amount;
+  }
+  return candidate;
+}
+
+export function completeOverlayPhrase(text: string, max: number): string {
+  const clean = dedupeHeadingBody(stripOverlayEllipsis(text));
+  if (!clean) return "";
+  const budget = Math.max(1, max);
+  if (clean.length <= budget && isCompleteOverlayPhrase(clean)) return clean;
+  const role = compactRoleNounPhrase(clean, budget);
+  if (role) return role;
+
+  const sentence = firstSentence(clean);
+  if (sentence.length <= budget && isCompleteOverlayPhrase(sentence)) return sentence;
+
+  const clause = sentence.split(/,\s+/u)[0]?.trim() ?? "";
+  if (clause && clause.length <= budget) {
+    const completedClause = dropIncompleteTail(clause);
+    if (completedClause.length >= 4 && isCompleteOverlayPhrase(completedClause)) {
+      return preferCompactFact(clean, completedClause, budget);
+    }
+  }
+
+  const window = (sentence.length <= budget ? sentence : sentence.slice(0, budget)).trim();
+  const sentenceBreak = Math.max(window.lastIndexOf("다."), window.lastIndexOf("요."));
+  if (sentenceBreak >= Math.floor(budget * 0.45)) {
+    const marker = window.slice(sentenceBreak).match(/^(다\.|요\.)/)?.[0] ?? "";
+    const cut = window.slice(0, sentenceBreak + Math.max(marker.length, 1)).trim();
+    if (cut && isCompleteOverlayPhrase(cut)) return cut;
+  }
+
+  let cut = window;
+  const breakAt = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("·"), cut.lastIndexOf(","), cut.lastIndexOf("/"));
+  if (breakAt >= Math.floor(budget * 0.35)) cut = cut.slice(0, breakAt);
+  cut = dropIncompleteTail(cut.replace(/\s+(?:첫째|둘째|셋째|넷째)(?:\s*이상)?$/u, ""));
+  const amount = compactAmountPhrase(clean);
+  if (amount && amount.length <= budget && isCompleteOverlayPhrase(amount) && (!cut || !isSentenceLike(cut))) {
+    return amount;
+  }
+  if (cut && isCompleteOverlayPhrase(cut)) return preferCompactFact(clean, cut, budget);
+  return amount || cut || clean.slice(0, budget).trim();
+}
+
+function compactRoleNounPhrase(text: string, max: number): string | null {
+  const match = text.match(/((?:[가-힣0-9]+(?:특별자치도|특별시|광역시|도|시|군|구)?\s+)?.{0,18}(?:운송\s*)?(?:사업자|수급자|청년|가정|업체|어르신))$/u);
+  const phrase = match?.[1]?.trim();
+  if (phrase && phrase.length <= max && isCompleteOverlayPhrase(phrase) && phrase.length >= 4) return phrase;
+  return null;
+}
+
+export function clampWithoutStackedEllipsis(text: string, max: number): string {
+  const clean = dedupeHeadingBody(stripOverlayEllipsis(text));
+  if (clean.length <= max && isCompleteOverlayPhrase(clean)) return clean;
+  const role = compactRoleNounPhrase(clean, max);
+  if (role) return role;
+  const completed = completeOverlayPhrase(clean, max);
+  if (TRAILING_PUNCT_RE.test(completed) || TRAILING_ELLIPSIS_RE.test(completed)) return completed;
+  return completed;
 }
 
 export function firstSentence(text: string): string {
   const clean = stripOverlayEllipsis(text);
-  const match = clean.match(/^(.+?(?:다\.|요\.|[.!?。]))(?:\s+|$)/u);
+  const match = clean.match(/^(.+?(?:다\.|요\.|까\?|(?<=[가-힣0-9])[.!?。]))(?:\s+|$)/u);
   return (match?.[1] ?? clean).trim();
 }
 
@@ -252,8 +366,10 @@ export function shortenToWidth(
   fontSize: number,
   weight: OverlayFontWeight,
 ): string {
-  const clean = stripOverlayEllipsis(firstSentence(text));
-  if (measureOverlayText(clean, fontSize, weight) <= maxWidth) return clean;
+  const clean = stripOverlayEllipsis(firstSentence(dedupeHeadingBody(text)));
+  if (measureOverlayText(clean, fontSize, weight) <= maxWidth && isCompleteOverlayPhrase(clean)) {
+    return clean;
+  }
   const words = clean.split(" ").filter(Boolean);
   let current = "";
   for (const word of words) {
@@ -264,7 +380,11 @@ export function shortenToWidth(
     }
     break;
   }
-  return current || words[0] || clean;
+  const completed = dropIncompleteTail(current);
+  if (completed && measureOverlayText(completed, fontSize, weight) <= maxWidth) return completed;
+  const amount = compactAmountPhrase(clean);
+  if (amount && measureOverlayText(amount, fontSize, weight) <= maxWidth) return amount;
+  return completed || current || words[0] || clean;
 }
 
 export function pickHighlight(text: string, candidates: Array<string | null | undefined>): string | undefined {

@@ -42,7 +42,7 @@ const KEYWORD_PATTERNS: Array<{ label: string; re: RegExp }> = [
   { label: "출산", re: /출산|임신|임산부/ },
   { label: "육아", re: /육아|양육|보육|어린이집/ },
   { label: "월세", re: /월세/ },
-  { label: "전세", re: /전세/ },
+  { label: "전세", re: /전세(?!버스)/ },
   { label: "의료비", re: /의료비|진료비|치료비/ },
 
   // ━━━ 금융·경제 (6) — 대출·지원 공고 트리거 ━━━

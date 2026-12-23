@@ -161,7 +161,7 @@ export function extractBenefitTags(text: string | null | undefined): BenefitTag[
   // FP 제거 후 매칭 — 결합형 false positive 차단
   text = text.replace(FP_PATTERNS_BENEFIT, " ");
   const found = new Set<BenefitTag>();
-  if (/주거|임대|월세|주택|전세|보증금|공공임대|임차/.test(text)) found.add("주거");
+  if (/주거|임대|월세|주택|전세(?!버스)|보증금|공공임대|임차/.test(text)) found.add("주거");
   if (/의료|건강|병원|진료|건강검진|의료비|건강보험|치료/.test(text)) found.add("의료");
   if (/양육|보육|출산|아동|임산부|어린이집|유아|출생|산후/.test(text)) found.add("양육");
   if (/교육|학자금|장학|학습|교육비|진학/.test(text)) found.add("교육");

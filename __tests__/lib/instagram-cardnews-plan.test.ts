@@ -222,3 +222,54 @@ describe("buildCardnewsPlan", () => {
     expect(text).not.toMatch(/<\/?strong>/);
   });
 });
+
+const jejuBus = {
+  slug: "2026년-제주-전세버스-고용안정-지원금-최대-14억-원-fpjbqyhm",
+  title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+  category: "소상공인",
+  meta_description:
+    "제주 전세버스업 고용안정 지원금은 어려운 경영 환경 속 고용 유지를 위한 제도입니다. 2026년 제주지역 전세버스 업체에 최대 14억 원의 지원금을 제공하며, 구체적인 자격과 신청 방법은 추후 제주특별자치도청 공식 공고를 통해 확인할 수 있습니다.",
+  content: `
+<p>제주 전세버스업 고용안정 지원금은 제주특별자치도에 사업자 등록을 마친 전세버스 업체라면 대상이 될 수 있습니다.</p>
+<ul>
+<li>✓ 사업자등록증상 주된 사업장 소재지가 <strong>제주특별자치도</strong> 내에 위치한 전세버스 운송 사업자</li>
+</ul>
+<p>예를 들어, 신청일 기준 이전 <strong>3개월</strong> 또는 <strong>6개월</strong> 동안 고용 인원 변동이 없거나, 감소율이 일정 기준 이하인 경우 등이 해당될 수 있습니다.</p>
+<ol>
+<li>
+<h3>온라인 또는 방문 신청</h3>
+<p>신청 방법은 온라인 접수 또는 방문 접수가 될 수 있습니다. 온라인 접수의 경우 전용 시스템을 통해 신청합니다.</p>
+</li>
+</ol>
+<p>Q. 지원금 신청은 어떻게 할 수 있나요? A. 신청 방법은 추후 제주특별자치도청에서 공지할 예정입니다. 온라인 또는 방문 신청이 될 가능성이 높습니다.</p>
+`,
+};
+
+describe("Jeju charter-bus card news copy", () => {
+  it("keeps complete summary phrases and does not treat 전세버스 as housing 전세", () => {
+    const plan = buildCardnewsPlan(jejuBus);
+    const text = planText(plan);
+    expect(plan.cards[0].subline).toBe("사장님이면 저장 · 신청 전 3개");
+    expect(plan.cards[0].subline).not.toContain("월세·전세");
+    expect(plan.cards[2].items.join(" ")).toContain("전세버스 운송 사업자");
+    expect(plan.cards[2].items.join(" ")).not.toMatch(/예를 들어|일정 기준 이하/);
+    expect(plan.cards[3].items.join(" ")).toContain("온라인 접수 또는 방문 접수");
+    expect(plan.cards[3].items.join(" ")).not.toMatch(/온라인 또는 방문 신청 신청 방법/);
+    expect(plan.cards[3].items.join(" ")).not.toMatch(/^Q\.| Q\./);
+    expect(plan.cards[5].items[0]).toMatch(/전세버스 운송 사업자$/);
+    expect(plan.cards[5].items[1]).toMatch(/최대 14억 원/);
+    expect(plan.cards[5].items[2]).toMatch(/온라인 접수 또는 방문 접수/);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/제공하며$|될 수$|전세버스$/);
+    expect(text).not.toMatch(/예를 들어/);
+    for (const item of plan.cards[5].items) {
+      expect(item).not.toMatch(/(?:하며|하고|되며|지원금을|제공하며|될 수)$/);
+    }
+  });
+
+  it("does not clamp long facts into unfinished connective endings", () => {
+    expect(clampCardText("2026년 제주지역 전세버스 업체에 최대 14억 원의 지원금을 제공하며, 구체적인 자격은 공고에서 확인합니다.", 42))
+      .toMatch(/최대 14억 원/);
+    expect(clampCardText("사업자등록증상 주된 사업장 소재지가 제주특별자치도 내에 위치한 전세버스 운송 사업자", 42))
+      .not.toMatch(/전세버스$/);
+  });
+});

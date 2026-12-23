@@ -66,6 +66,16 @@ describe("resolveInstagramCardHook", () => {
     ).toEqual({ type: "checklist_default", label: "저장 · 대상/기간/신청처 30초 체크" });
   });
 
+  it("does not treat 전세버스 as a housing 전세 hook", () => {
+    expect(
+      resolveInstagramCardHook({
+        title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+        description: "제주지역 전세버스 업체에 최대 14억 원의 지원금을 제공합니다.",
+        category: "소상공인",
+      }),
+    ).toEqual({ type: "small_business_share", label: "사장님이면 저장 · 신청 전 3개" });
+  });
+
   it("does not emit weak generic save/share labels", () => {
     const samples = [
       resolveInstagramCardHook({ title: "2026년 과천시 초등 입학축하금 10만원", category: "육아·가족" }),

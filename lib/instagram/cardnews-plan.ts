@@ -8,12 +8,20 @@ import { type ReelVideoPostInput } from "./reel-video-plan";
 import { CARDNEWS_CARD_COUNT, CARDNEWS_RENDER_VERSION } from "./cardnews-version";
 import {
   clampCardText,
+  compactCardFact,
   extractCardnewsFacts,
   isNonFactCardText,
   pickCardnewsHero,
   stripCardLabel,
 } from "./cardnews-facts";
-import { firstSentence, pickHighlight, shortenToWidth, stripOverlayEllipsis } from "./overlay-text";
+import {
+  completeOverlayPhrase,
+  firstSentence,
+  isCompleteOverlayPhrase,
+  pickHighlight,
+  shortenToWidth,
+  stripOverlayEllipsis,
+} from "./overlay-text";
 
 export type CardnewsLayout = "cover" | "metric" | "checklist" | "point" | "outro";
 
@@ -76,14 +84,16 @@ function helplinesFrom(text: string): string[] {
 function cleanFact(text: string | undefined, fallback: string): string {
   const clean = text ? stripOverlayEllipsis(stripCardLabel(text)) : "";
   if (!clean || isNonFactCardText(clean)) return fallback;
-  return firstSentence(clean);
+  const sentence = firstSentence(clean);
+  return isCompleteOverlayPhrase(sentence) ? sentence : completeOverlayPhrase(sentence, Math.max(sentence.length, 24));
 }
 
-function cardItems(items: string[], fallback: string, max = 4): string[] {
+function cardItems(items: string[], fallback: string, max = 4, limit = 72): string[] {
   const usable = items
     .map((item) => cleanFact(item, ""))
     .filter((item) => item && !isNonFactCardText(item))
-    .map((item) => clampCardText(item, 64));
+    .map((item) => compactCardFact(item, limit))
+    .filter((item) => item && isCompleteOverlayPhrase(item));
   const unique: string[] = [];
   for (const item of usable) {
     if (!unique.some((seen) => seen.includes(item.slice(0, 16)) || item.includes(seen.slice(0, 16)))) {
@@ -93,11 +103,20 @@ function cardItems(items: string[], fallback: string, max = 4): string[] {
   return (unique.length > 0 ? unique : [fallback]).slice(0, max);
 }
 
-function summaryItem(label: string, value: string | undefined, fallback: string): string {
+function summaryValue(kind: "대상" | "지원" | "신청" | "기간", value: string | undefined, fallback: string, hero?: string): string {
+  if (kind === "지원" && hero) return hero;
   const clean = cleanFact(value, "");
-  if (!clean) return `${label} ${fallback}`;
-  const withoutDup = clean.replace(new RegExp(`^${label}\\s+`), "").trim();
-  return `${label} ${clampCardText(withoutDup, 42)}`;
+  if (!clean) return fallback;
+  const withoutDup = clean.replace(new RegExp(`^${kind}\\s+`), "").trim();
+  if (kind === "신청") {
+    const method = withoutDup.match(/온라인\s*(?:접수|신청)?\s*또는\s*방문\s*(?:접수|신청)|방문\s*신청|온라인\s*(?:신청|접수)|주민센터|행정복지센터|비즈정보[^,]*/)?.[0];
+    if (method) return completeOverlayPhrase(method.replace(/신청 방법은\s*/, ""), 36);
+  }
+  return compactCardFact(withoutDup, 56);
+}
+
+function summaryItem(label: string, value: string | undefined, fallback: string, hero?: string): string {
+  return `${label} ${summaryValue(label as "대상" | "지원" | "신청" | "기간", value, fallback, hero)}`;
 }
 
 function coverTag(category: string): string {
@@ -131,7 +150,7 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   const period = apply.find((item) => /마감|기간|상시|분기/.test(item));
   const summaryItems = [
     summaryItem("대상", eligibility[0], "공식 안내에서 확인"),
-    summaryItem("지원", benefits[0] ?? hero, "공식 안내에서 확인"),
+    summaryItem("지원", benefits[0] ?? hero, "공식 안내에서 확인", hero),
     summaryItem("신청", apply[0], "공식 안내에서 확인"),
     period ? summaryItem("기간", period, "공식 공고 기준") : null,
   ].filter((item): item is string => Boolean(item));
@@ -141,9 +160,11 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
     helplines.length > 0 ? `공식 문의 ${helplines.join(" · ")}` : "최종 조건은 공식 신청처에서 확인",
   ];
   const metricTitle = hero ? "지원 규모" : "무엇이 달라지나";
-  const metricLines = cardItems(benefits, cleanFact(display.meta_description ?? display.title, "공식 지원 내용"), 2)
-    .map((line) => shortenToWidth(line, 920, 34, 500));
-  const applyLines = cardItems(apply, "공식 누리집 또는 주민센터 등 안내된 접수처", 3);
+  const metricSource = benefits.filter((item) => item !== display.title);
+  const metricLines = cardItems(metricSource, cleanFact(display.meta_description ?? display.title, "공식 지원 내용"), 2, 48)
+    .map((line) => shortenToWidth(hero && (line.includes(hero) || /최대\s*\d/.test(line)) ? `${hero} 지원` : line, 920, 34, 500))
+    .map((line) => (isCompleteOverlayPhrase(line) ? line : compactCardFact(line, 28)));
+  const applyLines = cardItems(apply, "공식 누리집 또는 주민센터 등 안내된 접수처", 3, 64);
   const coverHeadline = stripOverlayEllipsis(display.title);
   const pointApplyHeadline = "어디서 신청하나";
   const pointCaveatHeadline = "신청 전에 볼 점";

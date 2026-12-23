@@ -38,8 +38,22 @@ describe("pickCardnewsPhotos", () => {
       category: "교통",
       count: 7,
     });
+    expect(photos[0].topic).toBe("highway");
+    expect(photos.some((photo) => /hipass/.test(photo.filePath))).toBe(true);
+    expect(photos.some((photo) => /seoul-bus/.test(photo.filePath))).toBe(false);
+  });
+
+  it("maps charter-bus support to bus stills instead of Hipass toll photos or housing shots", () => {
+    const photos = pickCardnewsPhotos({
+      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      category: "소상공인",
+      count: 7,
+    });
     expect(photos[0].topic).toBe("transport");
-    expect(photos.some((photo) => /hipass|seoul-bus/.test(photo.filePath))).toBe(true);
+    expect(photos.some((photo) => /seoul-bus/.test(photo.filePath))).toBe(true);
+    for (const photo of photos) {
+      expect(photo.filePath).not.toMatch(/hipass|housing-apartments/);
+    }
   });
 
   it("does not use transit photos for childbirth or senior welfare posts", () => {
