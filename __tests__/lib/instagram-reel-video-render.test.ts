@@ -70,6 +70,7 @@ describe("renderReelVideo", () => {
       const info = await stat(rendered.filePath);
       expect(info.size).toBeGreaterThan(10_000);
       expect(rendered.durationSeconds).toBeGreaterThanOrEqual(15);
+      expect(rendered.durationSeconds).toBeLessThanOrEqual(19);
       expect(basename(rendered.filePath)).toBe("reel.mp4");
       const probe = spawnSync(ffmpegPath as string, ["-i", rendered.filePath], { encoding: "utf8" });
       const stderr = probe.stderr ?? "";
@@ -94,6 +95,34 @@ describe("renderReelVideo", () => {
       expect(bgR + bgG + bgB).toBeLessThan(520);
       const [lowR, lowG, lowB] = await pixelAt(framePath, 540, 1700);
       expect(lowR + lowG + lowB).toBeLessThan(420);
+      const goldWidth = async (path: string) => {
+        const image = sharp(path).removeAlpha();
+        const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+        let maxX = 0;
+        for (let x = 80; x <= 930; x += 1) {
+          const offset = (255 * info.width + x) * info.channels;
+          const r = data[offset];
+          const g = data[offset + 1];
+          const b = data[offset + 2];
+          if (r > 200 && g > 160 && g < 230 && b < 120) maxX = x;
+        }
+        return maxX;
+      };
+      const earlyGold = await goldWidth(framePath);
+      const laterPath = join(fixtureDir, "later-frame.png");
+      const later = spawnSync(ffmpegPath as string, [
+        "-y",
+        "-ss",
+        "8",
+        "-i",
+        rendered.filePath,
+        "-frames:v",
+        "1",
+        laterPath,
+      ], { encoding: "utf8" });
+      expect(later.status, later.stderr).toBe(0);
+      const laterGold = await goldWidth(laterPath);
+      expect(laterGold).toBeGreaterThan(earlyGold + 40);
     } finally {
       await rendered.cleanup();
     }

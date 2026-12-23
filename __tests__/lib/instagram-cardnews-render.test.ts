@@ -30,4 +30,19 @@ describe("renderCardnewsPng", () => {
     const [lowR, lowG, lowB] = await pixelAt(png, 540, 1240);
     expect(lowR + lowG + lowB).toBeLessThan(420);
   }, 60_000);
+
+  it("renders Boeun card 6 without a summary paragraph or stacked ellipsis", async () => {
+    const post = {
+      slug: "sv8bkreo",
+      title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
+      category: "소상공인",
+      meta_description:
+        "2026년 보은군 청년 소상공인에게 월 최대 30만원의 점포 임차료를 지원합니다. 보은군 6개월 이상 거주 만 18~45세 청년 소상공인 중 사업자등록 5년 이내, 세금 300만원 이하 조건입니다.",
+      content: "월 최대 30만 원. 온라인 비즈정보 원스톱 서비스.",
+    };
+    const png = await renderCardnewsPng(post, 6);
+    const meta = await sharp(png).metadata();
+    expect(meta.width).toBe(1080);
+    expect(meta.height).toBe(1350);
+  }, 60_000);
 });

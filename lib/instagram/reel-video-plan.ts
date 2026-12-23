@@ -21,15 +21,28 @@ export type ReelVideoSlide = {
   body: string;
   kicker?: string;
   kind?: ReelSceneKind;
+  label?: string;
+  headline?: string;
+  hl?: string;
+  sub?: string;
+  subHl?: string;
   hero?: string;
   items?: string[];
   voice?: string;
+  durationSeconds?: number;
 };
 
 export type ReelVideoPlan = {
   slides: ReelVideoSlide[];
   durationSeconds: number;
 };
+
+export const REEL_SCENE_DURATIONS = {
+  hook: 2.2,
+  beat: 2.5,
+  list: 2.5,
+  outro: 2.3,
+} as const;
 
 const INFO_KEYWORDS = [
   "대상",
@@ -271,8 +284,11 @@ function distinctSentence(lines: string[], pattern: RegExp, used: Array<string |
 }
 
 function clampTitle(title: string, max = 74): string {
-  const clean = stripHtml(title);
-  return clean.length > max ? `${clean.slice(0, max - 1).trim()}…` : clean;
+  const clean = stripHtml(title).replace(/(?:\.{2,}|…)+$/u, "").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const breakAt = cut.lastIndexOf(" ");
+  return (breakAt >= Math.floor(max * 0.4) ? cut.slice(0, breakAt) : cut).trim();
 }
 
 function amountScore(text: string): number {
@@ -307,14 +323,19 @@ function titleAudience(title: string, category: string): string {
   if (/영유아|아동|육아|보육|장난감|가정/.test(title) || /육아|가족|아동|출산|보육/.test(category)) return "영유아 가정";
   if (/신혼/.test(title)) return "신혼부부";
   if (/청년/.test(title)) return "청년";
-  if (/노인|어르신|장애인/.test(title)) return "어르신·장애인";
+  if (/장애인/.test(title) && /노인|어르신/.test(title)) return "어르신·장애인";
+  if (/노인|어르신/.test(title)) return "어르신";
+  if (/장애인/.test(title)) return "장애인";
   if (/소상공|자영|사업자|창업/.test(title) || /창업|소상공|사업|자영/.test(category)) return "사장님";
   if (/주거|월세|전세|임대/.test(title) || /주거|월세|전세|임대/.test(category)) return "주거 지원 대상자";
   return "지원 대상자";
 }
 
 function titleBenefit(title: string, category: string): string {
+  if (/이·미용|이미용/.test(title)) return "이·미용 지원";
+  if (/출산장려|출산/.test(title)) return "출산장려금";
   if (/장난감|도서|대여/.test(title)) return "무료 장난감 대여";
+  if (/임차료/.test(title)) return "임차료 지원";
   if (/월세|임대료/.test(title)) return "월세 지원";
   if (/이자|대출이자/.test(title)) return "대출이자 지원";
   if (/마음|상담|심리/.test(title)) return "상담 지원";
@@ -441,52 +462,121 @@ export function buildReelVideoPlan(post: ReelVideoPostInput): ReelVideoPlan {
     facts.benefitSecondary,
     facts.benefit,
     facts.benefitExtra,
-  ]);
+  ]) ?? [post.title, post.meta_description, facts.benefit, facts.benefitSecondary].filter(Boolean).join(" ").match(/연\s*\d+\s*매/)?.[0]
+    ?? [post.title, post.meta_description, facts.benefit].filter(Boolean).join(" ").match(/\d+\s*매/)?.[0];
+
+  const usableItem = (text: string) => text.length >= 4 && text !== facts.targetRegion;
+  const cleanItem = (text: string) => text.replace(/^[✓✔]\s*/, "").trim();
+  const eligibilityItems = eligibilityFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
+  const benefitItems = benefitFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
+  const applyItems = applyFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
+  if (eligibilityItems.length === 0) eligibilityItems.push("대상 조건은 공식 안내에서 확인");
+  if (benefitItems.length === 0) benefitItems.push("지원 내용은 공식 안내에서 확인");
+  if (applyItems.length === 0) applyItems.push("신청 방법은 공식 안내에서 확인");
+  const hookHeadline = readableCoverTitle;
+  const beatHeadline = amountHero ? "지원 규모" : "무엇이 달라지나";
+  const caveatItems = [
+    facts.applySecondary ? conciseFact(facts.applySecondary) : "신청 기간은 공식 공고 기준",
+    "자격·금액은 지역·소득에 따라 달라질 수 있음",
+    "최종 조건은 공식 신청처에서 확인",
+  ].slice(0, 3);
 
   const slides: ReelVideoSlide[] = [
     {
       eyebrow: `${category} · keepioo`,
       kicker: title,
-      title: readableCoverTitle,
+      title: hookHeadline,
+      headline: hookHeadline,
+      hl: amountHero && hookHeadline.includes(amountHero) ? amountHero : titleRegion(post.title) ?? undefined,
+      label: category,
+      sub: coverHook.label,
       body: `${coverHook.label}\n조건\n혜택\n방법`,
       kind: "hook",
-      voice: `${readableCoverTitle}. ${coverHook.label}`,
+      durationSeconds: REEL_SCENE_DURATIONS.hook,
+      voice: `${readableCoverTitle}.`,
     },
     {
       eyebrow: "01",
       title: "조건",
+      label: "대상·조건",
+      headline: "누가 해당하나",
       body: formatLabeledFacts(eligibilityFacts),
       kind: "list",
-      items: eligibilityFacts.map((fact) => fact.text),
-      voice: eligibilityFacts.slice(0, 2).map((fact) => fact.text.slice(0, 42)).join(". "),
+      items: eligibilityItems,
+      durationSeconds: REEL_SCENE_DURATIONS.list,
+      voice: eligibilityItems[0] ?? "대상 조건을 확인하세요.",
     },
     {
       eyebrow: "02",
       title: "혜택",
+      label: "핵심 지원",
+      headline: beatHeadline,
       body: formatLabeledFacts(benefitFacts),
       kind: amountHero ? "beat" : "list",
       hero: amountHero || undefined,
-      items: benefitFacts.map((fact) => fact.text),
-      voice: (amountHero ? `${amountHero}. ` : "") + benefitFacts.slice(0, 1).map((fact) => fact.text.slice(0, 42)).join(". "),
+      items: benefitItems,
+      sub: benefitItems[0],
+      durationSeconds: amountHero ? REEL_SCENE_DURATIONS.beat : REEL_SCENE_DURATIONS.list,
+      voice: amountHero ? `${amountHero} 지원.` : (benefitItems[0] ?? "지원 내용을 확인하세요."),
     },
     {
       eyebrow: "03",
       title: "방법",
+      label: "신청 방법",
+      headline: "어디서 신청하나",
       body: formatLabeledFacts(applyFacts),
       kind: "list",
-      items: applyFacts.map((fact) => fact.text),
-      voice: applyFacts.slice(0, 2).map((fact) => fact.text.slice(0, 42)).join(". "),
+      items: applyItems,
+      durationSeconds: REEL_SCENE_DURATIONS.list,
+      voice: applyItems[0] ?? "공식 접수처에서 신청하세요.",
+    },
+    {
+      eyebrow: "04",
+      title: "체크",
+      label: "신청 전 확인",
+      headline: "신청 전에 볼 점",
+      body: caveatItems.join("\n"),
+      kind: "list",
+      items: caveatItems,
+      durationSeconds: REEL_SCENE_DURATIONS.list,
+      voice: "신청 전에 기간과 공식 접수처를 확인하세요.",
+    },
+    {
+      eyebrow: "05",
+      title: "요약",
+      label: "저장 요약",
+      headline: "한눈에 다시 보기",
+      body: [
+        eligibilityItems[0] ? `대상 — ${eligibilityItems[0]}` : null,
+        benefitItems[0] ? `지원 — ${benefitItems[0]}` : null,
+        applyItems[0] ? `신청 — ${applyItems[0]}` : null,
+      ].filter(Boolean).join("\n"),
+      kind: "list",
+      items: [
+        eligibilityItems[0] ? `대상 ${eligibilityItems[0]}` : "대상은 공식 안내에서 확인",
+        benefitItems[0] ? `지원 ${benefitItems[0]}` : "지원 내용은 공식 안내에서 확인",
+        applyItems[0] ? `신청 ${applyItems[0]}` : "신청 방법은 공식 안내에서 확인",
+      ],
+      durationSeconds: REEL_SCENE_DURATIONS.list,
+      voice: "대상과 지원, 신청 방법을 다시 확인하세요.",
     },
     {
       eyebrow: "저장",
       title: "체크",
-      body: `댓글 키워드\n${commentKeyword}\n저장 후 신청 전 확인\nkeepioo에서 ${searchCue} 검색`,
+      label: "저장 · 팔로우",
+      headline: "저장해 두고\n신청할 때 꺼내 보세요",
+      hl: "저장",
+      sub: "@keepioo_official 팔로우",
+      subHl: "@keepioo_official",
+      body: `저장해 두고 신청할 때 꺼내 보세요\n@keepioo_official 팔로우\n댓글 키워드\n${commentKeyword}\nkeepioo에서 ${searchCue} 검색`,
       kind: "outro",
-      voice: "저장해 두고 신청할 때 다시 확인하세요.",
+      durationSeconds: REEL_SCENE_DURATIONS.outro,
+      voice: "저장해 두고 신청할 때 꺼내 보세요.",
     },
   ];
+  const durationSeconds = slides.reduce((sum, slide) => sum + (slide.durationSeconds ?? 2.5), 0);
   return {
-    durationSeconds: Math.max(24, slides.length * 5),
+    durationSeconds: Math.min(19, Math.max(15, durationSeconds)),
     slides,
   };
 }

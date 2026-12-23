@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
     "/api/instagram-card/[slug]/[index]": [
       "./assets/Pretendard-Bold.ttf",
       "./assets/Pretendard-Medium.ttf",
+      "./assets/Pretendard-SemiBold.ttf",
+      "./assets/Pretendard-ExtraBold.ttf",
       "./node_modules/harfbuzzjs/hb.wasm",
       "./node_modules/harfbuzzjs/hb.js",
       "./node_modules/harfbuzzjs/hbjs.js",
@@ -36,6 +38,9 @@ const nextConfig: NextConfig = {
     "/api/cron/instagram-reels-render": [
       "./assets/Pretendard-Bold.ttf",
       "./assets/Pretendard-Medium.ttf",
+      "./assets/Pretendard-SemiBold.ttf",
+      "./assets/Pretendard-ExtraBold.ttf",
+      "./assets/Pretendard-Black.ttf",
       "./node_modules/ffmpeg-static/ffmpeg",
       "./node_modules/ffmpeg-static/**",
       "./node_modules/harfbuzzjs/hb.wasm",
@@ -60,6 +65,7 @@ const nextConfig: NextConfig = {
       "./public/images/news/deoksugung.webp",
       "./public/images/news/bulguksa.webp",
       "./public/images/news/sarangchae.webp",
+      "./public/images/news/school-gate.webp",
     ],
   },
   // jsdom 은 Node 동적 require 를 다수 사용 — Turbopack 의 외부 모듈 hash

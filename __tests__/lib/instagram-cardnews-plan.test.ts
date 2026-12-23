@@ -159,15 +159,17 @@ describe("buildCardnewsPlan", () => {
     expect(stripCardLabel("지원 대상: 서울 거주 무주택 청년")).toBe("서울 거주 무주택 청년");
   });
 
-  it("clamps on word boundaries without leaving dangling particles", () => {
+  it("clamps on word boundaries without leaving dangling particles or stacked ellipsis", () => {
     const clamped = clampCardText("보은군 청년 소상공인 점포 임차료 지원사업은 보은군에 거주하며 사업을 운영합니다", 28);
-    expect(clamped.endsWith("…")).toBe(true);
     expect(clamped).not.toMatch(/\s[은는이가을를]$/);
     expect(clamped).not.toContain("지원사업 은");
+    expect(clamped).not.toMatch(/\.{3,}|…/);
     expect(clamped.length).toBeLessThanOrEqual(28);
+    const sentence = clampCardText("월 최대 30만원의 점포 임차료를 지원합니다. 추가 안내는 공고를 확인하세요.", 36);
+    expect(sentence).not.toMatch(/다\.\.\.\.|다\.…|합니다\.\.\./);
     const cutLabel = clampCardText("첫째: 200만 원 (일시금) 둘째: 500만 원 (일시금) 셋째 이상: 1,500만 원 (일시금)", 48);
-    expect(cutLabel).not.toMatch(/셋째 이상:?…$/);
-    expect(cutLabel).not.toMatch(/[:：]…$/);
+    expect(cutLabel).not.toMatch(/셋째 이상:?$/);
+    expect(cutLabel).not.toMatch(/[:：]$/);
   });
 
   it("extracts Boeun rent facts from question headings, summary tables, and bullets", () => {
@@ -187,6 +189,8 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].items.join(" ")).not.toMatch(/무엇인가요|지원 내용은|신청 방법$/);
     expect(plan.cards[5].items.join(" ")).not.toMatch(/대상 대상|지원 지원/);
     expect(plan.cards[5].items[2]).toMatch(/비즈정보|온라인/);
+    expect(plan.cards[5].subline).toBe("");
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/\.{3,}|…/);
     expect(text).not.toMatch(/<\/?strong>/);
   });
 
