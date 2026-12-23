@@ -3,6 +3,7 @@
 // ============================================================
 
 import { resolveInstagramCardHook } from "./card-hook";
+import { extractLabeledPairs, isNonFactCardText } from "./cardnews-facts";
 
 export type ReelVideoPostInput = {
   title: string;
@@ -89,10 +90,14 @@ function decodeMarkdown(input: string): string {
 function normalizeLine(input: string): string {
   return stripHtml(input)
     .replace(/^#{1,6}\s*/, "")
-    .replace(/^[-–—\d.)\s]+/, "")
+    .replace(/^\s*(?:[-–—*•]+|\d+[.)])\s+/, "")
     .replace(/\s*\|\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function isUnusableReelFact(text: string): boolean {
+  return isNonFactCardText(text) || /제도입니다|정책입니다|마련한 제도|확인하세요\.?$/.test(text);
 }
 
 function contentLines(post: ReelVideoPostInput): string[] {
@@ -101,18 +106,18 @@ function contentLines(post: ReelVideoPostInput): string[] {
     .split(/\n+/)
     .map(normalizeLine)
     .filter((line) => line.length >= 8 && !/^[-: ]+$/.test(line))
-    .filter((line) => !BOILERPLATE_RE.test(line));
+    .filter((line) => !BOILERPLATE_RE.test(line) && !isUnusableReelFact(line));
 }
 
 function tableValue(lines: string[], labelRe: RegExp): string | null {
   for (const line of lines) {
-    if (!labelRe.test(line)) continue;
+    if (!labelRe.test(line) || isUnusableReelFact(line)) continue;
     const cleaned = line
       .replace(labelRe, "")
       .replace(/^[:\s|]+/, "")
       .replace(/\s+/g, " ")
       .trim();
-    if (/^[은는이가]\s*/.test(cleaned)) continue;
+    if (/^[은는이가]\s*/.test(cleaned) || isUnusableReelFact(cleaned)) continue;
     if (cleaned.length >= 4) return cleaned;
   }
   return null;
@@ -120,6 +125,11 @@ function tableValue(lines: string[], labelRe: RegExp): string | null {
 
 function rawTableValue(content: string | null, labelRe: RegExp): string | null {
   if (!content) return null;
+  for (const pair of extractLabeledPairs(content)) {
+    if (labelRe.test(pair.label) && pair.value.length >= 4 && !isUnusableReelFact(pair.value)) {
+      return pair.value;
+    }
+  }
   for (const row of content.split(/\n+/)) {
     const cells = row
       .split("|")
@@ -128,14 +138,14 @@ function rawTableValue(content: string | null, labelRe: RegExp): string | null {
     if (cells.length < 2) continue;
     const label = cells[0].replace(/\s+/g, " ").trim();
     const value = cells.slice(1).join(" · ").replace(/\s+/g, " ").trim();
-    if (labelRe.test(label) && value.length >= 4) return value;
+    if (labelRe.test(label) && value.length >= 4 && !isUnusableReelFact(value)) return value;
   }
   return null;
 }
 
 function splitSentences(text: string): string[] {
   return text
-    .split(/(?<=[.!?。！？]|다\.|요\.)\s+|[\n•·]+/)
+    .split(/(?<=[.!?。！？]|다\.|요\.)\s+|[\n•]+/)
     .map(normalizeLine)
     .filter((s) => s.length >= 18);
 }
@@ -154,16 +164,17 @@ function sentenceFact(lines: string[], pattern: RegExp, avoid: RegExp | null = n
   const sentences = splitSentences(lines.join("\n"))
     .filter((sentence) => pattern.test(sentence))
     .filter((sentence) => !avoid || !avoid.test(sentence))
+    .filter((sentence) => !isUnusableReelFact(sentence))
     .sort((a, b) => scoreSentence(b) - scoreSentence(a));
   return sentences[0] ?? null;
 }
 
 function sectionFact(lines: string[], headingRe: RegExp, factRe: RegExp | null = null): string | null {
   for (let i = 0; i < lines.length; i += 1) {
-    if (!headingRe.test(lines[i])) continue;
+    if (!headingRe.test(lines[i]) || isUnusableReelFact(lines[i])) continue;
     for (const candidate of lines.slice(i + 1, i + 4)) {
       if (candidate.length < 12) continue;
-      if (BOILERPLATE_RE.test(candidate)) continue;
+      if (BOILERPLATE_RE.test(candidate) || isUnusableReelFact(candidate)) continue;
       if (factRe && !factRe.test(candidate)) continue;
       return candidate;
     }
@@ -173,7 +184,7 @@ function sectionFact(lines: string[], headingRe: RegExp, factRe: RegExp | null =
 
 function conciseFact(input: string): string {
   return stripHtml(input)
-    .replace(/^(지원 대상|지원 혜택|지원 내용|신청 방법|지원 지역|대상|혜택|신청)\s+/, "")
+    .replace(/^(지원 대상|지원 혜택|지원 내용|신청 방법|지원 지역|대상|혜택|신청)\s*[:：]\s*/, "")
     .replace(/확인해야\s*합니다\.?/g, "확인")
     .replace(/해야 합니다\.?/g, "확인")
     .replace(/확인해야 함니다\.?/g, "확인")
@@ -227,7 +238,7 @@ function concreteLabeledFacts(items: Array<LabeledFactCandidate | null | undefin
   const facts: LabeledFact[] = [];
   for (const item of items) {
     const text = item?.text ? conciseFact(item.text) : "";
-    if (!item || !text || GENERIC_FACT_RE.test(text)) continue;
+    if (!item || !text || GENERIC_FACT_RE.test(text) || isUnusableReelFact(text)) continue;
     const duplicate = facts.some((seen) => {
       if (item.source === "region") return seen.source === "region" && seen.text === text;
       return seen.text.includes(text.slice(0, 18)) || text.includes(seen.text.slice(0, 18));
@@ -246,6 +257,7 @@ function distinctSentence(lines: string[], pattern: RegExp, used: Array<string |
   const sentences = splitSentences(lines.join("\n"))
     .filter((sentence) => pattern.test(sentence))
     .filter((sentence) => !avoid || !avoid.test(sentence))
+    .filter((sentence) => !isUnusableReelFact(sentence))
     .sort((a, b) => scoreSentence(b) - scoreSentence(a));
   for (const sentence of sentences) {
     const fact = conciseFact(sentence);
@@ -261,6 +273,30 @@ function distinctSentence(lines: string[], pattern: RegExp, used: Array<string |
 function clampTitle(title: string, max = 74): string {
   const clean = stripHtml(title);
   return clean.length > max ? `${clean.slice(0, max - 1).trim()}…` : clean;
+}
+
+function amountScore(text: string): number {
+  const match = text.match(/(\d[\d,.]*)\s*(만|천|억)?\s*원/);
+  if (!match) return 0;
+  const value = Number(match[1].replace(/,/g, ""));
+  const unit = match[2] === "억" ? 10000 : match[2] === "천" ? 1000 : 1;
+  return value * unit + (/최대/.test(text) ? 0.1 : 0);
+}
+
+function pickMaxAmountHero(texts: Array<string | null | undefined>): string | undefined {
+  let best: { score: number; raw: string } | null = null;
+  for (const text of texts) {
+    if (!text) continue;
+    for (const match of text.matchAll(/(?:월\s*)?최대\s*\d[\d,.]*\s*(?:만|천|억)?\s*원|\d[\d,.]*\s*만\s*원/g)) {
+      const raw = match[0].replace(/\s+/g, " ").trim();
+      const index = match.index ?? 0;
+      const window = text.slice(Math.max(0, index - 16), index + raw.length + 16);
+      if (/세금|이하\s*조건|조건입니다/.test(window) && !/지원|지급/.test(window)) continue;
+      const score = amountScore(raw);
+      if (!best || score > best.score) best = { score, raw };
+    }
+  }
+  return best?.raw;
 }
 
 function titleRegion(title: string): string | null {
@@ -309,9 +345,9 @@ function makeReadableCoverTitle(title: string, category: string): string {
 function buildArticleFacts(post: ReelVideoPostInput) {
   const lines = contentLines(post);
   const targetFromTable = rawTableValue(post.content, /^지원\s*대상|^대상/) || tableValue(lines, /^지원\s*대상|^대상/);
-  const benefitFromTable = rawTableValue(post.content, /^지원\s*(혜택|내용)|^혜택/) || tableValue(lines, /^지원\s*(혜택|내용)|^혜택/);
+  const benefitFromTable = rawTableValue(post.content, /^지원\s*(혜택|내용|금액|한도)|^혜택|^금액/) || tableValue(lines, /^지원\s*(혜택|내용|금액|한도)|^혜택|^금액/);
   const amountFromTable = rawTableValue(post.content, /^지원\s*(금액|한도|액)|^금액|^한도|^지원액/) || tableValue(lines, /^지원\s*(금액|한도|액)|^금액|^한도|^지원액/);
-  const applyFromTable = rawTableValue(post.content, /^신청\s*방법|^신청/) || tableValue(lines, /^신청\s*방법|^신청/);
+  const applyFromTable = rawTableValue(post.content, /^(신청\s*방법|신청)(?!\s*(기간|시기|자격|마감))/) || tableValue(lines, /^(신청\s*방법|신청)(?!\s*(기간|시기|자격|마감))/);
   const periodFromTable = rawTableValue(post.content, /^신청\s*(기간|마감)|^접수\s*기간|^기간|^마감/) || tableValue(lines, /^신청\s*(기간|마감)|^접수\s*기간|^기간|^마감/);
   const docsFromTable = rawTableValue(post.content, /^제출\s*서류|^필요\s*서류|^서류/) || tableValue(lines, /^제출\s*서류|^필요\s*서류|^서류/);
   const placeFromTable = rawTableValue(post.content, /^접수처|^신청\s*(장소|기관|처)|^문의|^담당/) || tableValue(lines, /^접수처|^신청\s*(장소|기관|처)|^문의|^담당/);
@@ -322,7 +358,11 @@ function buildArticleFacts(post: ReelVideoPostInput) {
     /대상|거주|신혼|청년|소상공|사업자|노인|어르신|장애인|가구|무주택|소득|혼인|영구임대/,
     /반드시|공식 안내|정확한 자격 조건/,
   );
-  const targetSecondary = sentenceFact(lines, /소득|무주택|혼인|연령|주민등록|거주|영구임대주택/, /지원 금액|월 최대|총 지원|혜택/);
+  const targetSecondary = sentenceFact(
+    lines,
+    /소득|무주택|혼인|연령|주민등록|거주|영구임대주택/,
+    /지원 금액|월 최대|총 지원|혜택|이·미용|받을 수 있|지원합니다/,
+  );
   const residenceOrAgeSection = sectionFact(lines, /나이|지역|거주|대상/, /거주|신혼|청년|혼인|연령|대상/);
   const incomeOrAssetSection = sectionFact(lines, /소득|자격|자산|무주택/, /소득|자산|무주택|중위소득|요건/);
 
@@ -339,7 +379,7 @@ function buildArticleFacts(post: ReelVideoPostInput) {
   const applySection = sectionFact(lines, /신청|접수|방법/, /신청|방문|접수|주민센터|누리집|복지로|기간|서류/);
 
   const target = targetFromTable || targetSentence || regionFromTable || FALLBACK_FACTS[0];
-  const benefit = benefitFromTable || benefitSection || benefitSentence || FALLBACK_FACTS[1];
+  const benefit = benefitFromTable || amountFromTable || benefitSection || benefitSentence || FALLBACK_FACTS[1];
   const apply = applyFromTable || applySection || applySentence || FALLBACK_FACTS[2];
   const targetDetail = firstConcrete([residenceOrAgeSection, targetSecondary, targetSentence].filter((fact) => fact !== target));
   const targetExtra = firstConcrete([incomeOrAssetSection, distinctSentence(lines, /소득|무주택|혼인|연령|주민등록/, [target, targetSecondary], /지원 금액|월 최대|총 지원|혜택/)]);
@@ -395,10 +435,13 @@ export function buildReelVideoPlan(post: ReelVideoPostInput): ReelVideoPlan {
   const searchCue = readableCoverTitle.split(" · ").slice(-2).join(" ") || "정책명";
   const commentKeyword = commentKeywordForReel(post.title, category);
 
-  const amountHero = [facts.benefitSecondary, facts.benefit, facts.benefitExtra]
-    .map((item) => item ?? "")
-    .map((item) => item.match(/(?:월\s*)?최대\s*\d[\d,.]*\s*(?:만|천|억)?\s*원|\d[\d,.]*\s*만\s*원/)?.[0] ?? "")
-    .find(Boolean);
+  const amountHero = pickMaxAmountHero([
+    post.title,
+    post.meta_description,
+    facts.benefitSecondary,
+    facts.benefit,
+    facts.benefitExtra,
+  ]);
 
   const slides: ReelVideoSlide[] = [
     {

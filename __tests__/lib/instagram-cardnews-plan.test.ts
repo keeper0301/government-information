@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCardnewsPlan } from "@/lib/instagram/cardnews-plan";
+import { clampCardText, isNonFactCardText, stripCardLabel } from "@/lib/instagram/cardnews-facts";
 import { CARDNEWS_RENDER_VERSION } from "@/lib/instagram/cardnews-version";
 
 const sample = {
@@ -14,6 +15,104 @@ const sample = {
 문의 1350
 `,
 };
+
+const boeun = {
+  slug: "sv8bkreo",
+  title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
+  category: "소상공인",
+  meta_description:
+    "2026년 보은군 청년 소상공인에게 월 최대 30만원의 점포 임차료를 지원합니다. 보은군 6개월 이상 거주 만 18~45세 청년 소상공인 중 사업자등록 5년 이내, 세금 300만원 이하 조건입니다.",
+  content: `
+<p><strong>보은군 청년 소상공인 점포 임차료 지원사업</strong>은 보은군에 거주하며 사업을 운영하는 청년 소상공인의 임차료 부담을 덜어주어 안정적인 자립을 돕는 제도입니다.</p>
+<h2>지원 내용은 무엇인가요?</h2>
+<p>본 사업은 2026년 10월부터 11월까지 납부한 점포 임차료를 지원하며, 월 최대 <strong>30만 원</strong>까지 임차료 지원금을 받을 수 있습니다.</p>
+<table>
+<thead>
+<tr>
+<th>지원 대상</th>
+<th>지원 금액</th>
+<th>신청 기간</th>
+<th>신청 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>보은군 청년 소상공인</td>
+<td>월 최대 <strong>30만 원</strong> (2026년 10월~12월분)</td>
+<td>2026년 4분기 (공고 확인 필요)</td>
+<td>온라인 (비즈정보 원스톱 서비스)</td>
+</tr>
+</tbody>
+</table>
+<h2>신청 자격 한눈에</h2>
+<ul>
+<li>✓ 공고일 기준 보은군에 주민등록을 두고 <strong>6개월 이상</strong> 계속 거주한 청년</li>
+<li>✓ 청년 연령 기준: <strong>만 18세 이상 만 45세 이하</strong></li>
+</ul>
+<h2>어떻게 신청하나요?</h2>
+<p>보은군 청년 소상공인 점포 임차료 지원사업 신청은 온라인으로 진행됩니다.</p>
+`,
+};
+
+const gangneung = {
+  slug: "37o84x38",
+  title: "2026년 강릉시 어르신 이·미용비 지원: 저소득 65세 이상 혜택",
+  category: "노년",
+  meta_description:
+    "2026년 강릉시 저소득 어르신은 이·미용권을 반기별 4매, 연 8매 받을 수 있습니다. 만 65세 이상 생계·의료 수급자가 대상입니다.",
+  content: `
+<p><strong>강릉시 어르신 이·미용비 지원 사업</strong>은 강릉시가 저소득 취약계층 어르신들의 보건복지 증진을 위해 마련한 제도입니다.</p>
+<h2>지원 내용은 무엇인가요?</h2>
+<table>
+  <thead>
+    <tr>
+      <th>지원 대상</th>
+      <th>지원 내용</th>
+      <th>신청 시기</th>
+      <th>신청 방법</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>강릉시 만 <strong>65세</strong> 이상 생계·의료 수급자</td>
+      <td>이·미용권 (반기별 <strong>4매</strong> / 연 <strong>8매</strong>)</td>
+      <td>상시 (정책 확인 필요)</td>
+      <td>거주지 행정복지센터 방문</td>
+    </tr>
+  </tbody>
+</table>
+<ul>
+  <li>✓ 강원특별자치도 강릉시에 거주하는 만 <strong>65세</strong> 이상 어르신</li>
+  <li>✓ 국민기초생활보장법에 따른 생계급여 수급자</li>
+</ul>
+`,
+};
+
+const yangyang = {
+  slug: "c6lawr8x",
+  title: "2026년 양양군 출산장려금: 셋째 출산 시 최대 1,500만원 지원",
+  category: "육아·가족",
+  meta_description:
+    "셋째 자녀 출산 시 강원 양양군에서 최대 1,500만원의 출산장려금을 지원합니다. 양양군 거주 조건 및 신청 방법을 확인하세요.",
+  content: `
+<p><strong>출산장려금지원</strong>은 양양군이 인구 감소에 대응하기 위한 제도입니다.</p>
+<h2>어떤 지원을 받을 수 있나요?</h2>
+<table>
+<tr><th>지원 대상</th><th>지원 금액 (2026년 기준)</th><th>신청 방법</th></tr>
+<tr><td>양양군 출산 가정</td><td>첫째: <strong>200만 원</strong> (일시금)<br>둘째: <strong>500만 원</strong> (일시금)<br>셋째 이상: <strong>1,500만 원</strong> (일시금)</td><td>읍면사무소 방문 신청</td></tr>
+</table>
+<ul>
+<li>✓ 부 또는 모 중 <strong>1명 이상</strong>이 출생일 기준 <strong>6개월 이상</strong> 양양군에 주민등록을 두고 실제 거주해야 합니다.</li>
+</ul>
+`,
+};
+
+function planText(plan: ReturnType<typeof buildCardnewsPlan>): string {
+  return plan.cards
+    .flatMap((card) => [card.headline, card.subline, card.hero, ...card.items])
+    .filter(Boolean)
+    .join("\n");
+}
 
 describe("buildCardnewsPlan", () => {
   it("builds a 7-card v2 plan with the required layouts", () => {
@@ -49,5 +148,73 @@ describe("buildCardnewsPlan", () => {
     });
     expect(plan.briefingLabel).toBe("keepioo AI 브리핑");
     expect(plan.accent).toBe("#FF7A6E");
+  });
+
+  it("does not strip particles from question headings like 지원 내용은 무엇인가요?", () => {
+    expect(stripCardLabel("지원 내용은 무엇인가요?")).toBe("지원 내용은 무엇인가요?");
+    expect(stripCardLabel("지원은 무엇인가요?")).toBe("지원은 무엇인가요?");
+    expect(isNonFactCardText("지원 내용은 무엇인가요?")).toBe(true);
+    expect(isNonFactCardText("신청 방법")).toBe(true);
+    expect(isNonFactCardText("(2026년 기준) 신청 방법")).toBe(true);
+    expect(stripCardLabel("지원 대상: 서울 거주 무주택 청년")).toBe("서울 거주 무주택 청년");
+  });
+
+  it("clamps on word boundaries without leaving dangling particles", () => {
+    const clamped = clampCardText("보은군 청년 소상공인 점포 임차료 지원사업은 보은군에 거주하며 사업을 운영합니다", 28);
+    expect(clamped.endsWith("…")).toBe(true);
+    expect(clamped).not.toMatch(/\s[은는이가을를]$/);
+    expect(clamped).not.toContain("지원사업 은");
+    expect(clamped.length).toBeLessThanOrEqual(28);
+    const cutLabel = clampCardText("첫째: 200만 원 (일시금) 둘째: 500만 원 (일시금) 셋째 이상: 1,500만 원 (일시금)", 48);
+    expect(cutLabel).not.toMatch(/셋째 이상:?…$/);
+    expect(cutLabel).not.toMatch(/[:：]…$/);
+  });
+
+  it("extracts Boeun rent facts from question headings, summary tables, and bullets", () => {
+    const plan = buildCardnewsPlan(boeun);
+    const text = planText(plan);
+    expect(text).not.toMatch(/은 무엇인가요|지원 은 무엇인가요/);
+    expect(text).not.toContain("지원사업 은 보은군에");
+    expect(plan.cards[1].hero).toMatch(/30만\s*원/);
+    expect(plan.cards[1].subline).not.toMatch(/무엇인가요|신청 방법/);
+    expect(`${plan.cards[1].subline} ${plan.cards[1].items.join(" ")}`).not.toMatch(/300만\s*원|조건입니다/);
+    expect(plan.cards[2].items.join(" ")).toMatch(/보은군 청년 소상공인|6개월 이상/);
+    expect(plan.cards[2].items.join(" ")).not.toMatch(/돕는 제도입니다/);
+    expect(plan.cards[3].items.join(" ")).toMatch(/비즈정보|온라인/);
+    expect(plan.cards[5].items[0]).toMatch(/^대상 /);
+    expect(plan.cards[5].items[1]).toMatch(/^지원 /);
+    expect(plan.cards[5].items[2]).toMatch(/^신청 /);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/무엇인가요|지원 내용은|신청 방법$/);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/대상 대상|지원 지원/);
+    expect(plan.cards[5].items[2]).toMatch(/비즈정보|온라인/);
+    expect(text).not.toMatch(/<\/?strong>/);
+  });
+
+  it("does not put 은 무엇인가요? on the Gangneung senior metric hero", () => {
+    const plan = buildCardnewsPlan(gangneung);
+    const text = planText(plan);
+    expect(plan.cards[1].hero).not.toMatch(/무엇인가요/);
+    expect(plan.cards[1].subline).not.toMatch(/무엇인가요/);
+    expect(text).not.toMatch(/은 무엇인가요/);
+    expect(plan.cards[1].hero).toMatch(/8매|4매|이·미용권/);
+    expect(`${plan.cards[1].subline} ${plan.cards[1].items.join(" ")}`).toMatch(/이·미용권|8매|4매/);
+    expect(plan.cards[3].items.join(" ")).toMatch(/행정복지센터/);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/무엇인가요|지원 내용$/);
+  });
+
+  it("keeps Yangyang birth-grant table facts and drops TOC headings like (2026년 기준) 신청 방법", () => {
+    const plan = buildCardnewsPlan(yangyang);
+    const text = planText(plan);
+    expect(plan.cards[1].hero).toMatch(/1,?500만\s*원/);
+    expect(plan.cards[1].subline).not.toMatch(/신청 방법|\(2026년 기준\)/);
+    expect(plan.cards[1].subline).not.toMatch(/셋째 이상:?$/);
+    expect(`${plan.cards[1].subline} ${plan.cards[1].items.join(" ")}`).toMatch(/1,?500만\s*원/);
+    expect(text).not.toMatch(/\(2026년 기준\) 신청 방법/);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/지원 \(2026년 기준\) 신청 방법/);
+    expect(plan.cards[2].items.join(" ")).toMatch(/양양군 출산 가정|6개월 이상/);
+    expect(plan.cards[3].items.join(" ")).toMatch(/읍면사무소/);
+    expect(plan.cards[5].items[1]).toMatch(/1,?500만\s*원/);
+    expect(plan.cards[3].items.join(" ")).not.toMatch(/6개월 이상/);
+    expect(text).not.toMatch(/<\/?strong>/);
   });
 });
