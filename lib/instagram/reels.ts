@@ -5,7 +5,8 @@
 // → media_publish 로 공개 게시. 영상 렌더링 자체는 이 파일에서 하지 않는다.
 // ============================================================
 
-import { buildInstagramCaption, type CaptionInput } from "./caption";
+import { type CaptionInput } from "./caption";
+import { buildInstagramReelCaption } from "./reel-caption";
 
 const API_BASE = "https://graph.instagram.com/v23.0";
 
@@ -14,6 +15,7 @@ export type PublishReelInput = CaptionInput & {
   videoUrl: string;
   /** 릴스를 피드에도 노출할지 여부. 기본 true */
   shareToFeed?: boolean;
+  content?: string | null;
 };
 
 export type PublishReelCreds = {
@@ -47,7 +49,7 @@ async function createReelContainer(
   const body = new URLSearchParams({
     media_type: "REELS",
     video_url: input.videoUrl,
-    caption: buildInstagramCaption(input),
+    caption: buildInstagramReelCaption(input),
     share_to_feed: input.shareToFeed === false ? "false" : "true",
     access_token: token,
   });

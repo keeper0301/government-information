@@ -87,13 +87,13 @@ describe("renderReelVideo", () => {
         framePath,
       ], { encoding: "utf8" });
       expect(frame.status, frame.stderr).toBe(0);
-      const [barR, barG, barB] = await pixelAt(framePath, 5, 100);
-      expect(barB).toBeGreaterThan(barR);
-      expect(barB).toBeGreaterThan(barG);
-      const [bgR, bgG, bgB] = await pixelAt(framePath, 270, 100);
-      expect(bgR).toBeGreaterThan(235);
-      expect(bgG).toBeGreaterThan(235);
-      expect(bgB).toBeGreaterThan(235);
+      const meta = await sharp(framePath).metadata();
+      expect(meta.width).toBe(1080);
+      expect(meta.height).toBe(1920);
+      const [bgR, bgG, bgB] = await pixelAt(framePath, 540, 200);
+      expect(bgR + bgG + bgB).toBeLessThan(520);
+      const [lowR, lowG, lowB] = await pixelAt(framePath, 540, 1700);
+      expect(lowR + lowG + lowB).toBeLessThan(420);
     } finally {
       await rendered.cleanup();
     }

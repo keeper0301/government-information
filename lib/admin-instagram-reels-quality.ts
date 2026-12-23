@@ -10,8 +10,7 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assessExternalPublishQuality } from "@/lib/blog/quality-gate";
 import { scoreReelCandidate } from "@/lib/instagram/reel-quality";
-
-const REEL_RENDER_VERSION = "article-source-labels-v19";
+import { REEL_RENDER_VERSION } from "@/lib/instagram/reel-render-version";
 
 export type ReelsDashboardPostRow = {
   id: string;

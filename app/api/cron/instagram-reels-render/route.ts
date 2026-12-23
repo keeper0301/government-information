@@ -12,6 +12,8 @@ import { logAdminAction } from "@/lib/admin-actions";
 import { assessExternalPublishQuality } from "@/lib/blog/quality-gate";
 import { renderReelVideo } from "@/lib/instagram/reel-video-render";
 import { scoreReelCandidate } from "@/lib/instagram/reel-quality";
+import { REEL_RENDER_VERSION } from "@/lib/instagram/reel-render-version";
+import { ensureHarfbuzzWasm } from "@/lib/instagram/reel-harfbuzz";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -37,7 +39,6 @@ type RenderCandidate = {
   instagram_reel_render_attempt_count: number | null;
 };
 
-const REEL_RENDER_VERSION = "article-source-labels-v19";
 
 function isDryRunRequest(request: Request): boolean {
   const url = new URL(request.url);
@@ -191,6 +192,7 @@ export async function GET(request: Request) {
 
   let rendered: Awaited<ReturnType<typeof renderReelVideo>> | null = null;
   try {
+    ensureHarfbuzzWasm();
     rendered = await renderReelVideo(post);
     const bytes = await readFile(rendered.filePath);
     const path = storagePath(post.slug);

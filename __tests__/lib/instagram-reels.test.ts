@@ -39,7 +39,10 @@ describe("publishReel", () => {
     expect(body.get("video_url")).toBe("https://cdn.keepioo.com/reels/slug.mp4");
     expect(body.get("share_to_feed")).toBe("true");
     expect(body.get("access_token")).toBe("token");
-    expect(body.get("caption")).toContain("청년 지원금 안내");
+    const caption = body.get("caption") ?? "";
+    expect(caption).toContain("청년 지원금 안내");
+    expect(caption.trim().split("\n").at(-1)).toBe("https://www.keepioo.com/blog/slug");
+    expect(caption).not.toMatch(/사진 출처|unsplash|pexels/i);
   });
 
   it("rejects non-https video_url before calling Graph API", async () => {

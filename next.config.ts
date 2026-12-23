@@ -14,6 +14,28 @@ const nextConfig: NextConfig = {
       "./assets/Pretendard-Medium.ttf",
       "./node_modules/ffmpeg-static/ffmpeg",
       "./node_modules/ffmpeg-static/**",
+      "./node_modules/harfbuzzjs/hb.wasm",
+      "./node_modules/harfbuzzjs/hb.js",
+      "./node_modules/harfbuzzjs/hbjs.js",
+      "./node_modules/harfbuzzjs/index.js",
+      "./node_modules/satori/**",
+      "./node_modules/ws/**",
+      "./public/images/news/housing-apartments.webp",
+      "./public/images/news/bukchon.webp",
+      "./public/images/news/seoul-city.webp",
+      "./public/images/news/hanbok.webp",
+      "./public/images/news/dongnae.webp",
+      "./public/images/news/gongsanseong.webp",
+      "./public/images/news/national-library.webp",
+      "./public/images/news/busan-campus.webp",
+      "./public/images/news/hangul.webp",
+      "./public/images/news/jeongeup-market.webp",
+      "./public/images/news/hipass.webp",
+      "./public/images/news/seoul-bus.webp",
+      "./public/images/news/rural-trip.webp",
+      "./public/images/news/deoksugung.webp",
+      "./public/images/news/bulguksa.webp",
+      "./public/images/news/sarangchae.webp",
     ],
   },
   // jsdom 은 Node 동적 require 를 다수 사용 — Turbopack 의 외부 모듈 hash
@@ -26,7 +48,7 @@ const nextConfig: NextConfig = {
   // 플랫폼 prebuilt(@ohah/hwpjs-linux-x64-gnu 등)를 런타임 require (강원 hwp 본문).
   // unpdf 는 내부 import.meta 직접 접근 때문에 webpack 번들 시 Critical dependency warning 발생.
   // cron/collector 서버 런타임에서만 필요하므로 외부화해 node_modules ESM 으로 로드한다.
-  serverExternalPackages: ["jsdom", "isomorphic-dompurify", "@ohah/hwpjs", "unpdf"],
+  serverExternalPackages: ["jsdom", "isomorphic-dompurify", "@ohah/hwpjs", "unpdf", "satori", "harfbuzzjs", "ws"],
 
   // keepioo 는 정적 페이지가 많아 로컬/CI 작은 러너에서 Next build worker 31개가
   // thread 한도에 걸릴 수 있다. 기본 4개로 제한하고 필요 시 NEXT_BUILD_CPUS 로 조정.

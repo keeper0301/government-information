@@ -12,11 +12,17 @@ export type ReelVideoPostInput = {
   slug: string;
 };
 
+export type ReelSceneKind = "hook" | "beat" | "list" | "outro";
+
 export type ReelVideoSlide = {
   eyebrow: string;
   title: string;
   body: string;
   kicker?: string;
+  kind?: ReelSceneKind;
+  hero?: string;
+  items?: string[];
+  voice?: string;
 };
 
 export type ReelVideoPlan = {
@@ -389,32 +395,51 @@ export function buildReelVideoPlan(post: ReelVideoPostInput): ReelVideoPlan {
   const searchCue = readableCoverTitle.split(" · ").slice(-2).join(" ") || "정책명";
   const commentKeyword = commentKeywordForReel(post.title, category);
 
+  const amountHero = [facts.benefitSecondary, facts.benefit, facts.benefitExtra]
+    .map((item) => item ?? "")
+    .map((item) => item.match(/(?:월\s*)?최대\s*\d[\d,.]*\s*(?:만|천|억)?\s*원|\d[\d,.]*\s*만\s*원/)?.[0] ?? "")
+    .find(Boolean);
+
   const slides: ReelVideoSlide[] = [
     {
       eyebrow: `${category} · keepioo`,
       kicker: title,
       title: readableCoverTitle,
       body: `${coverHook.label}\n조건\n혜택\n방법`,
+      kind: "hook",
+      voice: `${readableCoverTitle}. ${coverHook.label}`,
     },
     {
       eyebrow: "01",
       title: "조건",
       body: formatLabeledFacts(eligibilityFacts),
+      kind: "list",
+      items: eligibilityFacts.map((fact) => fact.text),
+      voice: eligibilityFacts.slice(0, 2).map((fact) => fact.text.slice(0, 42)).join(". "),
     },
     {
       eyebrow: "02",
       title: "혜택",
       body: formatLabeledFacts(benefitFacts),
+      kind: amountHero ? "beat" : "list",
+      hero: amountHero || undefined,
+      items: benefitFacts.map((fact) => fact.text),
+      voice: (amountHero ? `${amountHero}. ` : "") + benefitFacts.slice(0, 1).map((fact) => fact.text.slice(0, 42)).join(". "),
     },
     {
       eyebrow: "03",
       title: "방법",
       body: formatLabeledFacts(applyFacts),
+      kind: "list",
+      items: applyFacts.map((fact) => fact.text),
+      voice: applyFacts.slice(0, 2).map((fact) => fact.text.slice(0, 42)).join(". "),
     },
     {
       eyebrow: "저장",
       title: "체크",
       body: `댓글 키워드\n${commentKeyword}\n저장 후 신청 전 확인\nkeepioo에서 ${searchCue} 검색`,
+      kind: "outro",
+      voice: "저장해 두고 신청할 때 다시 확인하세요.",
     },
   ];
   return {

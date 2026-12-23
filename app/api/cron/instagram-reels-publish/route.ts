@@ -13,6 +13,7 @@ import { logAdminAction } from "@/lib/admin-actions";
 import { assessExternalPublishQuality } from "@/lib/blog/quality-gate";
 import { authorizeCronRequest } from "@/lib/cron-auth";
 import { scoreReelCandidate } from "@/lib/instagram/reel-quality";
+import { REEL_RENDER_VERSION } from "@/lib/instagram/reel-render-version";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -42,7 +43,6 @@ type ReelCandidate = {
   instagram_reel_attempt_count: number | null;
 };
 
-const REEL_RENDER_VERSION = "article-source-labels-v19";
 const WEAK_CTA_FREEZE_WINDOW_HOURS = 72;
 
 type InstagramJudgementAction = {
@@ -320,6 +320,7 @@ export async function GET(request: Request) {
       category: post.category,
       tags: post.tags,
       detailUrl: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.keepioo.com"}/blog/${post.slug}`,
+      content: post.content,
       videoUrl: post.instagram_reel_video_url,
       shareToFeed: true,
     },
