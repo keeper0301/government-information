@@ -26,24 +26,30 @@ describe("reel-video-plan", () => {
 `,
     });
 
-    expect(plan.durationSeconds).toBe(25);
-    expect(plan.slides).toHaveLength(5);
+    expect(plan.durationSeconds).toBeGreaterThanOrEqual(15);
+    expect(plan.durationSeconds).toBeLessThanOrEqual(19);
+    expect(plan.slides.length).toBeGreaterThanOrEqual(5);
+    expect(plan.slides.length).toBeLessThanOrEqual(7);
+    expect(plan.slides[0].kind).toBe("hook");
     expect(plan.slides[0].eyebrow).toContain("주거");
     expect(plan.slides[0].title).toContain("가평군");
     expect(plan.slides[0].title).toContain("신혼부부");
     expect(plan.slides[0].body).toContain("월세·전세 보는 사람에게 공유 · 조건 3개");
     expect(plan.slides[0].body).toContain("조건\n혜택\n방법");
-    expect(plan.slides[1]).toMatchObject({ title: "조건" });
+    expect(plan.slides[1]).toMatchObject({ title: "조건", kind: "list" });
     expect(plan.slides[1].body).toContain("대상 — 가평군 거주 일정 요건");
     expect(plan.slides[1].body).toContain("거주 — 가평군 실제 거주 신혼부부");
     expect(plan.slides[1].body).toContain("소득 — 중위소득 180% 이내");
     expect(plan.slides[2]).toMatchObject({ title: "혜택" });
     expect(plan.slides[2].body).toContain("지원 — 주거자금 대출 이자 현금 지원");
     expect(plan.slides[2].body).not.toContain("지원 방식: 현금 지원");
-    expect(plan.slides[3]).toMatchObject({ title: "방법" });
+    expect(plan.slides[3]).toMatchObject({ title: "방법", kind: "list" });
     expect(plan.slides[3].body).toContain("접수 — 방문 신청");
     expect(plan.slides[3].body).toContain("기간 — 연중 상시 또는 특정 기간 접수");
-    expect(plan.slides.at(-1)?.title).toBe("체크");
+    expect(plan.slides.at(-1)?.kind).toBe("outro");
+    expect(plan.slides.at(-1)?.label).toBe("저장 · 팔로우");
+    expect(plan.slides.at(-1)?.headline).toContain("저장해 두고");
+    expect(plan.slides.at(-1)?.sub).toContain("@keepioo_official");
     expect(plan.slides.at(-1)?.body).toContain("댓글 키워드\n주거지원");
   });
 
@@ -107,6 +113,7 @@ describe("reel-video-plan", () => {
     expect(plan.slides[0].body).toContain("사장님이면 저장 · 신청 전 3개");
     expect(plan.slides.at(-1)?.body).toContain("댓글 키워드\n사장님지원");
     expect(plan.slides.at(-1)?.body).not.toContain("댓글 키워드\n사장님 정부지원");
+    expect(plan.slides.at(-1)?.sub).toContain("@keepioo_official");
   });
 
   it("keeps question headings, years, and interpuncts out of reel facts", () => {
@@ -151,6 +158,9 @@ describe("reel-video-plan", () => {
     const gangneungText = gangneung.slides.map((slide) => `${slide.body}\n${slide.hero ?? ""}`).join("\n");
     expect(gangneungText).not.toMatch(/무엇인가요|미용비 지원 사업 은/);
     expect(gangneung.slides[2].body).toMatch(/이·미용권|8매|4매/);
+    expect(gangneung.slides[2].hero).toMatch(/연\s*8매|8매/);
+    expect(gangneung.slides[0].headline).toContain("어르신");
+    expect(gangneung.slides[0].headline).not.toContain("장애인");
     expect(gangneung.slides[3].body).toMatch(/행정복지센터/);
 
     const yangyang = buildReelVideoPlan({

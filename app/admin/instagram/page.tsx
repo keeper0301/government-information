@@ -24,6 +24,7 @@ import { isAdminUser } from "@/lib/admin-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { buildInstagramCaption, getLinkInBioText } from "@/lib/instagram/caption";
+import { cardnewsImagePath } from "@/lib/instagram/cardnews-version";
 import { CopyCaption } from "./copy-caption";
 import {
   getAdminInstagramReelsQualityDashboard,
@@ -279,14 +280,14 @@ export default async function AdminInstagramPage({
                   ].map(([idx, label]) => (
                     <a
                       key={idx}
-                      href={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}?v=cardnews-v2`}
+                      href={cardnewsImagePath(post.slug, Number(idx))}
                       target="_blank"
                       rel="noopener"
                       className="block group"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={`/api/instagram-card/${encodeURIComponent(post.slug)}/${idx}?v=cardnews-v2`}
+                        src={cardnewsImagePath(post.slug, Number(idx))}
                         alt={`카드 ${idx}`}
                         className="w-full aspect-[4/5] rounded border border-grey-200 group-hover:border-blue-400 transition-colors"
                         loading="lazy"

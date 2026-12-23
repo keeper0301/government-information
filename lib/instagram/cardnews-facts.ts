@@ -6,6 +6,8 @@
 // colon/separator key-value lines, never to particles like 은/는.
 // ============================================================
 
+import { clampWithoutStackedEllipsis } from "./overlay-text";
+
 const GENERIC_FACT_RE = /본문에서|공고에서 확인|공식 모집 공고|별도 명시 없음/;
 const BOILERPLATE_RE =
   /내 조건에 맞는 정부 지원|정책 정보를 큐레이션|데이터 출처|본 서비스는 정보 안내|이 글에서 확인할 수 있는 것|더 자세한 맞춤 정책|자주 묻는 질문|카테고리 다른 글|마감 놓치지 마세요|관심 있는 정책에 알림|공식 출처를 기준|나에게 맞는 정책 찾기/;
@@ -55,36 +57,7 @@ function cleanText(input: string): string {
 }
 
 export function clampCardText(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const budget = Math.max(1, max - 1);
-  let cut = clean.slice(0, budget);
-  const sentenceBreak = Math.max(
-    cut.lastIndexOf("다."),
-    cut.lastIndexOf("요."),
-    cut.lastIndexOf(". "),
-    cut.lastIndexOf("! "),
-    cut.lastIndexOf("? "),
-  );
-  if (sentenceBreak >= Math.floor(max * 0.45)) {
-    const marker = cut.slice(sentenceBreak).match(/^(다\.|요\.|\.|!|\?)/)?.[0] ?? "";
-    cut = cut.slice(0, sentenceBreak + Math.max(marker.length, 1));
-  } else {
-    const breakAt = Math.max(
-      cut.lastIndexOf(" "),
-      cut.lastIndexOf("·"),
-      cut.lastIndexOf(","),
-      cut.lastIndexOf("/"),
-    );
-    if (breakAt >= Math.floor(max * 0.4)) cut = cut.slice(0, breakAt);
-  }
-  cut = cut
-    .replace(/[:：·,/\s]+$/g, "")
-    .replace(/\s+(?:첫째|둘째|셋째|넷째)(?:\s*이상)?$/u, "")
-    .replace(/\s+[은는이가을를의에로와과만도]$/u, "")
-    .trim();
-  if (!cut) cut = clean.slice(0, budget).trim();
-  return `${cut}…`;
+  return clampWithoutStackedEllipsis(text, max);
 }
 
 export function stripCardLabel(text: string): string {

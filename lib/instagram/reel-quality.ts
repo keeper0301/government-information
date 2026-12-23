@@ -33,7 +33,7 @@ const PREFERRED_TOPIC_RE = /청년|소상공|자영|사업자|주거|월세|전�
 const AUDIENCE_MIX_PRIORITY_RE = /청년|주거|월세|전세|임대|육아|영유아|아동|출산|보육|노년|노인|어르신|교육|학자금|장학|학생/;
 const SMALL_BUSINESS_SKEW_RE = /소상공|자영|사업자|창업|대출|융자|자금|보증/;
 const NARROW_OR_SENSITIVE_RE = /무연고|행려|장례|사망|시신|화장|귀향|노숙|위기\s*가구|긴급복지|정신질환|중독/;
-const FALLBACK_RE = /지역·나이·소득 기준|공고마다 달라|공식 누리집이나 담당 기관|자격·마감은 바뀔 수|본문에서 지원|공식 모집 공고에서 확인/;
+const FALLBACK_RE = /지역·나이·소득 기준|공고마다 달라|공식 누리집이나 담당 기관|자격·마감은 바뀔 수|본문에서 지원|공식 모집 공고에서 확인|신청 기간은 공식 공고 기준|자격·금액은 지역·소득에 따라|최종 조건은 공식 신청처에서 확인|대상은 공식 안내에서 확인|지원 내용은 공식 안내에서 확인|신청 방법은 공식 안내에서 확인/;
 
 export function scoreReelCandidate(post: ReelVideoPostInput): ReelQualityResult {
   const haystack = stripHtml([post.title, post.category, post.meta_description, post.content].filter(Boolean).join("\n"));

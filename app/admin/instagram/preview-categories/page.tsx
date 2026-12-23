@@ -9,7 +9,7 @@
 //   - 미래 인스타 카드 디자인 변경 후 회귀 검수
 //   - AdSense 검수자 관점에서 카테고리별 시각 일관성 점검
 //
-// 카드 PNG 는 /api/instagram-card/{slug}/{1..7} 가 즉시 생성 (cardnews-v2).
+// 카드 PNG 는 /api/instagram-card/{slug}/{1..7} 가 즉시 생성 (cardnews-v2-layout).
 // ============================================================
 
 import type { Metadata } from "next";
@@ -18,6 +18,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/admin-auth";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { cardnewsImagePath } from "@/lib/instagram/cardnews-version";
 import { loadCategoryPreviewRows } from "@/lib/instagram/category-preview";
 
 export const metadata: Metadata = {
@@ -118,13 +119,13 @@ function CategoryRow({ row }: { row: Awaited<ReturnType<typeof loadCategoryPrevi
           ].map(([idx, label]) => (
             <a
               key={idx}
-              href={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}?v=cardnews-v2`}
+              href={cardnewsImagePath(row.slug!, Number(idx))}
               target="_blank"
               rel="noopener"
               className="block overflow-hidden rounded-lg border border-slate-200 transition hover:border-slate-400"
             >
               <Image
-                src={`/api/instagram-card/${encodeURIComponent(row.slug!)}/${idx}?v=cardnews-v2`}
+                src={cardnewsImagePath(row.slug!, Number(idx))}
                 alt={`${row.category} 카드 ${idx}`}
                 width={1080}
                 height={1350}
