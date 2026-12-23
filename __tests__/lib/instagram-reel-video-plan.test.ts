@@ -182,4 +182,26 @@ describe("reel-video-plan", () => {
     expect(yangyang.slides[2].body).not.toMatch(/지원 대상 지원 금액/);
     expect(yangyang.slides[3].body).toMatch(/읍면사무소/);
   });
+
+  it("keeps Jeju charter-bus reel facts complete and off the housing hook", () => {
+    const plan = buildReelVideoPlan({
+      slug: "2026년-제주-전세버스-고용안정-지원금-최대-14억-원-fpjbqyhm",
+      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      category: "소상공인",
+      meta_description: "2026년 제주지역 전세버스 업체에 최대 14억 원의 지원금을 제공하며, 구체적인 자격과 신청 방법은 추후 공고를 확인합니다.",
+      content: `
+<ul><li>사업자등록증상 주된 사업장 소재지가 제주특별자치도 내에 위치한 전세버스 운송 사업자</li></ul>
+<p>예를 들어, 신청일 기준 이전 3개월 또는 6개월 동안 고용 인원 변동이 없거나, 감소율이 일정 기준 이하인 경우 등이 해당될 수 있습니다.</p>
+<ol><li><h3>온라인 또는 방문 신청</h3><p>신청 방법은 온라인 접수 또는 방문 접수가 될 수 있습니다.</p></li></ol>
+`,
+    });
+    const text = plan.slides.map((slide) => `${slide.sub ?? ""}\n${slide.body}\n${(slide.items ?? []).join("\n")}`).join("\n");
+    expect(plan.slides[0].sub).toBe("사장님이면 저장 · 신청 전 3개");
+    expect(text).not.toContain("월세·전세 보는 사람");
+    expect(text).not.toMatch(/예를 들어|일정 기준 이하/);
+    expect(text).toContain("전세버스 운송 사업자");
+    expect(text).toMatch(/온라인 접수 또는 방문 접수/);
+    expect(text).not.toMatch(/제공하며$|지원금을$|될 수$/m);
+    expect(plan.slides[5].items?.join(" ")).toMatch(/최대 14억 원/);
+  });
 });

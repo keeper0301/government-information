@@ -6,7 +6,7 @@
 // colon/separator key-value lines, never to particles like 은/는.
 // ============================================================
 
-import { clampWithoutStackedEllipsis } from "./overlay-text";
+import { clampWithoutStackedEllipsis, completeOverlayPhrase, dedupeHeadingBody } from "./overlay-text";
 
 const GENERIC_FACT_RE = /본문에서|공고에서 확인|공식 모집 공고|별도 명시 없음/;
 const BOILERPLATE_RE =
@@ -19,6 +19,10 @@ const INTRO_NARRATIVE_RE =
   /제도입니다|정책입니다|마련(한|되었)|알아보겠|확인해\s*보세요|중요합니다|도움이\s*될|살펴보|참고하세요/;
 const KEY_VALUE_RE =
   /^(지원\s*대상|지원\s*혜택|지원\s*내용|지원\s*금액|지원\s*한도|신청\s*방법|신청\s*기간|신청\s*시기|접수\s*기간|접수처|대상|혜택|금액|기간|신청)\s*[:：\-–—]\s*(.+)$/;
+const EXAMPLE_RE = /예를\s*들어|예컨대|가령|이를테면|예를들면/;
+const FAQ_RE = /^(?:Q|A|질문|답변)[\.\:\s]|자주\s*묻는\s*질문/;
+const SPECULATIVE_RE = /가능성이\s*높|포함될\s*수\s*있습니다|해당될\s*수\s*있습니다|\(예상\)/;
+const DOCUMENT_PREP_RE = /서류를 미리 준비|제출\s*서류|필요(?:한)?\s*서류|공고문을 통해|증빙\s*서류/;
 
 export type CardnewsFactGroups = {
   eligibility: string[];
@@ -57,7 +61,11 @@ function cleanText(input: string): string {
 }
 
 export function clampCardText(text: string, max: number): string {
-  return clampWithoutStackedEllipsis(text, max);
+  return clampWithoutStackedEllipsis(dedupeHeadingBody(text), max);
+}
+
+export function compactCardFact(text: string, max: number): string {
+  return completeOverlayPhrase(dedupeHeadingBody(text), max);
 }
 
 export function stripCardLabel(text: string): string {
@@ -71,7 +79,8 @@ export function isNonFactCardText(text: string): boolean {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length < 2) return true;
   if (GENERIC_FACT_RE.test(clean) || BOILERPLATE_RE.test(clean)) return true;
-  if (QUESTION_RE.test(clean) || TOC_LABEL_RE.test(clean)) return true;
+  if (QUESTION_RE.test(clean) || TOC_LABEL_RE.test(clean) || FAQ_RE.test(clean)) return true;
+  if (EXAMPLE_RE.test(clean)) return true;
   if (/^\([^)]*기준\)\s*(신청\s*방법|지원\s*(내용|금액|대상))?$/.test(clean)) return true;
   if (/^(신청\s*자격\s*)?한눈에$/.test(clean)) return true;
   if (/^[은는이가을를의에로]\s/.test(clean)) return true;
@@ -112,16 +121,29 @@ function isIntroNarrative(text: string): boolean {
 }
 
 function isProcessStep(text: string): boolean {
-  return /신청서|증빙서류|다운로드|통장\s*사본|서류\s*준비|방문\s*준비|결과\s*통보|심사\s*및|지원금\s*수령/.test(text);
+  return /신청서|증빙서류|다운로드|통장\s*사본|서류\s*준비|방문\s*준비|결과\s*통보|심사\s*및|지원금\s*수령|서류를 미리 준비|심사가 진행|개별 통보|소요될 수/.test(text);
 }
 
 function usableFact(text: string | null | undefined): string | null {
   if (!text) return null;
-  const clean = stripCardLabel(cleanText(text).replace(/^[\s✓✔✗✘•·\-–—*]+/, "").trim());
+  const clean = dedupeHeadingBody(
+    stripCardLabel(cleanText(text).replace(/^[\s✓✔✗✘•·\-–—*]+/, "").trim()),
+  );
   if (!clean || isNonFactCardText(clean) || isIntroNarrative(clean)) return null;
   if (/^[✗✘]|지원\s*불가|불가합니다|해당하지 않는/.test(clean)) return null;
   if (clean.length < 4) return null;
   return clean;
+}
+
+function listItemHtmlToFact(html: string): string | null {
+  const heading = html.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i)?.[1];
+  const paragraphs = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((match) => match[1]);
+  if (heading && paragraphs.length > 0) {
+    const body = usableFact(paragraphs.join(" "));
+    if (body) return body;
+    return usableFact(heading);
+  }
+  return usableFact(html);
 }
 
 export function extractLabeledPairs(content: string): Array<{ label: string; value: string }> {
@@ -196,7 +218,7 @@ function parseKeyValueLines(content: string): Array<{ label: string; value: stri
 function parseBullets(content: string): string[] {
   const items: string[] = [];
   for (const match of content.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)) {
-    const fact = usableFact(match[1]);
+    const fact = listItemHtmlToFact(match[1]);
     if (fact) items.push(fact);
   }
   for (const line of content.split(/\n+/)) {
@@ -255,10 +277,13 @@ export function extractCardnewsFacts(input: {
   const eligibility = uniqueFacts([
     ...tableValues(pairs, /지원\s*대상|^대상$|자격/),
     ...bullets.filter((item) =>
-      /거주|만\s*\d+\s*세|개월|수급자|무주택|연령|사업자등록|주민등록/.test(item) && !isProcessStep(item),
+      /거주|만\s*\d+\s*세|개월|수급자|무주택|연령|사업자등록|주민등록|운송\s*사업자|사업자/.test(item)
+      && !isProcessStep(item)
+      && !DOCUMENT_PREP_RE.test(item)
+      && !SPECULATIVE_RE.test(item),
     ),
-    ...sentenceFacts(lines, /만\s*\d+\s*세|\d+\s*개월|수급자|무주택|주민등록을 두고|계속 거주|사업자등록/).filter(
-      (item) => !isProcessStep(item),
+    ...sentenceFacts(lines, /만\s*\d+\s*세|(?:거주|고용).{0,12}\d+\s*개월|\d+\s*개월\s*이상|수급자|무주택|주민등록을 두고|계속 거주|사업자등록|운송\s*사업자/).filter(
+      (item) => !isProcessStep(item) && !DOCUMENT_PREP_RE.test(item) && !SPECULATIVE_RE.test(item),
     ),
   ]);
 
@@ -281,7 +306,7 @@ export function extractCardnewsFacts(input: {
   const apply = uniqueFacts([
     ...tableValues(pairs, /신청\s*방법|접수처|신청\s*장소/),
     ...bullets.filter((item) => /방문|온라인|주민센터|행정복지센터|읍면사무소|비즈정보|복지로|누리집|원스톱/.test(item)),
-    ...sentenceFacts(lines, /방문\s*신청|온라인으로|행정복지센터에 방문|읍면사무소|비즈정보|원스톱/),
+    ...sentenceFacts(lines, /방문\s*신청|온라인으로|온라인\s*접수|방문\s*접수|행정복지센터에 방문|읍면사무소|비즈정보|원스톱/),
     ...tableValues(pairs, /신청\s*(기간|시기)|접수\s*기간/),
   ]);
 

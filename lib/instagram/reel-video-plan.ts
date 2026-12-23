@@ -3,7 +3,9 @@
 // ============================================================
 
 import { resolveInstagramCardHook } from "./card-hook";
-import { extractLabeledPairs, isNonFactCardText } from "./cardnews-facts";
+import { extractCardnewsFacts, extractLabeledPairs, isNonFactCardText } from "./cardnews-facts";
+import { completeOverlayPhrase, firstSentence, isCompleteOverlayPhrase } from "./overlay-text";
+import { matchesHousingHook, matchesHousingTopic } from "../topic-match";
 
 export type ReelVideoPostInput = {
   title: string;
@@ -113,6 +115,12 @@ function isUnusableReelFact(text: string): boolean {
   return isNonFactCardText(text) || /제도입니다|정책입니다|마련한 제도|확인하세요\.?$/.test(text);
 }
 
+function completeReelFact(text: string, max = 88): string {
+  const sentence = firstSentence(text);
+  if (isCompleteOverlayPhrase(sentence)) return sentence;
+  return completeOverlayPhrase(sentence, max);
+}
+
 function contentLines(post: ReelVideoPostInput): string[] {
   const text = decodeMarkdown([post.meta_description, post.content].filter(Boolean).join("\n"));
   return text
@@ -198,10 +206,6 @@ function sectionFact(lines: string[], headingRe: RegExp, factRe: RegExp | null =
 function conciseFact(input: string): string {
   return stripHtml(input)
     .replace(/^(지원 대상|지원 혜택|지원 내용|신청 방법|지원 지역|대상|혜택|신청)\s*[:：]\s*/, "")
-    .replace(/확인해야\s*합니다\.?/g, "확인")
-    .replace(/해야 합니다\.?/g, "확인")
-    .replace(/확인해야 함니다\.?/g, "확인")
-    .replace(/필요합니다\.?/g, "확인")
     .replace(/가능합니다\.?/g, "가능")
     .replace(/제공합니다\.?/g, "지원")
     .replace(/등의 기준이 적용될 수 있습니다\.?/g, "등 기준 적용")
@@ -256,7 +260,7 @@ function concreteLabeledFacts(items: Array<LabeledFactCandidate | null | undefin
       if (item.source === "region") return seen.source === "region" && seen.text === text;
       return seen.text.includes(text.slice(0, 18)) || text.includes(seen.text.slice(0, 18));
     });
-    if (!duplicate) facts.push({ label: item.label, text, source: item.source });
+    if (!duplicate) facts.push({ label: item.label, text: completeReelFact(text), source: item.source });
     if (facts.length >= limit) break;
   }
   return facts;
@@ -286,9 +290,7 @@ function distinctSentence(lines: string[], pattern: RegExp, used: Array<string |
 function clampTitle(title: string, max = 74): string {
   const clean = stripHtml(title).replace(/(?:\.{2,}|…)+$/u, "").trim();
   if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const breakAt = cut.lastIndexOf(" ");
-  return (breakAt >= Math.floor(max * 0.4) ? cut.slice(0, breakAt) : cut).trim();
+  return completeOverlayPhrase(clean, max);
 }
 
 function amountScore(text: string): number {
@@ -327,7 +329,7 @@ function titleAudience(title: string, category: string): string {
   if (/노인|어르신/.test(title)) return "어르신";
   if (/장애인/.test(title)) return "장애인";
   if (/소상공|자영|사업자|창업/.test(title) || /창업|소상공|사업|자영/.test(category)) return "사장님";
-  if (/주거|월세|전세|임대/.test(title) || /주거|월세|전세|임대/.test(category)) return "주거 지원 대상자";
+  if (matchesHousingHook(title) || matchesHousingHook(category)) return "주거 지원 대상자";
   return "지원 대상자";
 }
 
@@ -348,7 +350,7 @@ function titleBenefit(title: string, category: string): string {
 
 function commentKeywordForReel(title: string, category: string): string {
   if (/소상공|자영|사업자|창업|폐업|상권|신용보증|정책자금/.test(title) || /소상공|사업|자영/.test(category)) return "사장님지원";
-  if (/주거|월세|전세|임대|보증금|무주택/.test(title) || /주거|월세|전세|임대/.test(category)) return "주거지원";
+  if (matchesHousingTopic(title) || matchesHousingHook(category)) return "주거지원";
   if (/청년|청소년|학생|대학생/.test(title) || /청년|학생|교육/.test(category)) return "청년지원";
   if (/육아|가족|아동|출산|보육/.test(title) || /육아|가족|아동|출산|보육/.test(category)) return "가족지원";
   if (/노인|어르신|장애인/.test(title) || /노년/.test(category)) return "어르신지원";
@@ -399,9 +401,14 @@ function buildArticleFacts(post: ReelVideoPostInput) {
   const deadlineSentence = sentenceFact(lines, /신청 기간|마감일|상시|연중|현재.*명시|최신 공고/);
   const applySection = sectionFact(lines, /신청|접수|방법/, /신청|방문|접수|주민센터|누리집|복지로|기간|서류/);
 
-  const target = targetFromTable || targetSentence || regionFromTable || FALLBACK_FACTS[0];
-  const benefit = benefitFromTable || amountFromTable || benefitSection || benefitSentence || FALLBACK_FACTS[1];
-  const apply = applyFromTable || applySection || applySentence || FALLBACK_FACTS[2];
+  const cardFacts = extractCardnewsFacts({
+    title: post.title,
+    content: post.content,
+    meta_description: post.meta_description,
+  });
+  const target = cardFacts.eligibility[0] || targetFromTable || targetSentence || regionFromTable || FALLBACK_FACTS[0];
+  const benefit = cardFacts.benefits[0] || benefitFromTable || amountFromTable || benefitSection || benefitSentence || FALLBACK_FACTS[1];
+  const apply = cardFacts.apply[0] || applyFromTable || applySection || applySentence || FALLBACK_FACTS[2];
   const targetDetail = firstConcrete([residenceOrAgeSection, targetSecondary, targetSentence].filter((fact) => fact !== target));
   const targetExtra = firstConcrete([incomeOrAssetSection, distinctSentence(lines, /소득|무주택|혼인|연령|주민등록/, [target, targetSecondary], /지원 금액|월 최대|총 지원|혜택/)]);
   const amountOrSecondaryRaw = amountFromTable || benefitSecondary;
@@ -467,9 +474,23 @@ export function buildReelVideoPlan(post: ReelVideoPostInput): ReelVideoPlan {
 
   const usableItem = (text: string) => text.length >= 4 && text !== facts.targetRegion;
   const cleanItem = (text: string) => text.replace(/^[✓✔]\s*/, "").trim();
-  const eligibilityItems = eligibilityFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
-  const benefitItems = benefitFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
-  const applyItems = applyFacts.map((fact) => cleanItem(fact.text)).filter(usableItem).slice(0, 3);
+  const cardFacts = extractCardnewsFacts({
+    title: post.title,
+    content: post.content,
+    meta_description: post.meta_description,
+  });
+  const eligibilityItems = [
+    ...cardFacts.eligibility,
+    ...eligibilityFacts.map((fact) => cleanItem(fact.text)),
+  ].map((text) => completeReelFact(text)).filter(usableItem).filter((item, index, all) => all.indexOf(item) === index).slice(0, 3);
+  const benefitItems = [
+    ...cardFacts.benefits.filter((item) => item !== post.title),
+    ...benefitFacts.map((fact) => cleanItem(fact.text)),
+  ].map((text) => completeReelFact(text)).filter(usableItem).filter((item, index, all) => all.indexOf(item) === index).slice(0, 3);
+  const applyItems = [
+    ...cardFacts.apply,
+    ...applyFacts.map((fact) => cleanItem(fact.text)),
+  ].map((text) => completeReelFact(text)).filter(usableItem).filter((item, index, all) => all.indexOf(item) === index).slice(0, 3);
   if (eligibilityItems.length === 0) eligibilityItems.push("대상 조건은 공식 안내에서 확인");
   if (benefitItems.length === 0) benefitItems.push("지원 내용은 공식 안내에서 확인");
   if (applyItems.length === 0) applyItems.push("신청 방법은 공식 안내에서 확인");
@@ -554,8 +575,8 @@ export function buildReelVideoPlan(post: ReelVideoPostInput): ReelVideoPlan {
       kind: "list",
       items: [
         eligibilityItems[0] ? `대상 ${eligibilityItems[0]}` : "대상은 공식 안내에서 확인",
-        benefitItems[0] ? `지원 ${benefitItems[0]}` : "지원 내용은 공식 안내에서 확인",
-        applyItems[0] ? `신청 ${applyItems[0]}` : "신청 방법은 공식 안내에서 확인",
+        amountHero ? `지원 ${amountHero}` : (benefitItems[0] ? `지원 ${completeReelFact(benefitItems[0], 42)}` : "지원 내용은 공식 안내에서 확인"),
+        applyItems[0] ? `신청 ${applyItems[0].replace(/^신청\s*방법은\s*/, "")}` : "신청 방법은 공식 안내에서 확인",
       ],
       durationSeconds: REEL_SCENE_DURATIONS.list,
       voice: "대상과 지원, 신청 방법을 다시 확인하세요.",

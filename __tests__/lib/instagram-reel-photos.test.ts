@@ -26,4 +26,16 @@ describe("pickReelPhotos", () => {
       expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|hangul/);
     }
   });
+
+  it("does not match 전세버스 to housing or Hipass photos", () => {
+    const photos = pickReelPhotos({
+      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      category: "소상공인",
+      count: 7,
+    });
+    expect(photos[0].filePath).toMatch(/seoul-bus/);
+    for (const photo of photos) {
+      expect(photo.filePath).not.toMatch(/hipass/);
+    }
+  });
 });

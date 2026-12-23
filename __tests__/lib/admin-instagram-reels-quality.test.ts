@@ -36,7 +36,7 @@ describe("buildInstagramReelsQualityDashboard", () => {
       posts: [
         post({
           instagram_reel_render_attempt_count: 3,
-          instagram_reel_video_url: "https://cdn.keepioo.test/instagram-reels/2026-08/policy-reels-v2-layout/good.mp4",
+          instagram_reel_video_url: "https://cdn.keepioo.test/instagram-reels/2026-08/policy-reels-v2-complete/good.mp4",
         }),
       ],
       actions: [
@@ -70,7 +70,7 @@ describe("buildInstagramReelsQualityDashboard", () => {
           id: "retry",
           slug: "retry",
           instagram_reel_attempt_count: 3,
-          instagram_reel_video_url: "https://cdn.keepioo.test/instagram-reels/2026-08/policy-reels-v2-layout/retry.mp4",
+          instagram_reel_video_url: "https://cdn.keepioo.test/instagram-reels/2026-08/policy-reels-v2-complete/retry.mp4",
         }),
       ],
       actions: [],

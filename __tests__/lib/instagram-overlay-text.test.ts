@@ -43,4 +43,15 @@ describe("overlay text fitting", () => {
     expect(clampWithoutStackedEllipsis("지원합니다....", 40)).toBe("지원합니다.");
     expect(clampWithoutStackedEllipsis("대상, 지원, 신청…", 40)).not.toMatch(/…$/);
   });
+
+  it("finishes clamped copy on a complete amount or noun phrase", () => {
+    const clamped = clampWithoutStackedEllipsis(
+      "2026년 제주지역 전세버스 업체에 최대 14억 원의 지원금을 제공하며, 구체적인 자격은 공고를 확인합니다.",
+      42,
+    );
+    expect(clamped).toMatch(/최대 14억 원/);
+    expect(clamped).not.toMatch(/제공하며$|지원금을$|될 수$/);
+    expect(clampWithoutStackedEllipsis("온라인 또는 방문 신청 신청 방법은 온라인 접수 또는 방문 접수가 될 수 있습니다.", 64))
+      .toBe("신청 방법은 온라인 접수 또는 방문 접수가 될 수 있습니다.");
+  });
 });

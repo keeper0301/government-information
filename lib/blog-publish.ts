@@ -437,10 +437,15 @@ export async function pickProgramsForKeyword(
 
 // keyword → category 추정. CATEGORY_KEYWORDS 의 reverse lookup.
 // 매칭 안 되면 "큐레이션" (안전 default — 다양한 정책 묶음 표제 가능).
+function keywordMatchesText(keyword: string, text: string): boolean {
+  if (keyword === "전세") return /전세(?!버스)/.test(text);
+  return text.includes(keyword);
+}
+
 export function inferCategoryFromKeyword(keyword: string): string {
   const lower = keyword.toLowerCase();
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (keywords.some((k) => lower.includes(k))) {
+    if (keywords.some((k) => keywordMatchesText(k, lower))) {
       return category;
     }
   }
