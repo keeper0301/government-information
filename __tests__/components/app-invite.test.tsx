@@ -116,3 +116,59 @@ it.each(["welfare", "loan", "news"])("%s 상세 하단은 연관 자료가 없�
     expect(links[0].href).toContain(encodeURIComponent(store.href));
   } finally { act(() => root.unmount()); }
 });
+
+it("공개 홈에는 설치 안내를 한 번만 넣는다", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("app/page.tsx", "utf8");
+  expect(page.match(/<AppInvite home\s*\/>/g)).toHaveLength(1);
+  expect(page).toMatch(/<HomeEditorialShell\s*\/>\s*<AppInvite home\s*\/>\s*<\/main>/);
+});
+
+it("홈은 설치 링크만 제공하고 상세 화면과 7일 숨김을 공유한다", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("navigator", { userAgent: "Android Chrome" });
+  vi.mocked(usePathname).mockReturnValue("/");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const now = vi.spyOn(Date, "now").mockReturnValue(1800000000000);
+  try {
+    act(() => root.render(<AppInvite home />));
+    expect(host.querySelectorAll("a")).toHaveLength(1);
+    const link = new URL(host.querySelector("a")!.href);
+    expect(link.origin + link.pathname).toBe("https://play.google.com/store/apps/details");
+    expect([...link.searchParams]).toEqual([
+      ["id", "com.keepioo.app"], ["referrer", "utm_source=keepioo&utm_medium=web&utm_campaign=home"],
+    ]);
+    expect(host.textContent).toContain("마감");
+    act(() => host.querySelector("button")!.click());
+    expect(host.childElementCount).toBe(0);
+    const until = Date.now() + 7 * 86400000;
+    expect(localStorage.getItem("keepioo:install:hide-until")).toBe(String(until));
+    vi.mocked(usePathname).mockReturnValue("/welfare/abc");
+    act(() => root.render(<AppInvite key="상세" />));
+    expect(host.textContent).toBe("앱에서 열기");
+    vi.mocked(usePathname).mockReturnValue("/");
+    act(() => root.render(<AppInvite home key="홈" />));
+    expect(host.childElementCount).toBe(0);
+    now.mockReturnValue(until);
+    act(() => root.render(<AppInvite home key="7일 후" />));
+    expect(host.querySelectorAll("a")).toHaveLength(1);
+  } finally { now.mockRestore(); act(() => root.unmount()); }
+});
+
+it.each([
+  ["Android Chrome", "/", true], ["Android wv", "/", false], ["iPhone", "/", false],
+  ["Windows", "/", false], ["Android Chrome", "/news/abc", false],
+  ["Android Chrome", "/welfare/abc", false], ["Android Chrome", "/admin", false],
+] as const)("앱 내부와 홈 이외의 화면에 홈 설치 버튼을 표시하지 않는다 %s %s", (userAgent, path, native) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("navigator", { userAgent });
+  vi.stubGlobal("Capacitor", { isNativePlatform: () => native });
+  vi.mocked(usePathname).mockReturnValue(path);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<AppInvite home />));
+    expect(host.childElementCount).toBe(0);
+  } finally { act(() => root.unmount()); }
+});
