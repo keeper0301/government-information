@@ -25,9 +25,18 @@ export type ReelCaptionInput = {
 const OFFICIAL_HOST_RE = /(^|\.)((go|gov|or|re)\.kr|korea\.kr|gov\.kr)$/i;
 const PHOTO_CREDIT_RE = /사진\s*(출처|제공)|photo\s*credit|unsplash|pexels|wikimedia|자료사진/i;
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
 export function extractOfficialSourceUrl(content: string | null | undefined, fallback: string): string {
-  const text = content ?? "";
-  const matches = text.match(/https:\/\/[^\s)>\]]+/g) ?? [];
+  const text = decodeHtmlEntities(content ?? "");
+  const matches = text.match(/https:\/\/[^\s"'<>)\]]+/g) ?? [];
   for (const raw of matches) {
     try {
       const url = new URL(raw.replace(/[.,;]+$/, ""));

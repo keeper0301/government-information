@@ -23,4 +23,13 @@ describe("instagram reel caption", () => {
       "https://www.keepioo.com/blog/x",
     );
   });
+
+  it("extracts official URLs from HTML anchors without attribute quotes", () => {
+    expect(
+      extractOfficialSourceUrl(
+        '<a href="https://www.bokjiro.go.kr/example">안내</a>',
+        "https://www.keepioo.com/blog/x",
+      ),
+    ).toBe("https://www.bokjiro.go.kr/example");
+  });
 });

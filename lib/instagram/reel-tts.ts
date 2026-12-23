@@ -108,14 +108,18 @@ async function edgeTts(text: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   try {
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Edge TTS synth timeout")), 25_000);
+      let settled = false;
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn();
+      };
+      const timer = setTimeout(() => finish(() => reject(new Error("Edge TTS synth timeout"))), 25_000);
       socket.addEventListener("message", (event) => {
         const data = event.data;
         if (typeof data === "string") {
-          if (data.includes("Path:turn.end")) {
-            clearTimeout(timer);
-            resolve();
-          }
+          if (data.includes("Path:turn.end")) finish(() => resolve());
           return;
         }
         const buffer = Buffer.isBuffer(data)
@@ -128,12 +132,12 @@ async function edgeTts(text: string): Promise<Buffer> {
         if (buffer.length >= headerLength + 2) chunks.push(buffer.subarray(headerLength + 2));
       });
       socket.addEventListener("error", () => {
-        clearTimeout(timer);
-        reject(new Error("Edge TTS websocket error"));
+        finish(() => reject(new Error("Edge TTS websocket error")));
       });
       socket.addEventListener("close", () => {
-        clearTimeout(timer);
-        if (chunks.length === 0) reject(new Error("Edge TTS closed without audio"));
+        finish(() => reject(new Error(
+          chunks.length === 0 ? "Edge TTS closed without audio" : "Edge TTS closed before turn.end",
+        )));
       });
       const timestamp = new Date().toISOString();
       socket.send(
