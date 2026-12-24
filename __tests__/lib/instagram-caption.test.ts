@@ -56,8 +56,7 @@ describe("buildInstagramCaption", () => {
       ...baseInput,
       content: "대상과 신청 방법을 확인하세요.",
     });
-    expect(caption).toContain(baseInput.detailUrl);
-    expect(caption.split("\n").at(-1)).toBe("keepioo.com");
+    expect(caption.split("\n").at(-1)).toBe(baseInput.detailUrl);
   });
 
   it("카테고리 기반 댓글 키워드 resolver는 유지한다", () => {

@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
   authorizeCronRequest: vi.fn(() => null),
   loadValidToken: vi.fn(),
   publishCarousel: vi.fn(),
-  publishCardnewsThreads: vi.fn(),
   logAdminAction: vi.fn(),
   assessExternalPublishQuality: vi.fn(() => ({
     approved: true,
@@ -44,7 +43,6 @@ const mocks = vi.hoisted(() => ({
   ]),
   fromCalls: [] as string[],
   firstPub: null as null | { instagram_published_at: string },
-  latestPub: null as null | { instagram_published_at: string },
   todayCount: 0,
   candidate: null as null | {
     id: string;
@@ -183,10 +181,6 @@ beforeEach(() => {
   mocks.authorizeCronRequest.mockReturnValue(null);
   mocks.loadValidToken.mockResolvedValue({ token: "token", userId: "ig-user", username: "keepioo" });
   mocks.publishCarousel.mockResolvedValue({ ok: true, mediaId: "media", permalink: "https://instagram.example/p/1" });
-  mocks.publishCardnewsThreads.mockResolvedValue({
-    keeperPunch: { account: "keeper.punch", status: "skipped", reason: "missing_credentials" },
-    keepioo: { account: "keepioo_official", status: "skipped", reason: "missing_credentials" },
-  });
   mocks.logAdminAction.mockResolvedValue(undefined);
   mocks.assessExternalPublishQuality.mockReturnValue({
     approved: true,
@@ -220,7 +214,6 @@ beforeEach(() => {
   ]);
   mocks.fromCalls.length = 0;
   mocks.firstPub = null;
-  mocks.latestPub = null;
   mocks.todayCount = 0;
   mocks.candidate = {
     id: "post-1",
@@ -358,20 +351,6 @@ it("skips and logs when card QA rejects the candidate", async () => {
 });
 
 describe("instagram-publish dry-run", () => {
-  it("skips automatic publish when the latest Instagram post is under 35 minutes old", async () => {
-    mocks.latestPub = { instagram_published_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() };
-
-    const res = await GET(req());
-    const body = await res.json();
-
-    expect(body).toMatchObject({
-      dryRun: true,
-      status: "publish_interval",
-      minIntervalMinutes: 35,
-    });
-    expect(mocks.publishCarousel).not.toHaveBeenCalled();
-  });
-
   it("reports ready without claiming attempt or calling Graph publish", async () => {
     const res = await GET(req());
     const body = await res.json();

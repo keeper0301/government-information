@@ -232,40 +232,6 @@ export async function GET(request: Request) {
     .select("id", { count: "exact", head: true })
     .gte("instagram_published_at", kstMidnight.toISOString());
 
-  const { data: latestPub } = await admin
-    .from("blog_posts")
-    .select("instagram_published_at")
-    .not("instagram_published_at", "is", null)
-    .order("instagram_published_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const interval = shouldSkipForPublishInterval({
-    lastPublishedAt: latestPub?.instagram_published_at ?? null,
-    force: forcePublishNow,
-  });
-  if (interval.skip) {
-    const elapsedMinutes = interval.elapsedMs == null ? null : Math.round(interval.elapsedMs / 60_000);
-    if (dryRun) {
-      return dryResponse("publish_interval", {
-        lastPublishedAt: latestPub?.instagram_published_at ?? null,
-        elapsedMinutes,
-        minIntervalMinutes: 35,
-      });
-    }
-    await logSkip("publish_interval", {
-      lastPublishedAt: latestPub?.instagram_published_at ?? null,
-      elapsedMinutes,
-      minIntervalMinutes: 35,
-    });
-    return NextResponse.json({
-      status: "publish_interval",
-      lastPublishedAt: latestPub?.instagram_published_at ?? null,
-      elapsedMinutes,
-      minIntervalMinutes: 35,
-      message: "최근 인스타 발행 후 35분이 지나지 않아 자동 발행을 건너뜁니다",
-    });
-  }
-
   if ((todayCount ?? 0) >= dailyCap) {
     if (dryRun) {
       return dryResponse("daily_cap_reached", {
@@ -594,16 +560,9 @@ export async function GET(request: Request) {
 
   // 카드 7장 public URL (api/instagram-card 가 만드는 1080×1350, cardnews-v2)
   const base = siteUrl();
-  const qaRejected: Array<{ slug: string; reasons: string[] }> = [];
-  const approvedQueue = [
-    ...(selected ? [selected] : []),
-    ...approvedCandidates.map((row) => row.candidate).filter((candidate) => candidate.id !== selected?.id),
-  ];
+  const cardUrls = CARDNEWS_CARD_INDEXES.map((index) => `${base}${cardnewsImagePath(post.slug, index)}`);
 
-  let recentPhotoFiles: string[] = [];
-  let plannedPhotoFiles: string[] = [];
-  let cardUrls: string[] = [];
-  let cardHook = resolveInstagramCardHook({
+  const cardHook = resolveInstagramCardHook({
     title: post.title,
     description: post.meta_description,
     category: post.category,
@@ -724,16 +683,6 @@ export async function GET(request: Request) {
       })
       .eq("id", post.id);
 
-    let threadsResults: Awaited<ReturnType<typeof publishCardnewsThreads>> | { error: string };
-    try {
-      threadsResults = await publishCardnewsThreads({
-        imageUrls: cardUrls,
-        text: threadsText || caption,
-      });
-    } catch (error) {
-      threadsResults = { error: error instanceof Error ? error.message.slice(0, 160) : "threads_publish_failed" };
-    }
-
     await logAdminAction({
       actorId: null,
       action: "instagram_publish_success",
@@ -747,7 +696,6 @@ export async function GET(request: Request) {
         coverVariant: coverAb.variant,
         coverHookLabel: coverAb.label,
         plannedPhotoFiles,
-        threadsResults,
       },
     });
 

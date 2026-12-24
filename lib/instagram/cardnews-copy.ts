@@ -76,9 +76,6 @@ export function buildCardnewsCaption(input: CardnewsCopyInput): string {
     "keepioo.com",
     "",
     sourceUrl,
-    "",
-    resolveCardnewsCta(input).captionLine,
-    "keepioo.com",
   ];
   const caption = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   assertNoPhotoCredit(caption, "instagram-caption");
@@ -107,9 +104,6 @@ export function buildCardnewsThreadsText(input: CardnewsCopyInput): string {
     "keepioo.com",
     "",
     sourceUrl,
-    "",
-    resolveCardnewsCta(input).captionLine,
-    "keepioo.com",
   ];
   let text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   if (text.length > THREADS_LIMIT) {
