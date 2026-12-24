@@ -23,19 +23,31 @@ describe("pickReelPhotos", () => {
     });
     expect(photos).toHaveLength(7);
     for (const photo of photos) {
-      expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|hangul/);
+      expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|seoul-city|bukchon|hangul/);
     }
   });
 
   it("does not match 전세버스 to housing or Hipass photos", () => {
     const photos = pickReelPhotos({
-      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      title: "2026년 서울 전세버스 고용안정 지원금, 최대 14억 원",
       category: "소상공인",
       count: 7,
     });
     expect(photos[0].filePath).toMatch(/seoul-bus/);
     for (const photo of photos) {
       expect(photo.filePath).not.toMatch(/hipass/);
+    }
+  });
+
+  it("keeps Jeju charter-bus reels off Seoul bus and downtown stills", () => {
+    const photos = pickReelPhotos({
+      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      category: "소상공인",
+      count: 7,
+    });
+    for (const photo of photos) {
+      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon/);
+      expect(photo.filePath).toMatch(/housing-apartments|rural-trip/);
     }
   });
 });

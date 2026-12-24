@@ -15,6 +15,7 @@ import {
   matchesHighwayTollTopic,
   matchesHousingTopic,
 } from "../topic-match";
+import { selectRegionSafePhotoFiles } from "./policy-photo-pool";
 
 export type CardnewsPhoto = {
   filePath: string;
@@ -64,7 +65,7 @@ export function pickCardnewsPhotos(input: { title: string; category: string | nu
   const highway = matchesHighwayTollTopic(haystack);
   const bus = matchesBusTransitTopic(haystack);
   const matched = TOPIC_PHOTOS.find((entry) => entry.match(haystack));
-  const pool = matched?.files ?? DEFAULT_FILES;
+  const pool = selectRegionSafePhotoFiles(matched?.files ?? DEFAULT_FILES, input);
   const unique: CardnewsPhoto[] = [];
   for (const file of pool) {
     if (!highway && /hipass/.test(file)) continue;

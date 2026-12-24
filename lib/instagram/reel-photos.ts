@@ -13,6 +13,7 @@ import {
   matchesHighwayTollTopic,
   matchesHousingTopic,
 } from "../topic-match";
+import { selectRegionSafePhotoFiles } from "./policy-photo-pool";
 
 export type ReelPhoto = {
   filePath: string;
@@ -56,7 +57,10 @@ export function pickReelPhotos(input: { title: string; category: string | null; 
   const highway = matchesHighwayTollTopic(haystack);
   const bus = matchesBusTransitTopic(haystack);
   const matched = TOPIC_PHOTOS.find((entry) => entry.match(haystack));
-  const files = [...(matched?.files ?? []), ...(highway ? ["hipass.webp"] : []), ...(bus ? ["seoul-bus.webp"] : []), ...DEFAULT_FILES];
+  const files = selectRegionSafePhotoFiles(
+    [...(matched?.files ?? []), ...(highway ? ["hipass.webp"] : []), ...(bus ? ["seoul-bus.webp"] : []), ...DEFAULT_FILES],
+    input,
+  );
   const unique: ReelPhoto[] = [];
   for (const file of files) {
     if (!highway && /hipass/.test(file)) continue;

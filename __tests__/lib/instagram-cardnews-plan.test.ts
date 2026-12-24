@@ -253,12 +253,17 @@ describe("Jeju charter-bus card news copy", () => {
     expect(plan.cards[0].subline).not.toContain("월세·전세");
     expect(plan.cards[2].items.join(" ")).toContain("전세버스 운송 사업자");
     expect(plan.cards[2].items.join(" ")).not.toMatch(/예를 들어|일정 기준 이하/);
-    expect(plan.cards[3].items.join(" ")).toContain("온라인 접수 또는 방문 접수");
+    expect(plan.cards[3].items.join(" ")).toMatch(/온라인 접수 또는 방문 접수/);
+    expect(plan.cards[3].items.join(" ")).not.toMatch(/온라인 또는 방문 신청/);
     expect(plan.cards[3].items.join(" ")).not.toMatch(/온라인 또는 방문 신청 신청 방법/);
+    expect(plan.cards[3].items).toHaveLength(1);
+    expect(plan.cards[3].lines.filter((line) => /온라인/.test(line) && /방문/.test(line))).toHaveLength(1);
+    expect(plan.cards[3].items.join(" ")).not.toMatch(/될 수 있습니다/);
     expect(plan.cards[3].items.join(" ")).not.toMatch(/^Q\.| Q\./);
     expect(plan.cards[5].items[0]).toMatch(/전세버스 운송 사업자$/);
     expect(plan.cards[5].items[1]).toMatch(/최대 14억 원/);
     expect(plan.cards[5].items[2]).toMatch(/온라인 접수 또는 방문 접수/);
+    expect(plan.cards[5].items[2]).not.toMatch(/될 수 있습니다/);
     expect(plan.cards[5].items.join(" ")).not.toMatch(/제공하며$|될 수$|전세버스$/);
     expect(text).not.toMatch(/예를 들어/);
     for (const item of plan.cards[5].items) {
@@ -271,5 +276,39 @@ describe("Jeju charter-bus card news copy", () => {
       .toMatch(/최대 14억 원/);
     expect(clampCardText("사업자등록증상 주된 사업장 소재지가 제주특별자치도 내에 위치한 전세버스 운송 사업자", 42))
       .not.toMatch(/전세버스$/);
+  });
+
+  it("drops duplicated apply heading and body lines from the production Jeju article", () => {
+    const plan = buildCardnewsPlan({
+      ...jejuBus,
+      content: `
+<h2>어떻게 신청하나요?</h2>
+<p>제주 전세버스업 고용안정 지원금의 신청 방법은 아직 구체적으로 공지되지 않았습니다. 하지만 유사한 정책들의 사례를 보면 다음과 같은 단계로 진행될 가능성이 높습니다. 정확한 신청 방법과 절차는 제주특별자치도청의 공식 공고를 반드시 확인해야 합니다.</p>
+<ol>
+<li>
+<h3>온라인 또는 방문 신청</h3>
+<p>신청 방법은 온라인 접수 또는 방문 접수가 될 수 있습니다. 온라인 접수의 경우, 제주특별자치도 또는 관련 기관의 전용 시스템을 통해 신청서와 증빙 서류를 업로드하게 됩니다. 방문 접수의 경우, 지정된 장소에 직접 방문하여 서류를 제출합니다.</p>
+</li>
+</ol>
+<ul>
+<li>✓ 사업자등록증상 주된 사업장 소재지가 <strong>제주특별자치도</strong> 내에 위치한 전세버스 운송 사업자</li>
+</ul>
+`,
+    });
+    const applyText = `${plan.cards[3].subline} ${plan.cards[3].lines.join(" ")} ${plan.cards[3].items.join(" ")}`;
+    expect(applyText).toMatch(/공지되지 않았습니다|공식 공고/);
+    expect(applyText).not.toMatch(/온라인 또는 방문 신청/);
+    expect(applyText).not.toMatch(/14억/);
+    expect(plan.cards[3].lines.join(" ")).not.toMatch(/될 수 있습니다/);
+    expect(plan.cards[3].lines).toEqual([
+      "신청 방법은 아직 구체적으로 공지되지 않았습니다.",
+      "정확한 신청 방법과 절차는 제주특별자치도청의 공식 공고를 반드시 확인해야 합니다.",
+    ]);
+    expect(plan.cards[3].lines.some((line, index, all) =>
+      all.some((other, otherIndex) => otherIndex !== index && /온라인/.test(line) && /방문/.test(line) && /온라인/.test(other) && /방문/.test(other)),
+    )).toBe(false);
+    expect(plan.cards[5].items[2]).toMatch(/^신청 /);
+    expect(plan.cards[5].items[2]).toMatch(/공지|공고/);
+    expect(plan.cards[5].items.join(" ")).not.toMatch(/제공하며$|될 수$|전세버스$/);
   });
 });

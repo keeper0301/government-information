@@ -9,7 +9,7 @@
 //   - 미래 인스타 카드 디자인 변경 후 회귀 검수
 //   - AdSense 검수자 관점에서 카테고리별 시각 일관성 점검
 //
-// 카드 PNG 는 /api/instagram-card/{slug}/{1..7} 가 즉시 생성 (cardnews-v2-complete).
+// 카드 PNG 는 /api/instagram-card/{slug}/{1..7} 가 즉시 생성 (cardnews-v2-region).
 // ============================================================
 
 import type { Metadata } from "next";
