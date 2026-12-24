@@ -6,7 +6,14 @@
 // into the cron publisher.
 // ============================================================
 
-import { buildCardnewsPlan, type CardnewsCard, type CardnewsPlan, type CardnewsPostInput } from "./instagram/cardnews-plan";
+import {
+  buildCardnewsPlan,
+  renderedCardPhrases,
+  sameCardPhrase,
+  type CardnewsCard,
+  type CardnewsPlan,
+  type CardnewsPostInput,
+} from "./instagram/cardnews-plan";
 import { cardFactsOverlap } from "./instagram/cardnews-facts";
 import { fitWrappedText } from "./instagram/overlay-text";
 import { buildInstagramCaption } from "./instagram/caption";
@@ -16,6 +23,7 @@ export type InstagramCardQaReason =
   | "forbidden_photo_credit"
   | "forbidden_example_or_unverified"
   | "card_4_6_duplicate"
+  | "card_consecutive_duplicate"
   | "text_overflow_risk"
   | "card_count_mismatch"
   | "caption_photo_credit"
@@ -98,6 +106,14 @@ function normalizeSummaryFact(text: string): string {
   return text.replace(SUMMARY_PREFIX_RE, "").replace(/\s+/g, " ").trim();
 }
 
+export function cardHasConsecutiveDuplicatePhrases(card: CardnewsCard): boolean {
+  const phrases = renderedCardPhrases(card);
+  for (let index = 1; index < phrases.length; index += 1) {
+    if (sameCardPhrase(phrases[index - 1], phrases[index])) return true;
+  }
+  return false;
+}
+
 export function cardsFourAndSixDuplicate(plan: CardnewsPlan): boolean {
   const card4 = plan.cards[3];
   const card6 = plan.cards[5];
@@ -174,6 +190,10 @@ export function assessInstagramCardQa(
     if (overflow.length > 0) {
       reasons.add("text_overflow_risk");
       details.push(...overflow);
+    }
+    if (cardHasConsecutiveDuplicatePhrases(card)) {
+      reasons.add("card_consecutive_duplicate");
+      details.push(`card ${card.index} repeats the same phrase on consecutive lines`);
     }
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessInstagramCardQa, cardsFourAndSixDuplicate } from "@/lib/instagram-card-qa";
+import { assessInstagramCardQa, cardHasConsecutiveDuplicatePhrases, cardsFourAndSixDuplicate } from "@/lib/instagram-card-qa";
 import { buildCardnewsPlan } from "@/lib/instagram/cardnews-plan";
 
 const sample = {
@@ -47,5 +47,35 @@ describe("assessInstagramCardQa", () => {
       "신청 온라인으로 복지로에서 신청합니다",
     ];
     expect(cardsFourAndSixDuplicate(plan)).toBe(true);
+  });
+
+  it("flags consecutive identical phrases on a single card", () => {
+    const plan = buildCardnewsPlan(sample);
+    plan.cards[1].lines = ["월 최대 20만원 지원", "월 최대 20만 원 지원."];
+    expect(cardHasConsecutiveDuplicatePhrases(plan.cards[1])).toBe(true);
+    plan.cards[1].lines = ["월 최대 20만원 지원"];
+    expect(cardHasConsecutiveDuplicatePhrases(plan.cards[1])).toBe(false);
+  });
+
+  it("passes Boeun card news after consecutive metric lines are uniqued", () => {
+    const result = assessInstagramCardQa({
+      slug: "sv8bkreo",
+      title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
+      category: "소상공인",
+      meta_description:
+        "2026년 보은군 청년 소상공인에게 월 최대 30만원의 점포 임차료를 지원합니다. 보은군 6개월 이상 거주 만 18~45세 청년 소상공인 중 사업자등록 5년 이내, 세금 300만원 이하 조건입니다.",
+      content: `
+<p>본 사업은 월 최대 30만 원까지 임차료 지원금을 받을 수 있습니다.</p>
+<table>
+<tr><th>지원 대상</th><th>지원 금액</th><th>신청 방법</th></tr>
+<tr><td>보은군 청년 소상공인</td><td>월 최대 30만 원 (2026년 10월~12월분)</td><td>온라인 (비즈정보 원스톱 서비스)</td></tr>
+</table>
+`,
+      tags: ["소상공인"],
+      detailUrl: "https://www.keepioo.com/blog/sv8bkreo",
+    });
+    expect(result.plan.cards[1].lines).toEqual(["월 최대 30만원 지원"]);
+    expect(result.reasons).not.toContain("card_consecutive_duplicate");
+    expect(result.ok).toBe(true);
   });
 });

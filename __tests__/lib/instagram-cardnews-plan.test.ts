@@ -192,6 +192,18 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].subline).toBe("");
     expect(plan.cards[5].items.join(" ")).not.toMatch(/\.{3,}|…/);
     expect(text).not.toMatch(/<\/?strong>/);
+    expect(plan.cards[1].lines).toEqual(["월 최대 30만원 지원"]);
+    expect(plan.cards[1].items).toEqual(["월 최대 30만원 지원"]);
+    expect(plan.cards[1].subline).toBe("월 최대 30만원 지원");
+    expect(plan.cards[1].lines.some((line, index, all) =>
+      index > 0 && line.replace(/\s+/g, "") === all[index - 1].replace(/\s+/g, ""),
+    )).toBe(false);
+  });
+
+  it("does not repeat the same rewritten metric line on card 2", () => {
+    const plan = buildCardnewsPlan(sample);
+    expect(plan.cards[1].lines).toEqual(["월 최대 20만원 지원"]);
+    expect(new Set(plan.cards[1].lines.map((line) => line.replace(/\s+/g, ""))).size).toBe(plan.cards[1].lines.length);
   });
 
   it("does not put 은 무엇인가요? on the Gangneung senior metric hero", () => {
