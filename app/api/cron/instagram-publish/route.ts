@@ -23,6 +23,10 @@ import { resolveInstagramCardHook } from "@/lib/instagram/card-hook";
 import { CARDNEWS_CARD_INDEXES, cardnewsImagePath } from "@/lib/instagram/cardnews-version";
 import { pickCardnewsPhotos, cardnewsPhotoFileNames } from "@/lib/instagram/cardnews-photos";
 import { loadRecentPublishedPhotoFiles } from "@/lib/instagram/recent-photo-history";
+import { assessInstagramCardQa } from "@/lib/instagram-card-qa";
+import { assessInstagramPublishInterval } from "@/lib/instagram/publish-interval";
+import { resolveCoverAbHook } from "@/lib/instagram/cover-ab";
+import { crosspostCardnewsToThreads } from "@/lib/instagram/threads-crosspost";
 
 export const dynamic = "force-dynamic";
 // 2026-05-12: jitter (max 90s) + container polling (max 60s) + 5 Graph API
@@ -88,6 +92,9 @@ type InstagramPublishStatus =
   | "quality_review_pending"
   | "no_pending"
   | "quality_gate_rejected"
+  | "card_qa_rejected"
+  | "interval_lock"
+  | "interval_check_failed"
   | "ready";
 
 function isDryRunRequest(request: Request): boolean {
@@ -184,6 +191,7 @@ export async function GET(request: Request) {
         "instagram_oauth_tokens 비어있거나 모든 token 만료 — /admin/instagram 에서 OAuth 연결 필요",
     });
   }
+  const igCreds = creds;
 
   // 모든 UPDATE 는 admin client 사용 (RLS 우회 — anon 으로 UPDATE 하면 row 0개
   // 영향이라 attempt_count 가 0 으로 영구 고정 → 3회 가드 무효화 + 무한 retry).
@@ -234,6 +242,50 @@ export async function GET(request: Request) {
       dailyCap,
       isNewAccount,
       message: `오늘 발행 cap (${dailyCap}건) 도달 — 인스타 정지 예방`,
+    });
+  }
+
+  async function readIntervalLock() {
+    try {
+      return await assessInstagramPublishInterval({
+        admin,
+        token: igCreds.token,
+        userId: igCreds.userId,
+      });
+    } catch (error) {
+      return {
+        locked: true,
+        lastPublishedAt: null,
+        source: null,
+        remainingMs: 0,
+        liveLookup: "failed" as const,
+        error: error instanceof Error ? error.message.slice(0, 180) : "interval_check_failed",
+      };
+    }
+  }
+
+  const intervalBeforeJitter = await readIntervalLock();
+  if ("error" in intervalBeforeJitter && intervalBeforeJitter.error) {
+    if (dryRun) return dryResponse("interval_check_failed", { error: intervalBeforeJitter.error });
+    await logSkip("interval_check_failed", { error: intervalBeforeJitter.error });
+    return NextResponse.json({
+      status: "interval_check_failed",
+      message: "최근 발행 시각을 확인하지 못해 중복 발행을 막기 위해 건너뜀",
+    });
+  }
+  if (intervalBeforeJitter.locked) {
+    const extra = {
+      lastPublishedAt: intervalBeforeJitter.lastPublishedAt,
+      source: intervalBeforeJitter.source,
+      remainingMs: intervalBeforeJitter.remainingMs,
+      liveLookup: intervalBeforeJitter.liveLookup,
+    };
+    if (dryRun) return dryResponse("interval_lock", extra);
+    await logSkip("interval_lock", extra);
+    return NextResponse.json({
+      status: "interval_lock",
+      ...extra,
+      message: "최근 35분 이내 인스타 게시가 있어 연속 발행을 건너뜀",
     });
   }
 
@@ -364,6 +416,63 @@ export async function GET(request: Request) {
     });
   }
 
+  const qaRejected: Array<{ slug: string; reasons: string[]; details: string[] }> = [];
+  let cardQa = assessInstagramCardQa({
+    slug: post.slug,
+    title: post.title,
+    content: post.content,
+    meta_description: post.meta_description,
+    category: post.category,
+    tags: post.tags,
+    detailUrl: `${siteUrl()}/blog/${post.slug}`,
+  });
+  if (!cardQa.ok) {
+    qaRejected.push({ slug: post.slug, reasons: cardQa.reasons, details: cardQa.details });
+    const fallback = approvedCandidates
+      .map((row) => row.candidate)
+      .find((candidate) => {
+        if (candidate.id === post.id) return false;
+        const qa = assessInstagramCardQa({
+          slug: candidate.slug,
+          title: candidate.title,
+          content: candidate.content,
+          meta_description: candidate.meta_description,
+          category: candidate.category,
+          tags: candidate.tags,
+          detailUrl: `${siteUrl()}/blog/${candidate.slug}`,
+        });
+        if (!qa.ok) {
+          qaRejected.push({ slug: candidate.slug, reasons: qa.reasons, details: qa.details });
+          return false;
+        }
+        post = candidate;
+        qualityAssessment = approvedCandidates.find((row) => row.candidate.id === candidate.id)?.assessment ?? qualityAssessment;
+        cardQa = qa;
+        return true;
+      });
+    if (!fallback) {
+      if (dryRun) {
+        return dryResponse("card_qa_rejected", {
+          slug: post.slug,
+          reasons: cardQa.reasons,
+          details: cardQa.details,
+          qaRejected: qaRejected.slice(0, 5),
+        });
+      }
+      await logSkip("card_qa_rejected", {
+        slug: post.slug,
+        reasons: cardQa.reasons,
+        details: cardQa.details,
+        qaRejected: qaRejected.slice(0, 5),
+      });
+      return NextResponse.json({
+        status: "card_qa_rejected",
+        slug: post.slug,
+        reasons: cardQa.reasons,
+      });
+    }
+  }
+
   // 최근 발행 글이 쓴 사진을 역산해 다음 글 커버·본문 카드가 같은 사진을 다시 쓰지 않게 한다.
   let recentPhotoFiles: string[] = [];
   try {
@@ -389,6 +498,12 @@ export async function GET(request: Request) {
     description: post.meta_description,
     category: post.category,
   });
+  const coverAb = resolveCoverAbHook({
+    slug: post.slug,
+    title: post.title,
+    description: post.meta_description,
+    category: post.category,
+  });
 
   if (dryRun) {
     return dryResponse("ready", {
@@ -403,9 +518,32 @@ export async function GET(request: Request) {
         admin_review_required: post.admin_review_required,
       },
       cardHook,
+      coverVariant: coverAb.variant,
+      coverHookLabel: coverAb.label,
+      cardQa: { ok: cardQa.ok, reasons: cardQa.reasons },
       cardUrls,
       plannedPhotoFiles,
       recentPhotoFiles,
+    });
+  }
+
+  const intervalBeforePublish = await readIntervalLock();
+  if (("error" in intervalBeforePublish && intervalBeforePublish.error) || intervalBeforePublish.locked) {
+    const reason = "error" in intervalBeforePublish && intervalBeforePublish.error
+      ? "interval_check_failed"
+      : "interval_lock";
+    await logSkip(reason, {
+      slug: post.slug,
+      lastPublishedAt: intervalBeforePublish.lastPublishedAt,
+      source: intervalBeforePublish.source,
+      remainingMs: intervalBeforePublish.remainingMs,
+      liveLookup: intervalBeforePublish.liveLookup,
+    });
+    return NextResponse.json({
+      status: reason,
+      slug: post.slug,
+      lastPublishedAt: intervalBeforePublish.lastPublishedAt,
+      remainingMs: intervalBeforePublish.remainingMs,
     });
   }
 
@@ -461,7 +599,7 @@ export async function GET(request: Request) {
       detailUrl: `${base}/blog/${post.slug}`,
       cardUrls,
     },
-    { token: creds.token, userId: creds.userId },
+    { token: igCreds.token, userId: igCreds.userId },
   );
 
   if (result.ok) {
@@ -484,15 +622,49 @@ export async function GET(request: Request) {
         permalink: result.permalink,
         cardHookType: cardHook.type,
         cardHookLabel: cardHook.label,
+        coverVariant: coverAb.variant,
+        coverHookLabel: coverAb.label,
         plannedPhotoFiles,
       },
     });
+
+    let threadsCrosspost: Awaited<ReturnType<typeof crosspostCardnewsToThreads>> = [];
+    try {
+      threadsCrosspost = await crosspostCardnewsToThreads({
+        title: post.title,
+        meta_description: post.meta_description,
+        category: post.category,
+        tags: post.tags,
+        content: post.content,
+        slug: post.slug,
+        detailUrl: `${base}/blog/${post.slug}`,
+      });
+      const warnings = threadsCrosspost.filter((row) => !row.ok && !row.skipped);
+      if (warnings.length > 0) {
+        console.warn("[instagram-publish] threads crosspost warning", warnings);
+      }
+      await logAdminAction({
+        actorId: null,
+        action: "instagram_threads_crosspost",
+        details: {
+          slug: post.slug,
+          results: threadsCrosspost,
+        },
+      });
+    } catch (error) {
+      console.warn(
+        "[instagram-publish] threads crosspost failed",
+        error instanceof Error ? error.message.slice(0, 180) : "unknown",
+      );
+    }
 
     return NextResponse.json({
       status: "ok",
       mediaId: result.mediaId,
       permalink: result.permalink,
       slug: post.slug,
+      coverVariant: coverAb.variant,
+      threadsCrosspost,
     });
   }
 

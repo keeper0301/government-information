@@ -48,13 +48,17 @@ function threadsAutoPublishEnabled(): boolean {
 
 export async function publishThreadsPost(opts: {
   text: string;
+  userId?: string;
+  accessToken?: string;
+  skipAutoPublishFlag?: boolean;
+  skipSubstanceCheck?: boolean;
 }): Promise<SnsResult> {
-  if (!threadsAutoPublishEnabled()) {
+  if (!opts.skipAutoPublishFlag && !threadsAutoPublishEnabled()) {
     return { ok: false, reason: "skipped_disabled" };
   }
 
-  const userId = process.env.THREADS_USER_ID;
-  const accessToken = process.env.THREADS_ACCESS_TOKEN;
+  const userId = opts.userId ?? process.env.THREADS_USER_ID;
+  const accessToken = opts.accessToken ?? process.env.THREADS_ACCESS_TOKEN;
   if (!userId || !accessToken) {
     return { ok: false, reason: "skipped_no_credentials" };
   }
@@ -64,7 +68,7 @@ export async function publishThreadsPost(opts: {
   const validation = validateCaption(opts.text, {
     source: "threads",
     warnOnly: true,
-    requireSubstance: true,
+    requireSubstance: !opts.skipSubstanceCheck,
   });
   if (!validation.ok) {
     return {

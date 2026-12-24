@@ -21,6 +21,8 @@ describe("buildInstagramCaption", () => {
     expect(lines[0]).toBe("청년·학생에게 공유 · 나이·기간");
     expect(caption).toContain("2026년 경기도 청년 기본소득");
     expect(caption).toContain("✅");
+    expect(caption).toContain("댓글에 \"청년지원\"라고");
+    expect(caption).toContain("DM으로 안내");
     expect(lines.at(-1)).toBe("https://www.bokjiro.go.kr/example");
   });
 

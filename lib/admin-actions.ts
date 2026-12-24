@@ -66,6 +66,7 @@ export type AdminActionType =
   | "instagram_reel_render_skipped"  // 인스타 Reels 영상 생성 cron skip (disabled/no_pending 등)
   | "instagram_token_refresh"    // 매월 1일 long-lived token 갱신 cron 결과
   | "instagram_publish_skipped"  // 2026-05-12 — 정지 예방 안전책으로 cron skip (outside_hours, daily_cap_reached, not_configured, disabled)
+  | "instagram_threads_crosspost" // 카드뉴스 발행 후 Threads 동시 발행 결과 (실패해도 인스타 결과는 유지)
   | "instagram_attempt_count_update_failed" // 2026-05-12 — cron UPDATE attempt_count 가 row 0 영향이면 audit (RLS/권한/eq match 진단용)
   | "naver_cookies_uploaded"     // 2026-05-12 — Phase 2-B 사장님 Chrome export cookies 업로드 audit
   | "naver_manual_test"          // 2026-05-12 — Phase 2-C 사장님 manual-test 페이지에서 dry-run/실제 발행 trigger audit
@@ -408,6 +409,7 @@ export const ACTION_LABELS: Record<AdminActionType, string> = {
   instagram_reel_render_skipped: "인스타 Reels 영상 생성 cron skip",
   instagram_token_refresh: "인스타 토큰 갱신",
   instagram_publish_skipped: "인스타 발행 cron skip (안전책)",
+  instagram_threads_crosspost: "인스타 카드뉴스 Threads 동시 발행",
   instagram_attempt_count_update_failed: "인스타 attempt_count UPDATE 실패 (진단)",
   naver_cookies_uploaded: "네이버 세션 cookies 업로드",
   naver_manual_test: "네이버 RPA 매뉴얼 검증",
