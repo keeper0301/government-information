@@ -2,7 +2,7 @@
 // Comment → DM CTA — short keyword line for card 7 and captions
 // ============================================================
 
-import { resolveInstagramCommentKeyword } from "./caption";
+import { resolveInstagramCommentKeyword } from "./comment-keyword";
 
 export type CardnewsCta = {
   keyword: string;

@@ -6,4 +6,4 @@ alter table blog_posts
   add column if not exists instagram_cover_variant text;
 
 comment on column blog_posts.instagram_cover_variant is
-  'Optional card-news cover variant: amount | target | deadline';
+  'Optional card-news cover variant: benefit | deadline | checklist';

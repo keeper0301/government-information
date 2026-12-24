@@ -72,11 +72,10 @@ export function buildCardnewsCaption(input: CardnewsCopyInput): string {
     ...facts.map((fact) => `✅ ${fact}`),
     "",
     buildCommentDmCta(resolveInstagramCommentKeyword(input)),
-    "",
-    sourceUrl,
-    "",
     resolveCardnewsCta(input).captionLine,
     "keepioo.com",
+    "",
+    sourceUrl,
   ];
   const caption = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   assertNoPhotoCredit(caption, "instagram-caption");
@@ -101,11 +100,10 @@ export function buildCardnewsThreadsText(input: CardnewsCopyInput): string {
     "카드 7장으로 저장해 두었습니다. @keepioo_official",
     "",
     buildCommentDmCta(resolveInstagramCommentKeyword(input)),
-    "",
-    sourceUrl,
-    "",
     resolveCardnewsCta(input).captionLine,
     "keepioo.com",
+    "",
+    sourceUrl,
   ];
   let text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   if (text.length > THREADS_LIMIT) {
@@ -116,10 +114,10 @@ export function buildCardnewsThreadsText(input: CardnewsCopyInput): string {
       "",
       ...facts.slice(0, 2).map((fact) => `✅ ${fact}`),
       "",
-      sourceUrl,
-      "",
       resolveCardnewsCta(input).captionLine,
       "keepioo.com",
+      "",
+      sourceUrl,
     ].join("\n");
   }
   assertNoPhotoCredit(text, "threads-caption");
