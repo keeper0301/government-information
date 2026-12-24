@@ -36,6 +36,9 @@ describe("card news v2 copy", () => {
     const lines = text.split("\n");
     expect(lines[0]).toContain("공유");
     expect(text).toContain("✅");
+    expect(text).toContain("https://www.bokjiro.go.kr/example");
+    expect(text).toContain("keepioo.com");
+    expect(text).toContain("DM으로 보내드려요");
     expect(lines.at(-1)).toBe("https://www.bokjiro.go.kr/example");
     expect(text).not.toMatch(/사진 출처|unsplash|pexels|자료사진/i);
   });

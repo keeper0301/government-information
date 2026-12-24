@@ -709,6 +709,7 @@ export async function GET(request: Request) {
         content: post.content,
         slug: post.slug,
         detailUrl: `${base}/blog/${post.slug}`,
+        imageUrls: cardUrls,
       });
       const warnings = threadsCrosspost.filter((row) => !row.ok && !row.skipped);
       if (warnings.length > 0) {
