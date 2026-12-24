@@ -27,6 +27,11 @@ import { assessInstagramCardQa } from "@/lib/instagram-card-qa";
 import { assessInstagramPublishInterval } from "@/lib/instagram/publish-interval";
 import { resolveCoverAbHook } from "@/lib/instagram/cover-ab";
 import { crosspostCardnewsToThreads } from "@/lib/instagram/threads-crosspost";
+import {
+  findDuplicateInstagramTopic,
+  loadInstagramTopicHistory,
+  type InstagramTopicDuplicateMatch,
+} from "@/lib/instagram-topic-dedupe";
 
 export const dynamic = "force-dynamic";
 // 2026-05-12: jitter (max 90s) + container polling (max 60s) + 5 Graph API
@@ -95,6 +100,7 @@ type InstagramPublishStatus =
   | "card_qa_rejected"
   | "interval_lock"
   | "interval_check_failed"
+  | "skipped_duplicate_topic"
   | "ready";
 
 function isDryRunRequest(request: Request): boolean {
@@ -360,6 +366,15 @@ export async function GET(request: Request) {
     slug: string;
     reasons: string[];
   }> = [];
+  const skippedDuplicateTopics: Array<{
+    slug: string;
+    matchedId: string;
+    matchedTitle: string;
+    matchedSource: InstagramTopicDuplicateMatch["matchedSource"];
+    reason: InstagramTopicDuplicateMatch["reason"];
+    similarity: number;
+    overlappingTokens: string[];
+  }> = [];
   const approvedCandidates: Array<{
     candidate: PublishCandidate;
     assessment: ReturnType<typeof assessExternalPublishQuality>;
@@ -367,15 +382,60 @@ export async function GET(request: Request) {
   let post: PublishCandidate = pendingPosts[0] as PublishCandidate;
   let qualityAssessment: ReturnType<typeof assessExternalPublishQuality> | null = null;
 
+  const topicHistory = await loadInstagramTopicHistory({
+    admin,
+    token: igCreds.token,
+    userId: igCreds.userId,
+  });
+
   for (const candidate of pendingPosts as PublishCandidate[]) {
     const assessment = assessExternalPublishQuality(candidate);
-    if (assessment.approved) {
-      approvedCandidates.push({ candidate, assessment });
+    if (!assessment.approved) {
       if (!qualityAssessment) qualityAssessment = assessment;
+      rejectedCandidates.push({ slug: candidate.slug, reasons: assessment.reasons });
       continue;
     }
+
+    const duplicate = findDuplicateInstagramTopic(candidate, topicHistory.records);
+    if (duplicate.duplicate) {
+      skippedDuplicateTopics.push({
+        slug: candidate.slug,
+        matchedId: duplicate.matchedId,
+        matchedTitle: duplicate.matchedTitle,
+        matchedSource: duplicate.matchedSource,
+        reason: duplicate.reason,
+        similarity: Number(duplicate.similarity.toFixed(3)),
+        overlappingTokens: duplicate.overlappingTokens.slice(0, 8),
+      });
+      continue;
+    }
+
+    approvedCandidates.push({ candidate, assessment });
     if (!qualityAssessment) qualityAssessment = assessment;
-    rejectedCandidates.push({ slug: candidate.slug, reasons: assessment.reasons });
+  }
+
+  if (approvedCandidates.length === 0 && skippedDuplicateTopics.length > 0) {
+    const skipped = skippedDuplicateTopics[0];
+    if (dryRun) {
+      return dryResponse("skipped_duplicate_topic", {
+        slug: skipped.slug,
+        skippedDuplicateTopics: skippedDuplicateTopics.slice(0, 8),
+        liveLookup: topicHistory.liveLookup,
+        scannedCandidates: pendingPosts.length,
+      });
+    }
+    await logSkip("skipped_duplicate_topic", {
+      slug: skipped.slug,
+      skippedDuplicateTopics: skippedDuplicateTopics.slice(0, 8),
+      liveLookup: topicHistory.liveLookup,
+      scannedCandidates: pendingPosts.length,
+    });
+    return NextResponse.json({
+      status: "skipped_duplicate_topic",
+      slug: skipped.slug,
+      skippedDuplicateTopics: skippedDuplicateTopics.slice(0, 8),
+      scannedCandidates: pendingPosts.length,
+    });
   }
 
   const selected = selectDiverseApprovedCandidate(approvedCandidates.map((row) => row.candidate));
@@ -413,6 +473,15 @@ export async function GET(request: Request) {
       selectedSlug: post.slug,
       skippedCount: rejectedCandidates.length,
       rejectedCandidates: rejectedCandidates.slice(0, 5),
+    });
+  }
+
+  if (!dryRun && skippedDuplicateTopics.length > 0) {
+    await logSkip("skipped_duplicate_topic", {
+      selectedSlug: post.slug,
+      skippedCount: skippedDuplicateTopics.length,
+      skippedDuplicateTopics: skippedDuplicateTopics.slice(0, 8),
+      liveLookup: topicHistory.liveLookup,
     });
   }
 
@@ -524,6 +593,8 @@ export async function GET(request: Request) {
       cardUrls,
       plannedPhotoFiles,
       recentPhotoFiles,
+      skippedDuplicateTopics: skippedDuplicateTopics.slice(0, 8),
+      liveLookup: topicHistory.liveLookup,
     });
   }
 
