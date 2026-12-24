@@ -21,7 +21,9 @@ describe("buildInstagramCaption", () => {
     expect(lines[0]).toBe("청년·학생에게 공유 · 나이·기간");
     expect(caption).toContain("2026년 경기도 청년 기본소득");
     expect(caption).toContain("✅");
-    expect(lines.at(-1)).toBe("https://www.bokjiro.go.kr/example");
+    expect(caption).toContain("https://www.bokjiro.go.kr/example");
+    expect(lines.at(-1)).toBe("keepioo.com");
+    expect(caption).toContain("DM으로 보내드려요");
   });
 
   it("사진 출처를 캡션에 넣지 않는다", () => {
@@ -52,7 +54,8 @@ describe("buildInstagramCaption", () => {
       ...baseInput,
       content: "대상과 신청 방법을 확인하세요.",
     });
-    expect(caption.split("\n").at(-1)).toBe(baseInput.detailUrl);
+    expect(caption).toContain(baseInput.detailUrl);
+    expect(caption.split("\n").at(-1)).toBe("keepioo.com");
   });
 
   it("카테고리 기반 댓글 키워드 resolver는 유지한다", () => {

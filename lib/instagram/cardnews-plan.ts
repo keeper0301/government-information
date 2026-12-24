@@ -3,6 +3,8 @@
 // ============================================================
 
 import { resolveInstagramCardHook } from "./card-hook";
+import { resolveCardnewsCta } from "./cardnews-cta";
+import { coverVariantCopy, selectCoverVariant, type CoverVariant } from "./cover-variant";
 import { sanitizeInstagramPolicyCopy } from "./policy-copy";
 import { type ReelVideoPostInput } from "./reel-video-plan";
 import { CARDNEWS_CARD_COUNT, CARDNEWS_RENDER_VERSION } from "./cardnews-version";
@@ -51,6 +53,7 @@ export type CardnewsPlan = {
   version: typeof CARDNEWS_RENDER_VERSION;
   briefingLabel: string;
   accent: string;
+  coverVariant: CoverVariant;
   cards: CardnewsCard[];
 };
 
@@ -172,6 +175,23 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
     .map((line) => (isCompleteOverlayPhrase(line) ? line : compactCardFact(line, 28)));
   const applyLines = cardItems(apply, "공식 누리집 또는 주민센터 등 안내된 접수처", 3, 64);
   const coverHeadline = stripOverlayEllipsis(display.title);
+  const coverVariant = selectCoverVariant({
+    slug: post.slug,
+    title: display.title,
+    meta_description: display.meta_description,
+    category,
+    content: post.content,
+  });
+  const cta = resolveCardnewsCta({ title: display.title, category, tags: post.tags });
+  const coverCopy = coverVariantCopy({
+    variant: coverVariant,
+    title: coverHeadline,
+    category,
+    hero,
+    audience: eligibility[0] ?? category,
+    deadline: period,
+    fallbackSubline: hook.label,
+  });
   const pointApplyHeadline = "어디서 신청하나";
   const pointCaveatHeadline = "신청 전에 볼 점";
 
@@ -181,8 +201,8 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
       layout: "cover",
       eyebrow: briefingLabel,
       tag: coverTag(category),
-      headline: coverHeadline,
-      subline: hook.label,
+      headline: coverCopy.headline,
+      subline: coverCopy.subline,
       hl: pickHighlight(coverHeadline, [hero, coverHeadline.match(/\d[\d,.]*\s*만\s*원/)?.[0], category]),
       lines: [],
       items: [],
@@ -255,16 +275,16 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
       eyebrow: "저장 · 공유",
       tag: "저장 · 공유",
       headline: "저장하고 필요할 때 다시 보세요",
-      subline: "해당되는 지인에게도 공유해 주세요",
-      share: "해당되는 지인에게도 공유해 주세요",
-      follow: "@keepioo_official 팔로우",
+      subline: cta.cardLine,
+      share: cta.cardLine,
+      follow: `@keepioo_official · ${cta.site}`,
       lines: [],
-      items: ["저장", "공유", "@keepioo_official 팔로우"],
+      items: ["저장", cta.cardLine, `@keepioo_official · ${cta.site}`],
     },
   ];
 
   if (cards.length !== CARDNEWS_CARD_COUNT) {
     throw new Error("card news plan must contain 7 cards");
   }
-  return { version: CARDNEWS_RENDER_VERSION, briefingLabel, accent, cards };
+  return { version: CARDNEWS_RENDER_VERSION, briefingLabel, accent, coverVariant, cards };
 }

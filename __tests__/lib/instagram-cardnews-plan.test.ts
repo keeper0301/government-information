@@ -138,6 +138,9 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].items.join(" ")).not.toMatch(/대상 대상|지원 지원|신청 방법/);
     expect(plan.cards[4].items.join(" ")).toContain("1350");
     expect(plan.cards[6].items.join(" ")).toContain("@keepioo_official");
+    expect(plan.coverVariant).toMatch(/amount|target|deadline/);
+    expect(plan.cards[6].items.join(" ")).toContain("keepioo.com");
+    expect(plan.cards[0].subline.length).toBeGreaterThan(4);
   });
 
   it("uses the AI coral briefing badge when the topic is AI", () => {
@@ -249,7 +252,8 @@ describe("Jeju charter-bus card news copy", () => {
   it("keeps complete summary phrases and does not treat 전세버스 as housing 전세", () => {
     const plan = buildCardnewsPlan(jejuBus);
     const text = planText(plan);
-    expect(plan.cards[0].subline).toBe("사장님이면 저장 · 신청 전 3개");
+    expect(plan.coverVariant).toMatch(/amount|target|deadline/);
+    expect(plan.cards[0].subline.length).toBeGreaterThan(4);
     expect(plan.cards[0].subline).not.toContain("월세·전세");
     expect(plan.cards[2].items.join(" ")).toContain("전세버스 운송 사업자");
     expect(plan.cards[2].items.join(" ")).not.toMatch(/예를 들어|일정 기준 이하/);

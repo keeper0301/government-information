@@ -23,6 +23,11 @@ import { resolveInstagramCardHook } from "@/lib/instagram/card-hook";
 import { CARDNEWS_CARD_INDEXES, cardnewsImagePath } from "@/lib/instagram/cardnews-version";
 import { pickCardnewsPhotos, cardnewsPhotoFileNames } from "@/lib/instagram/cardnews-photos";
 import { loadRecentPublishedPhotoFiles } from "@/lib/instagram/recent-photo-history";
+import { buildCardnewsPlan } from "@/lib/instagram/cardnews-plan";
+import { buildCardnewsCaption, buildCardnewsThreadsText } from "@/lib/instagram/cardnews-copy";
+import { assessCardnewsQa } from "@/lib/instagram/cardnews-qa";
+import { shouldSkipForPublishInterval } from "@/lib/instagram/publish-interval";
+import { publishCardnewsThreads } from "@/lib/threads/cardnews-threads-publisher";
 
 export const dynamic = "force-dynamic";
 // 2026-05-12: jitter (max 90s) + container polling (max 60s) + 5 Graph API
@@ -88,6 +93,8 @@ type InstagramPublishStatus =
   | "quality_review_pending"
   | "no_pending"
   | "quality_gate_rejected"
+  | "publish_interval"
+  | "cardnews_qa_rejected"
   | "ready";
 
 function isDryRunRequest(request: Request): boolean {
@@ -217,6 +224,40 @@ export async function GET(request: Request) {
     .from("blog_posts")
     .select("id", { count: "exact", head: true })
     .gte("instagram_published_at", kstMidnight.toISOString());
+
+  const { data: latestPub } = await admin
+    .from("blog_posts")
+    .select("instagram_published_at")
+    .not("instagram_published_at", "is", null)
+    .order("instagram_published_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const interval = shouldSkipForPublishInterval({
+    lastPublishedAt: latestPub?.instagram_published_at ?? null,
+    force: forcePublishNow,
+  });
+  if (interval.skip) {
+    const elapsedMinutes = interval.elapsedMs == null ? null : Math.round(interval.elapsedMs / 60_000);
+    if (dryRun) {
+      return dryResponse("publish_interval", {
+        lastPublishedAt: latestPub?.instagram_published_at ?? null,
+        elapsedMinutes,
+        minIntervalMinutes: 35,
+      });
+    }
+    await logSkip("publish_interval", {
+      lastPublishedAt: latestPub?.instagram_published_at ?? null,
+      elapsedMinutes,
+      minIntervalMinutes: 35,
+    });
+    return NextResponse.json({
+      status: "publish_interval",
+      lastPublishedAt: latestPub?.instagram_published_at ?? null,
+      elapsedMinutes,
+      minIntervalMinutes: 35,
+      message: "최근 인스타 발행 후 35분이 지나지 않아 자동 발행을 건너뜁니다",
+    });
+  }
 
   if ((todayCount ?? 0) >= dailyCap) {
     if (dryRun) {
@@ -364,31 +405,99 @@ export async function GET(request: Request) {
     });
   }
 
-  // 최근 발행 글이 쓴 사진을 역산해 다음 글 커버·본문 카드가 같은 사진을 다시 쓰지 않게 한다.
-  let recentPhotoFiles: string[] = [];
-  try {
-    recentPhotoFiles = await loadRecentPublishedPhotoFiles(admin, { excludeSlug: post.slug });
-  } catch {
-    recentPhotoFiles = [];
-  }
-  const plannedPhotos = pickCardnewsPhotos({
-    title: post.title,
-    category: post.category,
-    slug: post.slug,
-    recentPhotoFiles,
-    count: 7,
-  });
-  const plannedPhotoFiles = cardnewsPhotoFileNames(plannedPhotos);
-
-  // 카드 7장 public URL (api/instagram-card 가 만드는 1080×1350, cardnews-v2)
   const base = siteUrl();
-  const cardUrls = CARDNEWS_CARD_INDEXES.map((index) => `${base}${cardnewsImagePath(post.slug, index)}`);
+  const qaRejected: Array<{ slug: string; reasons: string[] }> = [];
+  const approvedQueue = [
+    ...(selected ? [selected] : []),
+    ...approvedCandidates.map((row) => row.candidate).filter((candidate) => candidate.id !== selected?.id),
+  ];
 
-  const cardHook = resolveInstagramCardHook({
+  let recentPhotoFiles: string[] = [];
+  let plannedPhotoFiles: string[] = [];
+  let cardUrls: string[] = [];
+  let cardHook = resolveInstagramCardHook({
     title: post.title,
     description: post.meta_description,
     category: post.category,
   });
+  let coverVariant = "target";
+  let threadsText = "";
+  let caption = "";
+
+  for (const candidate of approvedQueue.length > 0 ? approvedQueue : [post]) {
+    post = candidate;
+    try {
+      recentPhotoFiles = await loadRecentPublishedPhotoFiles(admin, { excludeSlug: post.slug });
+    } catch {
+      recentPhotoFiles = [];
+    }
+    const plannedPhotos = pickCardnewsPhotos({
+      title: post.title,
+      category: post.category,
+      slug: post.slug,
+      recentPhotoFiles,
+      count: 7,
+    });
+    plannedPhotoFiles = cardnewsPhotoFileNames(plannedPhotos);
+    cardUrls = CARDNEWS_CARD_INDEXES.map((index) => `${base}${cardnewsImagePath(post.slug, index)}`);
+    cardHook = resolveInstagramCardHook({
+      title: post.title,
+      description: post.meta_description,
+      category: post.category,
+    });
+    const plan = buildCardnewsPlan({
+      slug: post.slug,
+      title: post.title,
+      content: post.content,
+      meta_description: post.meta_description,
+      category: post.category,
+      tags: post.tags,
+    });
+    coverVariant = plan.coverVariant;
+    const copyInput = {
+      title: post.title,
+      meta_description: post.meta_description,
+      category: post.category,
+      tags: post.tags,
+      content: post.content,
+      detailUrl: `${base}/blog/${post.slug}`,
+      slug: post.slug,
+    };
+    caption = buildCardnewsCaption(copyInput);
+    threadsText = buildCardnewsThreadsText(copyInput);
+    const qa = assessCardnewsQa({
+      plan,
+      caption,
+      threadsText,
+      photoFiles: plannedPhotoFiles,
+      sourceText: [post.title, post.meta_description, post.content].filter(Boolean).join("\n"),
+    });
+    if (qa.ok) {
+      qaRejected.length = 0;
+      break;
+    }
+    qaRejected.push({ slug: post.slug, reasons: qa.reasons });
+  }
+
+  if (qaRejected.length > 0) {
+    if (dryRun) {
+      return dryResponse("cardnews_qa_rejected", {
+        slug: post.slug,
+        reasons: qaRejected[0]?.reasons ?? [],
+        qaRejected,
+      });
+    }
+    await logSkip("cardnews_qa_rejected", {
+      slug: post.slug,
+      qaRejected: qaRejected.slice(0, 5),
+    });
+    return NextResponse.json({
+      status: "cardnews_qa_rejected",
+      slug: post.slug,
+      reasons: qaRejected[0]?.reasons ?? [],
+      qaRejected: qaRejected.slice(0, 5),
+    });
+  }
 
   if (dryRun) {
     return dryResponse("ready", {
@@ -403,6 +512,7 @@ export async function GET(request: Request) {
         admin_review_required: post.admin_review_required,
       },
       cardHook,
+      coverVariant,
       cardUrls,
       plannedPhotoFiles,
       recentPhotoFiles,
@@ -474,6 +584,16 @@ export async function GET(request: Request) {
       })
       .eq("id", post.id);
 
+    let threadsResults: Awaited<ReturnType<typeof publishCardnewsThreads>> | { error: string };
+    try {
+      threadsResults = await publishCardnewsThreads({
+        imageUrls: cardUrls,
+        text: threadsText || caption,
+      });
+    } catch (error) {
+      threadsResults = { error: error instanceof Error ? error.message.slice(0, 160) : "threads_publish_failed" };
+    }
+
     await logAdminAction({
       actorId: null,
       action: "instagram_publish_success",
@@ -484,7 +604,9 @@ export async function GET(request: Request) {
         permalink: result.permalink,
         cardHookType: cardHook.type,
         cardHookLabel: cardHook.label,
+        coverVariant,
         plannedPhotoFiles,
+        threadsResults,
       },
     });
 
@@ -493,6 +615,8 @@ export async function GET(request: Request) {
       mediaId: result.mediaId,
       permalink: result.permalink,
       slug: post.slug,
+      coverVariant,
+      threadsResults,
     });
   }
 
