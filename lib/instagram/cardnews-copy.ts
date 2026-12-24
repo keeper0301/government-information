@@ -11,6 +11,7 @@ import {
 import { extractOfficialSourceUrl } from "./reel-caption";
 import { buildCardnewsPlan } from "./cardnews-plan";
 import { assertNoPhotoCredit } from "./cardnews-prompt";
+import { buildCommentDmCta, resolveInstagramCommentKeyword } from "./comment-keyword";
 
 export type CardnewsCopyInput = {
   title: string;
@@ -69,6 +70,8 @@ export function buildCardnewsCaption(input: CardnewsCopyInput): string {
     "",
     ...facts.map((fact) => `✅ ${fact}`),
     "",
+    buildCommentDmCta(resolveInstagramCommentKeyword(input)),
+    "",
     sourceUrl,
   ];
   const caption = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -92,6 +95,8 @@ export function buildCardnewsThreadsText(input: CardnewsCopyInput): string {
     ...facts.map((fact) => `✅ ${fact}`),
     "",
     "카드 7장으로 저장해 두었습니다. @keepioo_official",
+    "",
+    buildCommentDmCta(resolveInstagramCommentKeyword(input)),
     "",
     sourceUrl,
   ];

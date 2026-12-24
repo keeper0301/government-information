@@ -2,7 +2,7 @@
 // Card news v2 plan — 7 standalone Korean cards from official facts
 // ============================================================
 
-import { resolveInstagramCardHook } from "./card-hook";
+import { resolveCoverAbHook, type CoverHookVariant } from "./cover-ab";
 import { sanitizeInstagramPolicyCopy } from "./policy-copy";
 import { type ReelVideoPostInput } from "./reel-video-plan";
 import { CARDNEWS_CARD_COUNT, CARDNEWS_RENDER_VERSION } from "./cardnews-version";
@@ -51,6 +51,8 @@ export type CardnewsPlan = {
   version: typeof CARDNEWS_RENDER_VERSION;
   briefingLabel: string;
   accent: string;
+  coverVariant: CoverHookVariant;
+  coverHookLabel: string;
   cards: CardnewsCard[];
 };
 
@@ -137,7 +139,8 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   });
   const category = post.category ?? "정책";
   const { label: briefingLabel, accent } = briefingAccent(category, display.title);
-  const hook = resolveInstagramCardHook({
+  const coverAb = resolveCoverAbHook({
+    slug: post.slug,
     title: display.title,
     description: display.meta_description,
     category,
@@ -182,7 +185,7 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
       eyebrow: briefingLabel,
       tag: coverTag(category),
       headline: coverHeadline,
-      subline: hook.label,
+      subline: coverAb.label,
       hl: pickHighlight(coverHeadline, [hero, coverHeadline.match(/\d[\d,.]*\s*만\s*원/)?.[0], category]),
       lines: [],
       items: [],
@@ -266,5 +269,12 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   if (cards.length !== CARDNEWS_CARD_COUNT) {
     throw new Error("card news plan must contain 7 cards");
   }
-  return { version: CARDNEWS_RENDER_VERSION, briefingLabel, accent, cards };
+  return {
+    version: CARDNEWS_RENDER_VERSION,
+    briefingLabel,
+    accent,
+    coverVariant: coverAb.variant,
+    coverHookLabel: coverAb.label,
+    cards,
+  };
 }
