@@ -9,6 +9,7 @@ import { CARDNEWS_CARD_COUNT, CARDNEWS_RENDER_VERSION } from "./cardnews-version
 import {
   clampCardText,
   compactCardFact,
+  cardFactsOverlap,
   extractCardnewsFacts,
   isNonFactCardText,
   pickCardnewsHero,
@@ -96,7 +97,7 @@ function cardItems(items: string[], fallback: string, max = 4, limit = 72): stri
     .filter((item) => item && isCompleteOverlayPhrase(item));
   const unique: string[] = [];
   for (const item of usable) {
-    if (!unique.some((seen) => seen.includes(item.slice(0, 16)) || item.includes(seen.slice(0, 16)))) {
+    if (!unique.some((seen) => cardFactsOverlap(seen, item))) {
       unique.push(item);
     }
   }
@@ -107,10 +108,15 @@ function summaryValue(kind: "대상" | "지원" | "신청" | "기간", value: st
   if (kind === "지원" && hero) return hero;
   const clean = cleanFact(value, "");
   if (!clean) return fallback;
-  const withoutDup = clean.replace(new RegExp(`^${kind}\\s+`), "").trim();
+  const withoutDup = clean
+    .replace(new RegExp(`^${kind}\\s*방법은\\s*`), "")
+    .replace(new RegExp(`^${kind}\\s+`), "")
+    .trim();
   if (kind === "신청") {
     const method = withoutDup.match(/온라인\s*(?:접수|신청)?\s*또는\s*방문\s*(?:접수|신청)|방문\s*신청|온라인\s*(?:신청|접수)|주민센터|행정복지센터|비즈정보[^,]*/)?.[0];
-    if (method) return completeOverlayPhrase(method.replace(/신청 방법은\s*/, ""), 36);
+    if (method && !/공지되지|공식\s*공고/.test(withoutDup)) {
+      return completeOverlayPhrase(method.replace(/신청 방법은\s*/, ""), 36);
+    }
   }
   return compactCardFact(withoutDup, 56);
 }

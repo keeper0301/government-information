@@ -4,6 +4,7 @@
 // Uses first-party news photos already stored in /public. Photo credits
 // stay out of frames and captions. Overseas stock in the news library
 // (tour guide, vaccination, calculator, dog) is excluded.
+// Apartment stills stay on housing topics only.
 // ============================================================
 
 import { existsSync } from "node:fs";
@@ -12,7 +13,21 @@ import {
   matchesBusTransitTopic,
   matchesHighwayTollTopic,
   matchesHousingTopic,
+  matchesTransportTopic,
 } from "../topic-match";
+import {
+  distributePhotoFiles,
+  fallbackPolicyPhotoFiles,
+  matchesExhibitionExportTopic,
+  matchesMarketBusinessTopic,
+  orderPhotoFilesByRecentUse,
+  preferredPolicyPhotoFiles,
+  selectRegionSafePhotoFiles,
+  EXHIBITION_PHOTO_FILES,
+  EXPORT_PHOTO_FILES,
+  HOUSING_PHOTO_FILES,
+  MARKET_PHOTO_FILES,
+} from "./policy-photo-pool";
 
 export type ReelPhoto = {
   filePath: string;
@@ -28,19 +43,30 @@ const BLOCKED_PHOTO_RE =
   /tour-guide|vaccination|calculator|dog\.webp|pregnancy|child-blocks|hanbok|jeongeup-market|dongnae|mobile-chat|solar-panels|education-books|hangul/i;
 
 const TOPIC_PHOTOS: Array<{ topic: string; match: (text: string) => boolean; files: string[] }> = [
-  { topic: "highway", match: matchesHighwayTollTopic, files: ["hipass.webp", "seoul-city.webp"] },
-  { topic: "transport", match: matchesBusTransitTopic, files: ["seoul-bus.webp", "seoul-city.webp"] },
-  { topic: "housing", match: matchesHousingTopic, files: ["housing-apartments.webp", "bukchon.webp", "seoul-city.webp"] },
-  { topic: "childcare", match: (text) => /육아|영유아|아동|출산|보육|가족/.test(text), files: ["school-gate.webp", "housing-apartments.webp", "bukchon.webp"] },
-  { topic: "senior", match: (text) => /노인|어르신|노년|기초연금|이·미용|이미용/.test(text), files: ["bukchon.webp", "housing-apartments.webp", "sarangchae.webp"] },
+  { topic: "highway", match: matchesHighwayTollTopic, files: ["hipass.webp", "korea-highway.webp", "korea-charter-buses.webp"] },
+  { topic: "transport", match: matchesBusTransitTopic, files: ["korea-charter-buses.webp", "seoul-bus.webp", "korea-highway.webp"] },
+  { topic: "housing", match: matchesHousingTopic, files: [...HOUSING_PHOTO_FILES] },
+  { topic: "exhibition", match: matchesExhibitionExportTopic, files: [...EXHIBITION_PHOTO_FILES, ...EXPORT_PHOTO_FILES] },
+  { topic: "business", match: matchesMarketBusinessTopic, files: [...MARKET_PHOTO_FILES] },
+  { topic: "childcare", match: (text) => /육아|영유아|아동|출산|보육|가족/.test(text), files: ["school-gate.webp", "korea-garden-path.webp", "rural-trip.webp"] },
+  { topic: "senior", match: (text) => /노인|어르신|노년|기초연금|이·미용|이미용/.test(text), files: ["korea-garden-path.webp", "rural-trip.webp", "sarangchae.webp"] },
   { topic: "education", match: (text) => /교육|학생|학자금|장학|대학/.test(text), files: ["national-library.webp", "busan-campus.webp", "school-gate.webp"] },
-  { topic: "business", match: (text) => /소상공|자영|사업자|창업|시장|정책자금|임차료|점포/.test(text), files: ["housing-apartments.webp", "bukchon.webp", "seoul-city.webp"] },
-  { topic: "rural", match: (text) => /농업|농촌|어촌|귀농/.test(text), files: ["rural-trip.webp", "gongsanseong.webp"] },
+  { topic: "rural", match: (text) => /농업|농촌|어촌|귀농/.test(text), files: ["rural-trip.webp", "korea-garden-path.webp", "gongsanseong.webp"] },
   { topic: "culture", match: (text) => /문화|궁|한옥|관광/.test(text), files: ["deoksugung.webp", "bukchon.webp", "bulguksa.webp"] },
-  { topic: "youth", match: (text) => /청년|청소년/.test(text), files: ["busan-campus.webp", "seoul-city.webp", "housing-apartments.webp"] },
+  { topic: "youth", match: (text) => /청년|청소년/.test(text), files: ["busan-campus.webp", "korea-garden-path.webp", "seoul-city.webp"] },
 ];
 
-const DEFAULT_FILES = ["seoul-city.webp", "sarangchae.webp", "deoksugung.webp", "bukchon.webp", "housing-apartments.webp"];
+const DEFAULT_FILES = [
+  "korea-garden-path.webp",
+  "rural-trip.webp",
+  "daejeon-market-hall.webp",
+  "daejeon-expo-drum.webp",
+  "korea-coast-road.webp",
+  "seoul-city.webp",
+  "sarangchae.webp",
+  "deoksugung.webp",
+  "bukchon.webp",
+];
 
 function resolvePhoto(file: string): string | null {
   if (BLOCKED_PHOTO_RE.test(file)) return null;
@@ -51,25 +77,49 @@ function resolvePhoto(file: string): string | null {
   return null;
 }
 
-export function pickReelPhotos(input: { title: string; category: string | null; count: number }): ReelPhoto[] {
+function photoTopic(haystack: string, matchedTopic: string | undefined): string {
+  if (matchesHighwayTollTopic(haystack)) return "highway";
+  if (matchesBusTransitTopic(haystack)) return "transport";
+  if (matchesExhibitionExportTopic(haystack)) return "exhibition";
+  if (matchesMarketBusinessTopic(haystack)) return "business";
+  return matchedTopic ?? "policy";
+}
+
+export function pickReelPhotos(input: {
+  title: string;
+  category: string | null;
+  slug?: string;
+  recentPhotoFiles?: string[];
+  count: number;
+}): ReelPhoto[] {
   const haystack = `${input.category ?? ""} ${input.title}`;
   const highway = matchesHighwayTollTopic(haystack);
   const bus = matchesBusTransitTopic(haystack);
+  const housing = matchesHousingTopic(haystack);
   const matched = TOPIC_PHOTOS.find((entry) => entry.match(haystack));
-  const files = [...(matched?.files ?? []), ...(highway ? ["hipass.webp"] : []), ...(bus ? ["seoul-bus.webp"] : []), ...DEFAULT_FILES];
+  const preferred = preferredPolicyPhotoFiles(input, [...(matched?.files ?? []), ...DEFAULT_FILES]);
+  const files = selectRegionSafePhotoFiles(preferred, input, fallbackPolicyPhotoFiles(input));
   const unique: ReelPhoto[] = [];
   for (const file of files) {
+    const transport = bus || highway || matchesTransportTopic(haystack);
     if (!highway && /hipass/.test(file)) continue;
-    if (!bus && /seoul-bus/.test(file)) continue;
+    if (!transport && /korea-highway/.test(file)) continue;
+    if (!bus && /seoul-bus|korea-charter-buses|jeju-bus/.test(file)) continue;
+    if (!housing && /housing-apartments/.test(file)) continue;
     const filePath = resolvePhoto(file);
     if (!filePath) continue;
     if (unique.some((item) => item.filePath === filePath)) continue;
-    unique.push({ filePath, topic: matched?.topic ?? "policy" });
-    if (unique.length >= Math.max(1, input.count)) break;
+    unique.push({ filePath, topic: photoTopic(haystack, matched?.topic) });
   }
   if (unique.length === 0) {
     throw new Error("Korean policy photos unavailable for Reels render");
   }
-  while (unique.length < input.count) unique.push(unique[unique.length % unique.length]);
-  return unique;
+  const ordered = orderPhotoFilesByRecentUse(
+    unique.map((item) => item.filePath),
+    input.recentPhotoFiles ?? [],
+  );
+  return distributePhotoFiles(ordered, input.count).map((filePath) => ({
+    filePath,
+    topic: unique.find((item) => item.filePath === filePath)?.topic ?? "policy",
+  }));
 }

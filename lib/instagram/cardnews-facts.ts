@@ -23,6 +23,13 @@ const EXAMPLE_RE = /예를\s*들어|예컨대|가령|이를테면|예를들면/;
 const FAQ_RE = /^(?:Q|A|질문|답변)[\.\:\s]|자주\s*묻는\s*질문/;
 const SPECULATIVE_RE = /가능성이\s*높|포함될\s*수\s*있습니다|해당될\s*수\s*있습니다|\(예상\)/;
 const DOCUMENT_PREP_RE = /서류를 미리 준비|제출\s*서류|필요(?:한)?\s*서류|공고문을 통해|증빙\s*서류/;
+const APPLY_PENDING_RE =
+  /신청\s*방법.{0,48}(?:공지되지|아직\s*구체|추후.{0,24}공고|공식\s*공고)|공지되지\s*않았/;
+const APPLY_CTA_RE = /신청\s*방법을\s*확인하세요|거주\s*조건\s*및\s*신청\s*방법/;
+const APPLY_HEDGE_RE = /될\s*수\s*있습니다|가능성이\s*높|사례를\s*보면/;
+const APPLY_METHOD_RE =
+  /온라인\s*(?:접수|신청)?\s*또는\s*방문\s*(?:접수|신청)|방문\s*(?:접수|신청)|온라인\s*(?:접수|신청)|주민센터|행정복지센터|읍면사무소|비즈정보|복지로|누리집|원스톱/;
+const GUIDE_INTRO_RE = /본 가이드를 통해|핵심 정보를 확인|도움을 얻으시길/;
 
 export type CardnewsFactGroups = {
   eligibility: string[];
@@ -236,12 +243,95 @@ function contentLines(content: string): string[] {
     .filter((line) => line.length >= 6);
 }
 
+function applyMethodKey(text: string): string {
+  return text
+    .replace(/신청\s*방법은\s*/g, "")
+    .replace(/접수/g, "신청")
+    .replace(/될\s*수\s*있습니다\.?/g, "")
+    .replace(/[^\uac00-\ud7a3a-zA-Z0-9]/g, "");
+}
+
+export function cardFactsOverlap(left: string, right: string): boolean {
+  const a = left.replace(/\s+/g, " ").trim();
+  const b = right.replace(/\s+/g, " ").trim();
+  if (!a || !b) return false;
+  if (a.includes(b.slice(0, 16)) || b.includes(a.slice(0, 16))) return true;
+  if (a.includes(b) || b.includes(a)) return true;
+  const onlineVisit = (text: string) => /온라인/.test(text) && /방문/.test(text);
+  if (onlineVisit(a) && onlineVisit(b)) return true;
+  const keyA = applyMethodKey(a);
+  const keyB = applyMethodKey(b);
+  return keyA.length >= 6 && keyB.length >= 6 && (keyA.includes(keyB) || keyB.includes(keyA));
+}
+
+function isHeadingLikeFact(text: string): boolean {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= 24 && !/(?:다|요|음|함|까)[.。．!?？]?$/u.test(clean);
+}
+
+function polishApplyFact(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (APPLY_PENDING_RE.test(clean) && !APPLY_HEDGE_RE.test(clean)) return clean;
+  const method = clean.match(APPLY_METHOD_RE)?.[0]?.replace(/\s+/g, " ").trim();
+  if (method && APPLY_HEDGE_RE.test(clean)) return method;
+  if (method && isHeadingLikeFact(clean) && /온라인/.test(clean) && /방문/.test(clean)) return method;
+  return clean;
+}
+
+function applyFactRank(text: string): number {
+  if (APPLY_PENDING_RE.test(text) && !APPLY_HEDGE_RE.test(text)) return 3;
+  if (APPLY_METHOD_RE.test(text) && !APPLY_HEDGE_RE.test(text) && !isHeadingLikeFact(text)) return 2;
+  if (APPLY_METHOD_RE.test(text) && !APPLY_HEDGE_RE.test(text)) return 1;
+  if (APPLY_METHOD_RE.test(text)) return 0;
+  return 1;
+}
+
+export function refineApplyFacts(items: string[]): string[] {
+  const usable = items.filter((item) => {
+    if (!item || GUIDE_INTRO_RE.test(item) || APPLY_CTA_RE.test(item) || isNonFactCardText(item)) return false;
+    if (
+      /\d[\d,.]*\s*(?:만|천|억)?\s*원/.test(item)
+      && /지원|지급/.test(item)
+      && !APPLY_METHOD_RE.test(item)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const hasPending = usable.some((item) => APPLY_PENDING_RE.test(item) && !APPLY_HEDGE_RE.test(item));
+  const filtered = hasPending
+    ? usable.filter((item) => {
+      if (APPLY_HEDGE_RE.test(item)) return false;
+      if (isHeadingLikeFact(item) && /온라인|방문/.test(item)) return false;
+      return APPLY_PENDING_RE.test(item) || APPLY_METHOD_RE.test(item) || /기간|마감|상시/.test(item);
+    })
+    : usable.filter((item) => !(
+      isHeadingLikeFact(item)
+      && usable.some((other) => other !== item && cardFactsOverlap(item, other))
+    ));
+  const polished = filtered.map((item) => polishApplyFact(item)).filter(Boolean);
+  const unique: string[] = [];
+  for (const item of polished) {
+    const overlapAt = unique.findIndex((seen) => cardFactsOverlap(seen, item));
+    if (overlapAt < 0) {
+      unique.push(item);
+      continue;
+    }
+    if (applyFactRank(item) > applyFactRank(unique[overlapAt]) || (
+      applyFactRank(item) === applyFactRank(unique[overlapAt]) && item.length > unique[overlapAt].length
+    )) {
+      unique[overlapAt] = item;
+    }
+  }
+  return unique;
+}
+
 function uniqueFacts(items: Array<string | null | undefined>): string[] {
   const seen: string[] = [];
   for (const item of items) {
     const clean = usableFact(item);
     if (!clean) continue;
-    if (seen.some((prev) => prev.includes(clean.slice(0, 16)) || clean.includes(prev.slice(0, 16)))) continue;
+    if (seen.some((prev) => cardFactsOverlap(prev, clean))) continue;
     seen.push(clean);
   }
   return seen;
@@ -254,6 +344,7 @@ function tableValues(pairs: Array<{ label: string; value: string }>, labelRe: Re
 function sentenceFacts(lines: string[], pattern: RegExp): string[] {
   const facts: string[] = [];
   for (const line of lines) {
+    if (isHeadingLikeFact(line) && !APPLY_METHOD_RE.test(line) && !APPLY_PENDING_RE.test(line)) continue;
     const sentences = line.split(/(?<=[.!?。]|다\.|요\.)\s+/);
     for (const sentence of sentences) {
       if (!pattern.test(sentence)) continue;
@@ -303,12 +394,15 @@ export function extractCardnewsFacts(input: {
     if (fallback && !isConditionAmount(fallback)) benefits.push(fallback);
   }
 
-  const apply = uniqueFacts([
+  const apply = refineApplyFacts(uniqueFacts([
     ...tableValues(pairs, /신청\s*방법|접수처|신청\s*장소/),
-    ...bullets.filter((item) => /방문|온라인|주민센터|행정복지센터|읍면사무소|비즈정보|복지로|누리집|원스톱/.test(item)),
-    ...sentenceFacts(lines, /방문\s*신청|온라인으로|온라인\s*접수|방문\s*접수|행정복지센터에 방문|읍면사무소|비즈정보|원스톱/),
+    ...bullets.filter((item) => /방문|온라인|주민센터|행정복지센터|읍면사무소|비즈정보|복지로|누리집|원스톱|신청\s*방법/.test(item)),
+    ...sentenceFacts(
+      lines,
+      /방문\s*신청|온라인으로|온라인\s*접수|방문\s*접수|온라인\s*또는\s*방문|행정복지센터에 방문|읍면사무소|비즈정보|원스톱|신청\s*방법/,
+    ),
     ...tableValues(pairs, /신청\s*(기간|시기)|접수\s*기간/),
-  ]);
+  ]));
 
   return { eligibility, benefits, apply };
 }

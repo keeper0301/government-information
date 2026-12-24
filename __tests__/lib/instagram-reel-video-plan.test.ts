@@ -201,6 +201,7 @@ describe("reel-video-plan", () => {
     expect(text).not.toMatch(/예를 들어|일정 기준 이하/);
     expect(text).toContain("전세버스 운송 사업자");
     expect(text).toMatch(/온라인 접수 또는 방문 접수/);
+    expect(text).not.toMatch(/온라인 또는 방문 신청/);
     expect(text).not.toMatch(/제공하며$|지원금을$|될 수$/m);
     expect(plan.slides[5].items?.join(" ")).toMatch(/최대 14억 원/);
   });
