@@ -68,6 +68,15 @@ const mocks = vi.hoisted(() => ({
   }>,
   blockedByQuality: 0,
   exhaustedAttempts: 0,
+  publishedHistory: [] as Array<{
+    id: string;
+    slug: string;
+    title: string;
+    meta_description: string | null;
+    content: string;
+    instagram_media_id: string | null;
+    instagram_published_at: string;
+  }>,
 }));
 
 function makeBlogPostsQuery() {
@@ -104,6 +113,12 @@ function makeBlogPostsQuery() {
     if (count === 20) {
       return Promise.resolve({
         data: mocks.candidates ?? (mocks.candidate ? [mocks.candidate] : []),
+        error: null,
+      });
+    }
+    if (count === 150) {
+      return Promise.resolve({
+        data: mocks.publishedHistory,
         error: null,
       });
     }
@@ -214,6 +229,7 @@ beforeEach(() => {
   mocks.candidates = null;
   mocks.blockedByQuality = 0;
   mocks.exhaustedAttempts = 0;
+  mocks.publishedHistory = [];
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("ok"))));
   process.env.INSTAGRAM_BYPASS_HOUR_CHECK = "true";
   delete process.env.INSTAGRAM_CRON_DISABLED;
@@ -271,6 +287,46 @@ it("skips publish when the 35-minute interval lock is active", async () => {
   expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
     action: "instagram_publish_skipped",
     details: expect.objectContaining({ reason: "interval_lock" }),
+  }));
+});
+
+it("logs skipped_duplicate_topic and publishes the next unique candidate", async () => {
+  const duplicate = {
+    ...mocks.candidate!,
+    id: "post-dup",
+    slug: "boeun-rent-rewrite",
+    title: "2026 보은군 청년 소상공인 점포 임차료 지원",
+    category: "소상공인",
+  };
+  const unique = {
+    ...mocks.candidate!,
+    id: "post-unique",
+    slug: "busan-youth-startup",
+    title: "부산 청년 창업 지원사업 모집 안내",
+    category: "청년",
+  };
+  mocks.candidates = [duplicate, unique];
+  mocks.candidate = unique;
+  mocks.publishedHistory = [
+    {
+      id: "post-old",
+      slug: "boeun-youth-store-rent",
+      title: "보은군 청년 소상공인 임차료 월 30만원",
+      meta_description: "보은군 청년 임차료 지원",
+      content: "보은군 청년 소상공인 점포 임차료를 지원합니다.",
+      instagram_media_id: "media-old",
+      instagram_published_at: "2026-12-01T00:00:00.000Z",
+    },
+  ];
+
+  const res = await GET(req("/api/cron/instagram-publish?force=1"));
+  const body = await res.json();
+
+  expect(body).toMatchObject({ status: "ok", slug: "busan-youth-startup" });
+  expect(mocks.publishCarousel).toHaveBeenCalledOnce();
+  expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+    action: "instagram_publish_skipped",
+    details: expect.objectContaining({ reason: "skipped_duplicate_topic" }),
   }));
 });
 
@@ -387,6 +443,81 @@ describe("instagram-publish dry-run", () => {
     expect(mocks.assessExternalPublishQuality).toHaveBeenCalledTimes(2);
     expect(mocks.logAdminAction).not.toHaveBeenCalled();
     expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  });
+
+  it("skips a duplicate policy candidate and selects the next unique topic", async () => {
+    const duplicate = {
+      ...mocks.candidate!,
+      id: "post-dup",
+      slug: "boeun-rent-rewrite",
+      title: "2026 보은군 청년 소상공인 점포 임차료 지원",
+      category: "소상공인",
+    };
+    const unique = {
+      ...mocks.candidate!,
+      id: "post-unique",
+      slug: "busan-youth-startup",
+      title: "부산 청년 창업 지원사업 모집 안내",
+      category: "청년",
+    };
+    mocks.candidates = [duplicate, unique];
+    mocks.publishedHistory = [
+      {
+        id: "post-old",
+        slug: "boeun-youth-store-rent",
+        title: "보은군 청년 소상공인 임차료 월 30만원",
+        meta_description: "보은군 청년 임차료 지원",
+        content: "보은군 청년 소상공인 점포 임차료를 지원합니다.",
+        instagram_media_id: "media-old",
+        instagram_published_at: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+
+    const res = await GET(req());
+    const body = await res.json();
+
+    expect(body).toMatchObject({
+      dryRun: true,
+      status: "ready",
+      candidate: { id: "post-unique", slug: "busan-youth-startup" },
+    });
+    expect(body.skippedDuplicateTopics).toEqual([
+      expect.objectContaining({
+        slug: "boeun-rent-rewrite",
+        matchedTitle: "보은군 청년 소상공인 임차료 월 30만원",
+      }),
+    ]);
+    expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  });
+
+  it("reports skipped_duplicate_topic when every approved candidate repeats a posted policy", async () => {
+    mocks.candidate = {
+      ...mocks.candidate!,
+      slug: "energy-voucher-rewrite",
+      title: "2026 에너지바우처 지원 대상 안내",
+    };
+    mocks.publishedHistory = [
+      {
+        id: "post-energy",
+        slug: "energy-voucher",
+        title: "에너지바우처 신청 방법 안내",
+        meta_description: "에너지바우처 지원 대상",
+        content: "에너지바우처 신청 대상과 지원 내용",
+        instagram_media_id: "media-energy",
+        instagram_published_at: "2026-12-02T00:00:00.000Z",
+      },
+    ];
+
+    const res = await GET(req());
+    const body = await res.json();
+
+    expect(body).toMatchObject({
+      dryRun: true,
+      status: "skipped_duplicate_topic",
+      slug: "energy-voucher-rewrite",
+    });
+    expect(mocks.publishCarousel).not.toHaveBeenCalled();
+    expect(mocks.logAdminAction).not.toHaveBeenCalled();
   });
 
   it("diversifies away from 소상공인 when nearby approved candidates can reduce feed skew", async () => {
