@@ -55,11 +55,11 @@ describe("expanded photo pool", () => {
 
   it("keeps named-city posts on matching local or generic Korean stills", () => {
     const cases = [
-      { title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원", category: "소상공인", banned: /daejeon-|busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon/ },
-      { title: "2026년 대구 칠성시장 소상공인 점포 지원", category: "소상공인", banned: /daejeon-|busan-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon/ },
-      { title: "2026년 부산 벡스코 전시 박람회 참가 지원", category: "소상공인", banned: /daejeon-|daegu-|gwangju-|jeju-|seoul-|gwangjang|coex|hanbit/ },
-      { title: "2026년 광주 양동시장 소상공인 지원", category: "소상공인", banned: /daejeon-|busan-|daegu-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon/ },
-      { title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집", category: "소상공인", banned: /busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon/ },
+      { title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원", category: "소상공인", banned: /daejeon-|busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon|kintex/ },
+      { title: "2026년 대구 칠성시장 소상공인 점포 지원", category: "소상공인", banned: /daejeon-|busan-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon|kintex/ },
+      { title: "2026년 부산 벡스코 전시 박람회 참가 지원", category: "소상공인", banned: /daejeon-|daegu-|gwangju-|jeju-|seoul-|gwangjang|coex|hanbit|kintex/ },
+      { title: "2026년 광주 양동시장 소상공인 지원", category: "소상공인", banned: /daejeon-|busan-|daegu-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon|kintex/ },
+      { title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집", category: "소상공인", banned: /busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon|kintex/ },
     ];
     for (const input of cases) {
       const photos = pickCardnewsPhotos({ ...input, count: 7 });

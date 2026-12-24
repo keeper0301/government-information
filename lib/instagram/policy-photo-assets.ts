@@ -434,4 +434,12 @@ export const POLICY_PHOTO_ASSETS: PolicyPhotoAsset[] = [
     place: "고양 킨텍스역 일대",
     notes: "정류장 안내와 불법주정차 안내 전화번호는 모자이크+블러 처리.",
   },
+  {
+    file: "korea-hanok-house.webp",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Hahoe_Folk_Village_08.jpg",
+    license: "CC0",
+    licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.ko",
+    place: "한국 전통 한옥 가옥",
+    notes: "대문 호수 표지와 나무 현판은 모자이크+블러 처리. 인물 없음.",
+  },
 ];

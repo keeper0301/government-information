@@ -1,9 +1,9 @@
 // ============================================================
 // Fail-safe Threads cross-post for card news
 // ============================================================
-// Publishes to @keeper.punch and @keepioo_official only when the
-// dedicated env vars are set. Missing tokens or API errors never
-// change the Instagram publish result.
+// Publishes to @keeper.punch and @keepioo_official at the same time
+// when the dedicated env vars are set. Missing tokens or API errors
+// never change the Instagram publish result.
 // ============================================================
 
 import { publishThreadsPost, type SnsResult } from "@/lib/sns/threads";
@@ -157,18 +157,16 @@ export async function crosspostCardnewsToThreads(
   assertNoPhotoCredit(text, "threads-crosspost");
   const imageUrls = (input.imageUrls ?? []).filter((url) => url.trim().length > 0);
 
-  const results: ThreadsCrosspostResult[] = [];
-  for (const row of ACCOUNTS) {
+  return Promise.all(ACCOUNTS.map(async (row): Promise<ThreadsCrosspostResult> => {
     const token = process.env[row.tokenEnv];
     const userId = process.env[row.userEnv];
     if (!token || !userId) {
-      results.push({
+      return {
         account: row.account,
         ok: false,
         skipped: true,
         warning: "threads_credentials_unset",
-      });
-      continue;
+      };
     }
     try {
       const published: SnsResult = imageUrls.length >= 2
@@ -181,21 +179,19 @@ export async function crosspostCardnewsToThreads(
           skipSubstanceCheck: true,
         });
       if (published.ok) {
-        results.push({ account: row.account, ok: true, id: published.id });
-      } else {
-        results.push({
-          account: row.account,
-          ok: false,
-          warning: published.reason.slice(0, 180),
-        });
+        return { account: row.account, ok: true, id: published.id };
       }
+      return {
+        account: row.account,
+        ok: false,
+        warning: published.reason.slice(0, 180),
+      };
     } catch (error) {
-      results.push({
+      return {
         account: row.account,
         ok: false,
         warning: error instanceof Error ? error.message.slice(0, 180) : "threads_crosspost_failed",
-      });
+      };
     }
-  }
-  return results;
+  }));
 }
