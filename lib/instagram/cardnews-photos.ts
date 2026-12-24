@@ -21,6 +21,7 @@ import {
   distributePhotoFiles,
   fallbackPolicyPhotoFiles,
   matchesExhibitionExportTopic,
+  matchesFestivalTopic,
   matchesMarketBusinessTopic,
   orderPhotoFilesByRecentUse,
   photoFileName,
@@ -28,6 +29,7 @@ import {
   selectRegionSafePhotoFiles,
   EXHIBITION_PHOTO_FILES,
   EXPORT_PHOTO_FILES,
+  FESTIVAL_PHOTO_FILES,
   HOUSING_PHOTO_FILES,
   MARKET_PHOTO_FILES,
 } from "./policy-photo-pool";
@@ -51,21 +53,22 @@ const TOPIC_PHOTOS: Array<{ topic: string; match: (text: string) => boolean; fil
   { topic: "housing", match: matchesHousingTopic, files: [...HOUSING_PHOTO_FILES] },
   { topic: "exhibition", match: matchesExhibitionExportTopic, files: [...EXHIBITION_PHOTO_FILES, ...EXPORT_PHOTO_FILES] },
   { topic: "business", match: matchesMarketBusinessTopic, files: [...MARKET_PHOTO_FILES] },
-  { topic: "childcare", match: (text) => /육아|영유아|아동|출산|보육|가족/.test(text), files: ["school-gate.webp", "korea-garden-path.webp", "rural-trip.webp", "daejeon-market-hall.webp"] },
-  { topic: "senior", match: (text) => /노인|어르신|노년|기초연금|이·미용|이미용/.test(text), files: ["korea-garden-path.webp", "rural-trip.webp", "daejeon-market-stall.webp", "sarangchae.webp"] },
+  { topic: "festival", match: matchesFestivalTopic, files: [...FESTIVAL_PHOTO_FILES, ...MARKET_PHOTO_FILES] },
+  { topic: "childcare", match: (text) => /육아|영유아|아동|출산|보육|가족/.test(text), files: ["school-gate.webp", "korea-garden-path.webp", "rural-trip.webp", "korea-coast-road.webp"] },
+  { topic: "senior", match: (text) => /노인|어르신|노년|기초연금|이·미용|이미용/.test(text), files: ["korea-garden-path.webp", "rural-trip.webp", "korea-coast-road.webp", "sarangchae.webp"] },
   { topic: "education", match: (text) => /교육|학생|학자금|장학|대학/.test(text), files: ["national-library.webp", "busan-campus.webp", "school-gate.webp"] },
   { topic: "rural", match: (text) => /농업|농촌|어촌|귀농/.test(text), files: ["rural-trip.webp", "korea-garden-path.webp", "gongsanseong.webp"] },
   { topic: "culture", match: (text) => /문화|궁|한옥|관광/.test(text), files: ["deoksugung.webp", "bukchon.webp", "bulguksa.webp", "palace-museum.webp"] },
-  { topic: "youth", match: (text) => /청년|청소년/.test(text), files: ["busan-campus.webp", "korea-garden-path.webp", "daejeon-market-aerial.webp", "seoul-city.webp"] },
+  { topic: "youth", match: (text) => /청년|청소년/.test(text), files: ["busan-campus.webp", "korea-garden-path.webp", "korea-coast-road.webp", "seoul-city.webp"] },
   { topic: "ai", match: (text) => /\bAI\b|인공지능|생성형/.test(text), files: ["national-library.webp", "busan-campus.webp", "korea-garden-path.webp", "seoul-city.webp"] },
 ];
 
 const DEFAULT_FILES = [
   "korea-garden-path.webp",
   "rural-trip.webp",
-  "daejeon-market-hall.webp",
-  "daejeon-expo-drum.webp",
   "korea-coast-road.webp",
+  "korea-coast-road-2.webp",
+  "korea-hanmi-factory.webp",
   "seoul-city.webp",
   "bukchon.webp",
 ];
@@ -84,6 +87,7 @@ function photoTopic(haystack: string, matchedTopic: string | undefined): string 
   if (matchesBusTransitTopic(haystack)) return "transport";
   if (matchesExhibitionExportTopic(haystack)) return "exhibition";
   if (matchesMarketBusinessTopic(haystack)) return "business";
+  if (matchesFestivalTopic(haystack)) return "festival";
   return matchedTopic ?? "policy";
 }
 
