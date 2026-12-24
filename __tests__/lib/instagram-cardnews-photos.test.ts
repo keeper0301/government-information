@@ -1,5 +1,15 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CARDNEWS_BLOCKED_PHOTO_RE, pickCardnewsPhotos } from "@/lib/instagram/cardnews-photos";
+import { POLICY_PHOTO_ASSETS } from "@/lib/instagram/policy-photo-assets";
+import { collectRecentPhotoFiles } from "@/lib/instagram/recent-photo-history";
+import { orderPhotoFilesByRecentUse } from "@/lib/instagram/policy-photo-pool";
+
+const JEJU_CHARTER = {
+  title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+  category: "소상공인",
+};
 
 describe("pickCardnewsPhotos", () => {
   it("prefers Korean housing imagery and never returns blocked stock or face photos", () => {
@@ -17,17 +27,16 @@ describe("pickCardnewsPhotos", () => {
     }
   });
 
-  it("maps small-business rent posts to neighborhood photos instead of highway or bus stills", () => {
+  it("maps small-business rent posts to market photos instead of apartments, highway, or bus stills", () => {
     const photos = pickCardnewsPhotos({
       title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
       category: "소상공인",
       count: 7,
     });
-    expect(photos[0].filePath).toMatch(/housing-apartments/);
+    expect(photos[0].filePath).toMatch(/market|gwangjang|korea-garden/);
     expect(photos[0].topic).toBe("business");
     for (const photo of photos) {
-      expect(photo.filePath).toMatch(/housing-apartments|rural-trip/);
-      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon|jeongeup-market|dongnae/);
+      expect(photo.filePath).not.toMatch(/housing-apartments|hipass|seoul-bus|seoul-city|bukchon|jeongeup-market|dongnae/);
       expect(photo.filePath).not.toMatch(CARDNEWS_BLOCKED_PHOTO_RE);
     }
   });
@@ -51,21 +60,33 @@ describe("pickCardnewsPhotos", () => {
     });
     expect(photos[0].topic).toBe("transport");
     expect(photos.some((photo) => /seoul-bus/.test(photo.filePath))).toBe(true);
+    expect(photos.some((photo) => /korea-charter-buses/.test(photo.filePath))).toBe(true);
     for (const photo of photos) {
       expect(photo.filePath).not.toMatch(/hipass|housing-apartments/);
     }
   });
 
-  it("keeps Jeju charter-bus cards off Seoul bus and Seoul skyline photos", () => {
+  it("maps Jeju charter-bus cards onto Jeju and Korean coach photos without repeats", () => {
+    const photos = pickCardnewsPhotos({ ...JEJU_CHARTER, count: 7 });
+    expect(photos[0].topic).toBe("transport");
+    expect(photos[0].filePath).toMatch(/jeju-bus/);
+    const files = photos.map((photo) => photo.filePath);
+    expect(new Set(files).size).toBe(7);
+    for (const photo of photos) {
+      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon|sarangchae|deoksugung|housing-apartments|rural-trip/);
+      expect(photo.filePath).toMatch(/jeju-|korea-charter-buses|korea-highway|hallasan-crater/);
+    }
+  });
+
+  it("maps Jeju non-transport posts to Jeju place photos instead of apartments or fields", () => {
     const photos = pickCardnewsPhotos({
-      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
-      category: "소상공인",
+      title: "2026년 서귀포시 청년 월세 지원",
+      category: "주거",
       count: 7,
     });
-    expect(photos[0].topic).toBe("transport");
+    expect(photos[0].filePath).toMatch(/hallasan-crater|jeju-yeondong|jeju-sinjeju|jeju-city-hall|jeju-yongmeori|jeju-stone-park/);
     for (const photo of photos) {
-      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon|sarangchae|deoksugung/);
-      expect(photo.filePath).toMatch(/housing-apartments|rural-trip/);
+      expect(photo.filePath).not.toMatch(/housing-apartments|rural-trip|seoul-bus|seoul-city|bukchon/);
     }
   });
 
@@ -82,6 +103,109 @@ describe("pickCardnewsPhotos", () => {
     }
   });
 
+  it("keeps apartment photos on housing posts only", () => {
+    for (const input of [
+      { title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원", category: "소상공인" },
+      { title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집", category: "소상공인" },
+      { title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집", category: "소상공인" },
+      { title: "2026년 양양군 출산장려금: 셋째 출산 시 최대 1,500만원 지원", category: "육아·가족" },
+    ]) {
+      const photos = pickCardnewsPhotos({ ...input, count: 7 });
+      for (const photo of photos) {
+        expect(photo.filePath).not.toMatch(/housing-apartments/);
+      }
+    }
+  });
+
+  it("gives four consecutive policy posts distinct topic-matched covers", () => {
+    const posts = [
+      {
+        slug: "daegu-whx-medical",
+        title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원",
+        category: "소상공인",
+        cover: /coex|expo|drum|busan-container|busan-ferry|busan-port|korea-coast-road/,
+      },
+      {
+        slug: "daejeon-popup-brewery",
+        title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집",
+        category: "소상공인",
+        cover: /market|gwangjang-jeon/,
+      },
+      {
+        slug: "southwest-bixpo",
+        title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집",
+        category: "소상공인",
+        cover: /coex|expo|drum|busan-container|busan-ferry|busan-port/,
+      },
+      {
+        slug: "jeju-charter-bus",
+        title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+        category: "소상공인",
+        cover: /jeju-bus|korea-charter-buses/,
+      },
+    ];
+    const recentPhotoFiles: string[] = [];
+    const covers: string[] = [];
+    for (const post of posts) {
+      const photos = pickCardnewsPhotos({
+        title: post.title,
+        category: post.category,
+        slug: post.slug,
+        recentPhotoFiles,
+        count: 7,
+      });
+      expect(photos[0].filePath).toMatch(post.cover);
+      expect(photos[0].filePath).not.toMatch(/housing-apartments/);
+      covers.push(photos[0].filePath);
+      recentPhotoFiles.push(...photos.map((photo) => photo.filePath.split("/").pop() ?? photo.filePath));
+    }
+    expect(new Set(covers).size).toBe(4);
+  });
+
+  it("never reuses photos from earlier posts until the unused pool is exhausted", () => {
+    const posts = [
+      { slug: "post-1", title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원", category: "소상공인" },
+      { slug: "post-2", title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집", category: "소상공인" },
+      { slug: "post-3", title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집", category: "소상공인" },
+      { slug: "post-4", title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원", category: "소상공인" },
+    ];
+    const recentPhotoFiles: string[] = [];
+    const usedByPost: string[][] = [];
+    for (const post of posts) {
+      const photos = pickCardnewsPhotos({
+        ...post,
+        recentPhotoFiles,
+        count: 7,
+      });
+      const files = photos.map((photo) => photo.filePath.split("/").pop() ?? photo.filePath);
+      expect(new Set(files).size).toBe(7);
+      for (const previous of usedByPost) {
+        expect(files.filter((file) => previous.includes(file))).toEqual([]);
+      }
+      usedByPost.push(files);
+      recentPhotoFiles.push(...files);
+    }
+  });
+
+  it("reuses the least recently used photo only after a topic pool is exhausted", () => {
+    const first = pickCardnewsPhotos({
+      slug: "jeju-charter-1",
+      title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
+      category: "소상공인",
+      count: 7,
+    });
+    const firstFiles = first.map((photo) => photo.filePath.split("/").pop() ?? photo.filePath);
+    expect(new Set(firstFiles).size).toBe(7);
+    const second = pickCardnewsPhotos({
+      slug: "jeju-charter-2",
+      title: "2026년 제주 전세버스 기사 고용안정 추가 지원",
+      category: "소상공인",
+      recentPhotoFiles: firstFiles,
+      count: 7,
+    });
+    expect(second[0].filePath.split("/").pop()).toBe(firstFiles[0]);
+  });
+
   it("does not use transit photos for childbirth or senior welfare posts", () => {
     for (const input of [
       { title: "2026년 양양군 출산장려금: 셋째 출산 시 최대 1,500만원 지원", category: "육아·가족" },
@@ -89,8 +213,61 @@ describe("pickCardnewsPhotos", () => {
     ]) {
       const photos = pickCardnewsPhotos({ ...input, count: 7 });
       for (const photo of photos) {
-        expect(photo.filePath).not.toMatch(/hipass|seoul-bus/);
+        expect(photo.filePath).not.toMatch(/hipass|seoul-bus|korea-charter-buses|jeju-bus/);
       }
+    }
+  });
+});
+
+describe("collectRecentPhotoFiles", () => {
+  it("replays consecutive publishes so later posts never reuse earlier photo files", () => {
+    const posts = [
+      { slug: "post-1", title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원", category: "소상공인" },
+      { slug: "post-2", title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집", category: "소상공인" },
+      { slug: "post-3", title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집", category: "소상공인" },
+      { slug: "post-4", title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원", category: "소상공인" },
+    ];
+    const history = collectRecentPhotoFiles(posts);
+    const usedByPost: string[][] = [];
+    let offset = 0;
+    for (const post of posts) {
+      const files = history.slice(offset, offset + 7);
+      expect(files).toHaveLength(7);
+      expect(new Set(files).size).toBe(7);
+      for (const previous of usedByPost) {
+        expect(files.filter((file) => previous.includes(file))).toEqual([]);
+      }
+      usedByPost.push(files);
+      offset += 7;
+      void post;
+    }
+  });
+});
+
+describe("orderPhotoFilesByRecentUse", () => {
+  it("puts unused photos first and reuses the oldest photo only after the pool is exhausted", () => {
+    expect(orderPhotoFilesByRecentUse(["a.webp", "b.webp", "c.webp", "d.webp"], ["b.webp", "c.webp"])).toEqual([
+      "a.webp",
+      "d.webp",
+      "b.webp",
+      "c.webp",
+    ]);
+    expect(orderPhotoFilesByRecentUse(["a.webp", "b.webp", "c.webp"], ["c.webp", "a.webp", "b.webp"])).toEqual([
+      "c.webp",
+      "a.webp",
+      "b.webp",
+    ]);
+  });
+});
+
+describe("POLICY_PHOTO_ASSETS", () => {
+  it("records only CC0, public domain, or KOGL Type 1 Korean photo sources", () => {
+    expect(POLICY_PHOTO_ASSETS.length).toBeGreaterThanOrEqual(8);
+    for (const asset of POLICY_PHOTO_ASSETS) {
+      expect(["CC0", "Public Domain", "KOGL Type 1"]).toContain(asset.license);
+      expect(asset.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(existsSync(join(process.cwd(), "public", "images", "news", asset.file))).toBe(true);
+      expect(asset.file).not.toMatch(/doryeong/);
     }
   });
 });

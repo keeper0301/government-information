@@ -11,9 +11,11 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeInstagramPolicyCopy } from "@/lib/instagram/policy-copy";
 import { renderCardnewsPng } from "@/lib/instagram/cardnews-render";
 import { CARDNEWS_RENDER_VERSION, isCardnewsCardIndex } from "@/lib/instagram/cardnews-version";
+import { loadRecentPublishedPhotoFiles } from "@/lib/instagram/recent-photo-history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,12 +46,22 @@ export async function GET(
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("blog_posts")
-    .select("title, content, meta_description, category, tags")
+    .select("title, content, meta_description, category, tags, instagram_published_at")
     .eq("slug", slug)
     .maybeSingle();
 
   if (!post) {
     return NextResponse.json({ error: "post not found" }, { status: 404 });
+  }
+
+  let recentPhotoFiles: string[] = [];
+  try {
+    recentPhotoFiles = await loadRecentPublishedPhotoFiles(createAdminClient(), {
+      excludeSlug: slug,
+      beforePublishedAt: post.instagram_published_at,
+    });
+  } catch {
+    recentPhotoFiles = [];
   }
 
   const displayPost = sanitizeInstagramPolicyCopy(post);
@@ -61,6 +73,7 @@ export async function GET(
       meta_description: displayPost.meta_description,
       category: displayPost.category,
       tags: post.tags,
+      recentPhotoFiles,
     },
     cardIndex,
   );

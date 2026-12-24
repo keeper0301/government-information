@@ -99,6 +99,9 @@ vi.mock("@/lib/admin-actions", () => ({
 vi.mock("@/lib/blog/quality-gate", () => ({
   assessExternalPublishQuality: mocks.assessExternalPublishQuality,
 }));
+vi.mock("@/lib/instagram/recent-photo-history", () => ({
+  loadRecentPublishedPhotoFiles: vi.fn(async () => []),
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {

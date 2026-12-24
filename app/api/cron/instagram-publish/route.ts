@@ -21,6 +21,8 @@ import { assessExternalPublishQuality } from "@/lib/blog/quality-gate";
 import { authorizeCronRequest } from "@/lib/cron-auth";
 import { resolveInstagramCardHook } from "@/lib/instagram/card-hook";
 import { CARDNEWS_CARD_INDEXES, cardnewsImagePath } from "@/lib/instagram/cardnews-version";
+import { pickCardnewsPhotos, cardnewsPhotoFileNames } from "@/lib/instagram/cardnews-photos";
+import { loadRecentPublishedPhotoFiles } from "@/lib/instagram/recent-photo-history";
 
 export const dynamic = "force-dynamic";
 // 2026-05-12: jitter (max 90s) + container polling (max 60s) + 5 Graph API
@@ -362,6 +364,22 @@ export async function GET(request: Request) {
     });
   }
 
+  // 최근 발행 글이 쓴 사진을 역산해 다음 글 커버·본문 카드가 같은 사진을 다시 쓰지 않게 한다.
+  let recentPhotoFiles: string[] = [];
+  try {
+    recentPhotoFiles = await loadRecentPublishedPhotoFiles(admin, { excludeSlug: post.slug });
+  } catch {
+    recentPhotoFiles = [];
+  }
+  const plannedPhotos = pickCardnewsPhotos({
+    title: post.title,
+    category: post.category,
+    slug: post.slug,
+    recentPhotoFiles,
+    count: 7,
+  });
+  const plannedPhotoFiles = cardnewsPhotoFileNames(plannedPhotos);
+
   // 카드 7장 public URL (api/instagram-card 가 만드는 1080×1350, cardnews-v2)
   const base = siteUrl();
   const cardUrls = CARDNEWS_CARD_INDEXES.map((index) => `${base}${cardnewsImagePath(post.slug, index)}`);
@@ -386,6 +404,8 @@ export async function GET(request: Request) {
       },
       cardHook,
       cardUrls,
+      plannedPhotoFiles,
+      recentPhotoFiles,
     });
   }
 
@@ -464,6 +484,7 @@ export async function GET(request: Request) {
         permalink: result.permalink,
         cardHookType: cardHook.type,
         cardHookLabel: cardHook.label,
+        plannedPhotoFiles,
       },
     });
 

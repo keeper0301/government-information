@@ -23,7 +23,7 @@ describe("pickReelPhotos", () => {
     });
     expect(photos).toHaveLength(7);
     for (const photo of photos) {
-      expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|seoul-city|bukchon|hangul/);
+      expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|seoul-city|bukchon|hangul|housing-apartments/);
     }
   });
 
@@ -35,19 +35,20 @@ describe("pickReelPhotos", () => {
     });
     expect(photos[0].filePath).toMatch(/seoul-bus/);
     for (const photo of photos) {
-      expect(photo.filePath).not.toMatch(/hipass/);
+      expect(photo.filePath).not.toMatch(/hipass|housing-apartments/);
     }
   });
 
-  it("keeps Jeju charter-bus reels off Seoul bus and downtown stills", () => {
+  it("keeps Jeju charter-bus reels on Jeju and Korean coach stills", () => {
     const photos = pickReelPhotos({
       title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원",
       category: "소상공인",
       count: 7,
     });
+    expect(new Set(photos.map((photo) => photo.filePath)).size).toBe(7);
     for (const photo of photos) {
-      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon/);
-      expect(photo.filePath).toMatch(/housing-apartments|rural-trip/);
+      expect(photo.filePath).not.toMatch(/hipass|seoul-bus|seoul-city|bukchon|housing-apartments|rural-trip/);
+      expect(photo.filePath).toMatch(/jeju-|korea-charter-buses|korea-highway|hallasan-crater/);
     }
   });
 });

@@ -311,7 +311,10 @@ function gradientSvg(card: CardnewsCard): Buffer {
   `);
 }
 
-export async function renderCardnewsPng(post: CardnewsPostInput, index: number): Promise<Buffer> {
+export async function renderCardnewsPng(
+  post: CardnewsPostInput & { recentPhotoFiles?: string[] },
+  index: number,
+): Promise<Buffer> {
   ensureHarfbuzzWasm();
   const plan = buildCardnewsPlan(post);
   const card = plan.cards[index - 1];
@@ -319,6 +322,8 @@ export async function renderCardnewsPng(post: CardnewsPostInput, index: number):
   const photos = pickCardnewsPhotos({
     title: post.title,
     category: post.category,
+    slug: post.slug,
+    recentPhotoFiles: post.recentPhotoFiles,
     count: CARDNEWS_CARD_COUNT,
   });
   const photoPath = photos[index - 1]?.filePath;
