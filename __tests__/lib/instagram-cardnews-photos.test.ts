@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CARDNEWS_BLOCKED_PHOTO_RE, pickCardnewsPhotos } from "@/lib/instagram/cardnews-photos";
 import { POLICY_PHOTO_ASSETS } from "@/lib/instagram/policy-photo-assets";
-import { collectRecentPhotoFiles } from "@/lib/instagram/recent-photo-history";
+import { collectRecentPhotoFiles, photoFilesBySlugFromPublishActions } from "@/lib/instagram/recent-photo-history";
 import { orderPhotoFilesByRecentUse } from "@/lib/instagram/policy-photo-pool";
 
 const JEJU_CHARTER = {
@@ -220,6 +220,64 @@ describe("pickCardnewsPhotos", () => {
 });
 
 describe("collectRecentPhotoFiles", () => {
+  it("uses stored publish photo files instead of replaying the picker", () => {
+    const history = collectRecentPhotoFiles([
+      {
+        slug: "stored-post",
+        title: "2026년 소상공인 정책자금 지원",
+        category: "소상공인",
+        photoFiles: ["bukchon.webp", "seoul-city.webp", "housing-apartments.webp"],
+      },
+    ]);
+    expect(history).toEqual(["bukchon.webp", "seoul-city.webp", "housing-apartments.webp"]);
+  });
+
+  it("reconstructs photos from posts published before stored history existed", () => {
+    const history = collectRecentPhotoFiles([
+      {
+        slug: "legacy-business",
+        title: "2026년 소상공인 정책자금 지원",
+        category: "소상공인",
+      },
+    ]);
+    expect(history).toEqual([
+      "housing-apartments.webp",
+      "bukchon.webp",
+      "seoul-city.webp",
+      "housing-apartments.webp",
+      "bukchon.webp",
+      "seoul-city.webp",
+      "housing-apartments.webp",
+    ]);
+  });
+
+  it("keeps the next post off photos that earlier published posts already used", () => {
+    const history = collectRecentPhotoFiles([
+      {
+        slug: "legacy-business-1",
+        title: "2026년 소상공인 정책자금 지원",
+        category: "소상공인",
+      },
+      {
+        slug: "legacy-business-2",
+        title: "2026년 소상공인 임차료 지원",
+        category: "소상공인",
+      },
+    ]);
+    const next = pickCardnewsPhotos({
+      slug: "next-business",
+      title: "2026년 소상공인 전기요금 지원",
+      category: "소상공인",
+      recentPhotoFiles: history,
+      count: 7,
+    }).map((photo) => photo.filePath.split("/").pop() ?? photo.filePath);
+    expect(history).toEqual(expect.arrayContaining(["housing-apartments.webp", "bukchon.webp", "seoul-city.webp"]));
+    expect(next.filter((file) => history.includes(file))).toEqual([]);
+    expect(next).not.toContain("housing-apartments.webp");
+    expect(next).not.toContain("bukchon.webp");
+    expect(next).not.toContain("seoul-city.webp");
+  });
+
   it("replays consecutive publishes so later posts never reuse earlier photo files", () => {
     const posts = [
       { slug: "post-1", title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원", category: "소상공인" },
@@ -227,11 +285,23 @@ describe("collectRecentPhotoFiles", () => {
       { slug: "post-3", title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집", category: "소상공인" },
       { slug: "post-4", title: "2026년 제주 전세버스 고용안정 지원금, 최대 14억 원", category: "소상공인" },
     ];
-    const history = collectRecentPhotoFiles(posts);
+    const published: Array<(typeof posts)[number] & { photoFiles: string[] }> = [];
+    const recentPhotoFiles: string[] = [];
+    for (const post of posts) {
+      const photoFiles = pickCardnewsPhotos({
+        ...post,
+        recentPhotoFiles,
+        count: 7,
+      }).map((photo) => photo.filePath.split("/").pop() ?? photo.filePath);
+      published.push({ ...post, photoFiles });
+      recentPhotoFiles.push(...photoFiles);
+    }
+    const history = collectRecentPhotoFiles(published);
     const usedByPost: string[][] = [];
     let offset = 0;
-    for (const post of posts) {
+    for (const post of published) {
       const files = history.slice(offset, offset + 7);
+      expect(files).toEqual(post.photoFiles);
       expect(files).toHaveLength(7);
       expect(new Set(files).size).toBe(7);
       for (const previous of usedByPost) {
@@ -239,8 +309,19 @@ describe("collectRecentPhotoFiles", () => {
       }
       usedByPost.push(files);
       offset += 7;
-      void post;
     }
+  });
+});
+
+describe("photoFilesBySlugFromPublishActions", () => {
+  it("keeps the latest stored photo files for each published slug", () => {
+    const bySlug = photoFilesBySlugFromPublishActions([
+      { details: { slug: "post-1", plannedPhotoFiles: ["gwangjang-market.webp", "daejeon-market-hall.webp"] } },
+      { details: { slug: "post-1", plannedPhotoFiles: ["bukchon.webp"] } },
+      { details: { slug: "post-2", plannedPhotoFiles: ["jeju-bus.webp"] } },
+    ]);
+    expect(bySlug.get("post-1")).toEqual(["gwangjang-market.webp", "daejeon-market-hall.webp"]);
+    expect(bySlug.get("post-2")).toEqual(["jeju-bus.webp"]);
   });
 });
 
