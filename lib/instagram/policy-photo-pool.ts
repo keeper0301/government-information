@@ -22,6 +22,7 @@ export type PolicyPhotoRegion =
   | "ulsan"
   | "gongju"
   | "gyeongju"
+  | "goyang"
   | "jeju"
   | "generic";
 
@@ -41,6 +42,7 @@ const REGION_ALIASES: Array<[RegExp, string]> = [
   [/경주/, "gyeongju"],
   [/공주/, "gongju"],
   [/가평/, "gapyeong"],
+  [/고양|킨텍스|\bKINTEX\b/i, "goyang"],
 ];
 
 const PHOTO_REGION: Record<string, PolicyPhotoRegion> = {
@@ -108,7 +110,8 @@ const PHOTO_REGION: Record<string, PolicyPhotoRegion> = {
   "seoul-market-food.webp": "seoul",
   "seoul-insadong-lanterns.webp": "seoul",
   "korea-hanmi-factory.webp": "generic",
-  "goyang-kintex-station.webp": "generic",
+  "korea-hanok-house.webp": "generic",
+  "goyang-kintex-station.webp": "goyang",
   "jeju-dongmun-market.webp": "jeju",
   "jeju-jungang-mall.webp": "jeju",
 };
@@ -213,6 +216,10 @@ export const GENERIC_POLICY_PHOTO_FILES = [
   "korea-coast-road-2.webp",
   "korea-coast-road-3.webp",
   "korea-hanmi-factory.webp",
+  "korea-hanok-house.webp",
+] as const;
+
+export const GOYANG_PHOTO_FILES = [
   "goyang-kintex-station.webp",
 ] as const;
 
@@ -317,6 +324,7 @@ export function regionPlacePhotoFiles(region: string | null): string[] {
   if (region === "busan") return [...BUSAN_PHOTO_FILES];
   if (region === "gwangju") return [...GWANGJU_PHOTO_FILES];
   if (region === "daejeon") return [...DAEJEON_PHOTO_FILES];
+  if (region === "goyang") return [...GOYANG_PHOTO_FILES];
   if (region === "jeju") return [...JEJU_PLACE_PHOTO_FILES];
   return [];
 }

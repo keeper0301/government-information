@@ -18,6 +18,30 @@ const mocks = vi.hoisted(() => ({
       hasTemplateSmell: false,
     },
   })),
+  assessInstagramCardQa: vi.fn(() => ({
+    ok: true,
+    reasons: [] as string[],
+    details: [] as string[],
+    plan: { cards: [] },
+    caption: "caption",
+  })),
+  assessInstagramPublishInterval: vi.fn(async () => ({
+    locked: false,
+    lastPublishedAt: null as string | null,
+    source: null as string | null,
+    remainingMs: 0,
+    liveLookup: "skipped" as "ok" | "skipped" | "failed",
+  })),
+  crosspostCardnewsToThreads: vi.fn(async (): Promise<Array<{
+    account: string;
+    ok: boolean;
+    skipped?: boolean;
+    id?: string;
+    warning?: string;
+  }>> => [
+    { account: "keeper.punch", ok: false, skipped: true, warning: "threads_credentials_unset" },
+    { account: "keepioo_official", ok: false, skipped: true, warning: "threads_credentials_unset" },
+  ]),
   fromCalls: [] as string[],
   firstPub: null as null | { instagram_published_at: string },
   latestPub: null as null | { instagram_published_at: string },
@@ -46,13 +70,29 @@ const mocks = vi.hoisted(() => ({
   }>,
   blockedByQuality: 0,
   exhaustedAttempts: 0,
+  publishedHistory: [] as Array<{
+    id: string;
+    slug: string;
+    title: string;
+    meta_description: string | null;
+    content: string;
+    instagram_media_id: string | null;
+    instagram_published_at: string;
+  }>,
 }));
 
-function makeBlogPostsQuery(step: number) {
+function makeBlogPostsQuery() {
   const query: Record<string, unknown> = {};
   let updated = false;
-  query.select = vi.fn(() => {
-    if (updated) return Promise.resolve({ data: [{ id: mocks.candidate?.id ?? "post-1", instagram_attempt_count: 1 }], error: null });
+  let selected = "";
+  query.select = vi.fn((columns?: string) => {
+    selected = columns ?? "";
+    if (updated) {
+      return Promise.resolve({
+        data: [{ id: mocks.candidate?.id ?? "post-1", instagram_attempt_count: 1 }],
+        error: null,
+      });
+    }
     return query;
   });
   query.update = vi.fn(() => {
@@ -63,26 +103,34 @@ function makeBlogPostsQuery(step: number) {
   query.is = vi.fn(() => query);
   query.eq = vi.fn(() => query);
   query.lt = vi.fn(() => query);
-  query.gte = vi.fn(() => {
-    if (step === 1) return Promise.resolve({ count: mocks.todayCount });
-    if (step >= 5) return Promise.resolve({ count: mocks.exhaustedAttempts });
-    return query;
+  query.gte = vi.fn((column?: string) => {
+    if (column === "instagram_attempt_count") {
+      return Promise.resolve({ count: mocks.exhaustedAttempts });
+    }
+    return Promise.resolve({ count: mocks.todayCount });
   });
   query.or = vi.fn(() => Promise.resolve({ count: mocks.blockedByQuality }));
   query.order = vi.fn(() => query);
-  query.limit = vi.fn(() => {
-    if (step === 3) {
+  query.limit = vi.fn((count?: number) => {
+    if (count === 20) {
       return Promise.resolve({
         data: mocks.candidates ?? (mocks.candidate ? [mocks.candidate] : []),
+        error: null,
+      });
+    }
+    if (count === 150) {
+      return Promise.resolve({
+        data: mocks.publishedHistory,
         error: null,
       });
     }
     return query;
   });
   query.maybeSingle = vi.fn(() => {
-    if (step === 0) return Promise.resolve({ data: mocks.firstPub });
-    if (step === 2) return Promise.resolve({ data: mocks.latestPub });
-    return Promise.resolve({ data: mocks.candidate, error: null });
+    if (selected.includes("instagram_attempt_count") || selected.includes("slug")) {
+      return Promise.resolve({ data: mocks.candidate, error: null });
+    }
+    return Promise.resolve({ data: mocks.firstPub });
   });
   return query;
 }
@@ -105,14 +153,20 @@ vi.mock("@/lib/blog/quality-gate", () => ({
 vi.mock("@/lib/instagram/recent-photo-history", () => ({
   loadRecentPublishedPhotoFiles: vi.fn(async () => []),
 }));
-vi.mock("@/lib/threads/cardnews-threads-publisher", () => ({
-  publishCardnewsThreads: mocks.publishCardnewsThreads,
+vi.mock("@/lib/instagram-card-qa", () => ({
+  assessInstagramCardQa: mocks.assessInstagramCardQa,
+}));
+vi.mock("@/lib/instagram/publish-interval", () => ({
+  assessInstagramPublishInterval: mocks.assessInstagramPublishInterval,
+}));
+vi.mock("@/lib/instagram/threads-crosspost", () => ({
+  crosspostCardnewsToThreads: mocks.crosspostCardnewsToThreads,
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       mocks.fromCalls.push(table);
-      if (table === "blog_posts") return makeBlogPostsQuery(mocks.fromCalls.filter((t) => t === "blog_posts").length - 1);
+      if (table === "blog_posts") return makeBlogPostsQuery();
       throw new Error(`unexpected table ${table}`);
     },
   }),
@@ -146,6 +200,24 @@ beforeEach(() => {
       hasTemplateSmell: false,
     },
   });
+  mocks.assessInstagramCardQa.mockReturnValue({
+    ok: true,
+    reasons: [] as string[],
+    details: [] as string[],
+    plan: { cards: [] },
+    caption: "caption",
+  });
+  mocks.assessInstagramPublishInterval.mockResolvedValue({
+    locked: false,
+    lastPublishedAt: null,
+    source: null,
+    remainingMs: 0,
+    liveLookup: "skipped",
+  });
+  mocks.crosspostCardnewsToThreads.mockResolvedValue([
+    { account: "keeper.punch", ok: false, skipped: true, warning: "threads_credentials_unset" },
+    { account: "keepioo_official", ok: false, skipped: true, warning: "threads_credentials_unset" },
+  ]);
   mocks.fromCalls.length = 0;
   mocks.firstPub = null;
   mocks.latestPub = null;
@@ -164,6 +236,7 @@ beforeEach(() => {
   mocks.candidates = null;
   mocks.blockedByQuality = 0;
   mocks.exhaustedAttempts = 0;
+  mocks.publishedHistory = [];
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("ok"))));
   process.env.INSTAGRAM_BYPASS_HOUR_CHECK = "true";
   delete process.env.INSTAGRAM_CRON_DISABLED;
@@ -182,32 +255,106 @@ it("allows authenticated force=1 publish-now requests to bypass the hour guard",
 
   expect(body).toMatchObject({ status: "ok", slug: "slug-1", mediaId: "media" });
   expect(mocks.publishCarousel).toHaveBeenCalledOnce();
-  expect(mocks.publishCardnewsThreads).toHaveBeenCalledOnce();
+  expect(mocks.crosspostCardnewsToThreads).toHaveBeenCalledOnce();
 });
 
-it("keeps Instagram success when Threads publish throws", async () => {
-  mocks.publishCardnewsThreads.mockRejectedValue(new Error("threads unavailable"));
+it("keeps Instagram success when Threads cross-post warns", async () => {
+  mocks.crosspostCardnewsToThreads.mockResolvedValue([
+    { account: "keeper.punch", ok: false, warning: "create_http_500" },
+    { account: "keepioo_official", ok: true, id: "th-1" },
+  ]);
 
   const res = await GET(req("/api/cron/instagram-publish?force=1"));
   const body = await res.json();
 
-  expect(res.status).toBe(200);
-  expect(body).toMatchObject({
-    status: "ok",
-    slug: "slug-1",
-    mediaId: "media",
-    threadsResults: { error: "threads unavailable" },
+  expect(body.status).toBe("ok");
+  expect(body.threadsCrosspost).toEqual([
+    { account: "keeper.punch", ok: false, warning: "create_http_500" },
+    { account: "keepioo_official", ok: true, id: "th-1" },
+  ]);
+  expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+    action: "instagram_threads_crosspost",
+  }));
+});
+
+it("skips publish when the 35-minute interval lock is active", async () => {
+  mocks.assessInstagramPublishInterval.mockResolvedValue({
+    locked: true,
+    lastPublishedAt: new Date().toISOString(),
+    source: "db_carousel",
+    remainingMs: 12 * 60 * 1000,
+    liveLookup: "ok",
   });
-});
-
-it("lets force=1 bypass the 35-minute publish interval lock", async () => {
-  mocks.latestPub = { instagram_published_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() };
 
   const res = await GET(req("/api/cron/instagram-publish?force=1"));
   const body = await res.json();
 
-  expect(body).toMatchObject({ status: "ok", slug: "slug-1", mediaId: "media" });
+  expect(body.status).toBe("interval_lock");
+  expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+    action: "instagram_publish_skipped",
+    details: expect.objectContaining({ reason: "interval_lock" }),
+  }));
+});
+
+it("logs skipped_duplicate_topic and publishes the next unique candidate", async () => {
+  const duplicate = {
+    ...mocks.candidate!,
+    id: "post-dup",
+    slug: "boeun-rent-rewrite",
+    title: "2026 보은군 청년 소상공인 점포 임차료 지원",
+    category: "소상공인",
+  };
+  const unique = {
+    ...mocks.candidate!,
+    id: "post-unique",
+    slug: "busan-youth-startup",
+    title: "부산 청년 창업 지원사업 모집 안내",
+    category: "청년",
+  };
+  mocks.candidates = [duplicate, unique];
+  mocks.candidate = unique;
+  mocks.publishedHistory = [
+    {
+      id: "post-old",
+      slug: "boeun-youth-store-rent",
+      title: "보은군 청년 소상공인 임차료 월 30만원",
+      meta_description: "보은군 청년 임차료 지원",
+      content: "보은군 청년 소상공인 점포 임차료를 지원합니다.",
+      instagram_media_id: "media-old",
+      instagram_published_at: "2026-12-01T00:00:00.000Z",
+    },
+  ];
+
+  const res = await GET(req("/api/cron/instagram-publish?force=1"));
+  const body = await res.json();
+
+  expect(body).toMatchObject({ status: "ok", slug: "busan-youth-startup" });
   expect(mocks.publishCarousel).toHaveBeenCalledOnce();
+  expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+    action: "instagram_publish_skipped",
+    details: expect.objectContaining({ reason: "skipped_duplicate_topic" }),
+  }));
+});
+
+it("skips and logs when card QA rejects the candidate", async () => {
+  mocks.assessInstagramCardQa.mockReturnValue({
+    ok: false,
+    reasons: ["forbidden_photo_credit"],
+    details: ["card 1: Unsplash"],
+    plan: { cards: [] },
+    caption: "caption",
+  });
+
+  const res = await GET(req("/api/cron/instagram-publish?force=1"));
+  const body = await res.json();
+
+  expect(body).toMatchObject({ status: "card_qa_rejected", slug: "slug-1" });
+  expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  expect(mocks.logAdminAction).toHaveBeenCalledWith(expect.objectContaining({
+    action: "instagram_publish_skipped",
+    details: expect.objectContaining({ reason: "card_qa_rejected" }),
+  }));
 });
 
 describe("instagram-publish dry-run", () => {
@@ -238,6 +385,7 @@ describe("instagram-publish dry-run", () => {
     });
     expect(body.cardUrls).toHaveLength(7);
     expect(body.cardUrls[0]).toContain("cardnews-v2");
+    expect(body.coverVariant).toMatch(/benefit|deadline|checklist/);
     expect(mocks.publishCarousel).not.toHaveBeenCalled();
     expect(mocks.logAdminAction).not.toHaveBeenCalled();
   });
@@ -316,6 +464,81 @@ describe("instagram-publish dry-run", () => {
     expect(mocks.assessExternalPublishQuality).toHaveBeenCalledTimes(2);
     expect(mocks.logAdminAction).not.toHaveBeenCalled();
     expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  });
+
+  it("skips a duplicate policy candidate and selects the next unique topic", async () => {
+    const duplicate = {
+      ...mocks.candidate!,
+      id: "post-dup",
+      slug: "boeun-rent-rewrite",
+      title: "2026 보은군 청년 소상공인 점포 임차료 지원",
+      category: "소상공인",
+    };
+    const unique = {
+      ...mocks.candidate!,
+      id: "post-unique",
+      slug: "busan-youth-startup",
+      title: "부산 청년 창업 지원사업 모집 안내",
+      category: "청년",
+    };
+    mocks.candidates = [duplicate, unique];
+    mocks.publishedHistory = [
+      {
+        id: "post-old",
+        slug: "boeun-youth-store-rent",
+        title: "보은군 청년 소상공인 임차료 월 30만원",
+        meta_description: "보은군 청년 임차료 지원",
+        content: "보은군 청년 소상공인 점포 임차료를 지원합니다.",
+        instagram_media_id: "media-old",
+        instagram_published_at: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+
+    const res = await GET(req());
+    const body = await res.json();
+
+    expect(body).toMatchObject({
+      dryRun: true,
+      status: "ready",
+      candidate: { id: "post-unique", slug: "busan-youth-startup" },
+    });
+    expect(body.skippedDuplicateTopics).toEqual([
+      expect.objectContaining({
+        slug: "boeun-rent-rewrite",
+        matchedTitle: "보은군 청년 소상공인 임차료 월 30만원",
+      }),
+    ]);
+    expect(mocks.publishCarousel).not.toHaveBeenCalled();
+  });
+
+  it("reports skipped_duplicate_topic when every approved candidate repeats a posted policy", async () => {
+    mocks.candidate = {
+      ...mocks.candidate!,
+      slug: "energy-voucher-rewrite",
+      title: "2026 에너지바우처 지원 대상 안내",
+    };
+    mocks.publishedHistory = [
+      {
+        id: "post-energy",
+        slug: "energy-voucher",
+        title: "에너지바우처 신청 방법 안내",
+        meta_description: "에너지바우처 지원 대상",
+        content: "에너지바우처 신청 대상과 지원 내용",
+        instagram_media_id: "media-energy",
+        instagram_published_at: "2026-12-02T00:00:00.000Z",
+      },
+    ];
+
+    const res = await GET(req());
+    const body = await res.json();
+
+    expect(body).toMatchObject({
+      dryRun: true,
+      status: "skipped_duplicate_topic",
+      slug: "energy-voucher-rewrite",
+    });
+    expect(mocks.publishCarousel).not.toHaveBeenCalled();
+    expect(mocks.logAdminAction).not.toHaveBeenCalled();
   });
 
   it("diversifies away from 소상공인 when nearby approved candidates can reduce feed skew", async () => {

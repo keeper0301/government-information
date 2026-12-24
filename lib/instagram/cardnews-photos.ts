@@ -6,7 +6,7 @@
 // numbers. Photo credits never leave this module.
 // Transport stills stay on transport topics only.
 // Apartment stills stay on housing topics only.
-// jeongeup-market / dongnae stay blocked: readable phone numbers and faces.
+// jeongeup-market / dongnae stay blocked: identifiable faces remain after phone blur.
 // ============================================================
 
 import { existsSync } from "node:fs";

@@ -2,9 +2,8 @@
 // Card news v2 plan — 7 standalone Korean cards from official facts
 // ============================================================
 
-import { resolveInstagramCardHook } from "./card-hook";
+import { resolveCoverAbHook, type CoverHookVariant } from "./cover-ab";
 import { resolveCardnewsCta } from "./cardnews-cta";
-import { coverVariantCopy, selectCoverVariant, type CoverVariant } from "./cover-variant";
 import { sanitizeInstagramPolicyCopy } from "./policy-copy";
 import { type ReelVideoPostInput } from "./reel-video-plan";
 import { CARDNEWS_CARD_COUNT, CARDNEWS_RENDER_VERSION } from "./cardnews-version";
@@ -53,7 +52,8 @@ export type CardnewsPlan = {
   version: typeof CARDNEWS_RENDER_VERSION;
   briefingLabel: string;
   accent: string;
-  coverVariant: CoverVariant;
+  coverVariant: CoverHookVariant;
+  coverHookLabel: string;
   cards: CardnewsCard[];
 };
 
@@ -107,6 +107,101 @@ function cardItems(items: string[], fallback: string, max = 4, limit = 72): stri
   return (unique.length > 0 ? unique : [fallback]).slice(0, max);
 }
 
+export function normalizeCardPhrase(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+export function sameCardPhrase(left: string | undefined, right: string | undefined): boolean {
+  if (!left || !right) return false;
+  const a = normalizeCardPhrase(left);
+  const b = normalizeCardPhrase(right);
+  return a.length > 0 && a === b;
+}
+
+export function uniqueCardPhrases(items: string[]): string[] {
+  const unique: string[] = [];
+  for (const item of items) {
+    const clean = item.replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    if (unique.some((seen) => sameCardPhrase(seen, clean))) continue;
+    unique.push(clean);
+  }
+  return unique;
+}
+
+function dedupeConsecutivePhrases(items: string[]): string[] {
+  const unique: string[] = [];
+  for (const item of items) {
+    const clean = item.replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    if (unique.length > 0 && sameCardPhrase(unique[unique.length - 1], clean)) continue;
+    unique.push(clean);
+  }
+  return unique;
+}
+
+function dropLeadingHeadingEcho(items: string[], heading: string | undefined, keepLast: boolean): string[] {
+  if (!heading || items.length === 0) return items;
+  if (!sameCardPhrase(items[0], heading)) return items;
+  if (items.length === 1 && keepLast) return items;
+  return items.slice(1);
+}
+
+function visibleCardHeadings(card: CardnewsCard): string[] {
+  if (card.layout === "metric") {
+    return [card.hero, card.title ?? card.headline].filter((value): value is string => Boolean(value));
+  }
+  if (card.layout === "checklist") {
+    return [card.title ?? card.headline];
+  }
+  if (card.layout === "point") {
+    return [card.headline];
+  }
+  return [];
+}
+
+export function renderedCardPhrases(card: CardnewsCard): string[] {
+  if (card.layout === "cover") {
+    return [card.tag, card.headline, card.subline].filter((value) => value.trim());
+  }
+  if (card.layout === "metric") {
+    return [card.tag, card.hero ?? "", card.title ?? card.headline, ...card.lines.slice(0, 2)]
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+  if (card.layout === "checklist") {
+    return [card.tag, card.title ?? card.headline, ...card.items.slice(0, 4)]
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+  if (card.layout === "outro") {
+    return [card.tag, card.headline, card.share ?? card.subline, card.follow ?? ""]
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+  return [card.tag, card.headline, ...card.lines.slice(0, 3)]
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function sanitizeBodyCard(card: CardnewsCard): CardnewsCard {
+  if (card.index < 2 || card.index > 6) return card;
+  const headings = visibleCardHeadings(card);
+  const heading = headings.at(-1);
+  const keepLast = card.layout !== "metric";
+  const lines = dropLeadingHeadingEcho(dedupeConsecutivePhrases(card.lines), heading, keepLast);
+  const items = dropLeadingHeadingEcho(dedupeConsecutivePhrases(card.items), heading, keepLast);
+  const subline = card.layout === "metric"
+    ? (lines[0] ?? card.subline)
+    : card.subline && heading && sameCardPhrase(card.subline, heading) && lines[0]
+      ? lines[0]
+      : card.subline;
+  return { ...card, lines, items, subline };
+}
+
 function summaryValue(kind: "대상" | "지원" | "신청" | "기간", value: string | undefined, fallback: string, hero?: string): string {
   if (kind === "지원" && hero) return hero;
   const clean = cleanFact(value, "");
@@ -140,7 +235,8 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   });
   const category = post.category ?? "정책";
   const { label: briefingLabel, accent } = briefingAccent(category, display.title);
-  const hook = resolveInstagramCardHook({
+  const coverAb = resolveCoverAbHook({
+    slug: post.slug,
     title: display.title,
     description: display.meta_description,
     category,
@@ -170,28 +266,14 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   ];
   const metricTitle = hero ? "지원 규모" : "무엇이 달라지나";
   const metricSource = benefits.filter((item) => item !== display.title);
-  const metricLines = cardItems(metricSource, cleanFact(display.meta_description ?? display.title, "공식 지원 내용"), 2, 48)
-    .map((line) => shortenToWidth(hero && (line.includes(hero) || /최대\s*\d/.test(line)) ? `${hero} 지원` : line, 920, 34, 500))
-    .map((line) => (isCompleteOverlayPhrase(line) ? line : compactCardFact(line, 28)));
+  const metricLines = uniqueCardPhrases(
+    cardItems(metricSource, cleanFact(display.meta_description ?? display.title, "공식 지원 내용"), 2, 48)
+      .map((line) => shortenToWidth(hero && (line.includes(hero) || /최대\s*\d/.test(line)) ? `${hero} 지원` : line, 920, 34, 500))
+      .map((line) => (isCompleteOverlayPhrase(line) ? line : compactCardFact(line, 28))),
+  );
   const applyLines = cardItems(apply, "공식 누리집 또는 주민센터 등 안내된 접수처", 3, 64);
   const coverHeadline = stripOverlayEllipsis(display.title);
-  const coverVariant = selectCoverVariant({
-    slug: post.slug,
-    title: display.title,
-    meta_description: display.meta_description,
-    category,
-    content: post.content,
-  });
   const cta = resolveCardnewsCta({ title: display.title, category, tags: post.tags });
-  const coverCopy = coverVariantCopy({
-    variant: coverVariant,
-    title: coverHeadline,
-    category,
-    hero,
-    audience: eligibility[0] ?? category,
-    deadline: period,
-    fallbackSubline: hook.label,
-  });
   const pointApplyHeadline = "어디서 신청하나";
   const pointCaveatHeadline = "신청 전에 볼 점";
 
@@ -201,8 +283,8 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
       layout: "cover",
       eyebrow: briefingLabel,
       tag: coverTag(category),
-      headline: coverCopy.headline,
-      subline: coverCopy.subline,
+      headline: coverHeadline,
+      subline: coverAb.label,
       hl: pickHighlight(coverHeadline, [hero, coverHeadline.match(/\d[\d,.]*\s*만\s*원/)?.[0], category]),
       lines: [],
       items: [],
@@ -286,5 +368,12 @@ export function buildCardnewsPlan(post: CardnewsPostInput): CardnewsPlan {
   if (cards.length !== CARDNEWS_CARD_COUNT) {
     throw new Error("card news plan must contain 7 cards");
   }
-  return { version: CARDNEWS_RENDER_VERSION, briefingLabel, accent, coverVariant, cards };
+  return {
+    version: CARDNEWS_RENDER_VERSION,
+    briefingLabel,
+    accent,
+    coverVariant: coverAb.variant,
+    coverHookLabel: coverAb.label,
+    cards: cards.map(sanitizeBodyCard),
+  };
 }

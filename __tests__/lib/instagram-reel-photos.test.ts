@@ -24,7 +24,7 @@ describe("pickReelPhotos", () => {
     expect(photos).toHaveLength(7);
     for (const photo of photos) {
       expect(photo.filePath).not.toMatch(/jeongeup-market|hanbok|dongnae|hipass|seoul-bus|seoul-city|bukchon|hangul|housing-apartments/);
-      expect(photo.filePath).not.toMatch(/daejeon-|gwangjang|mangwon|gukje|yangdong|chilseong|coex|bexco/);
+      expect(photo.filePath).not.toMatch(/daejeon-|gwangjang|mangwon|gukje|yangdong|chilseong|coex|bexco|kintex/);
     }
   });
 

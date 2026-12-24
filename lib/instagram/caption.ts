@@ -1,9 +1,12 @@
 // ============================================================
 // 인스타그램 캡션 자동 생성 — card news v2
 // ============================================================
-// 한 줄 훅 → 빈 줄로 나눈 짧은 문단 → 이모지 핵심 사실 → 공식 출처 URL.
+// 한 줄 훅 → 빈 줄로 나눈 짧은 문단 → 이모지 핵심 사실 → 저장·공유·댓글 CTA → 공식 출처 URL.
 // 사진 출처는 넣지 않는다. 인스타 캡션 최대 2,200자.
 // ============================================================
+
+import { buildCardnewsCaption } from "./cardnews-copy";
+import { resolveInstagramCommentKeyword } from "./comment-keyword";
 
 export type CaptionInput = {
   title: string;
@@ -18,41 +21,7 @@ export type CaptionInput = {
 
 const KEEPIOO_LINK = "https://www.keepioo.com";
 
-import {
-  sanitizeInstagramPolicyTitle,
-} from "./policy-copy";
-import { buildCardnewsCaption } from "./cardnews-copy";
-
-const CATEGORY_COMMENT_KEYWORDS: Record<string, string> = {
-  청년: "청년지원",
-  소상공인: "사장님지원",
-  주거: "주거지원",
-  "육아·가족": "가족지원",
-  노년: "어르신지원",
-  "학생·교육": "교육지원",
-  문화: "문화지원",
-  큐레이션: "정책정리",
-};
-
-export function resolveInstagramCommentKeyword(input: Pick<CaptionInput, "title" | "category" | "tags">): string {
-  if (input.category && CATEGORY_COMMENT_KEYWORDS[input.category]) {
-    return CATEGORY_COMMENT_KEYWORDS[input.category];
-  }
-
-  const tag = (input.tags ?? [])
-    .map((item) => item.replace(/^#/, "").replace(/\s+/g, ""))
-    .find((item) => item.length >= 2 && item.length <= 8);
-  if (tag) return tag;
-
-  const titleKeyword = sanitizeInstagramPolicyTitle(input.title)
-    .replace(/20\d{2}년?/g, " ")
-    .replace(/[0-9]+(?:만|천|백)?원?/g, " ")
-    .split(/\s+/)
-    .map((item) => item.replace(/[^가-힣A-Za-z]/g, ""))
-    .find((item) => item.length >= 2 && item.length <= 8);
-
-  return titleKeyword || "정책확인";
-}
+export { resolveInstagramCommentKeyword };
 
 export function buildInstagramCaption(input: CaptionInput): string {
   return buildCardnewsCaption(input);

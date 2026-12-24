@@ -138,9 +138,8 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].items.join(" ")).not.toMatch(/대상 대상|지원 지원|신청 방법/);
     expect(plan.cards[4].items.join(" ")).toContain("1350");
     expect(plan.cards[6].items.join(" ")).toContain("@keepioo_official");
-    expect(plan.coverVariant).toMatch(/amount|target|deadline/);
     expect(plan.cards[6].items.join(" ")).toContain("keepioo.com");
-    expect(plan.cards[0].subline.length).toBeGreaterThan(4);
+    expect(plan.cards[6].items.join(" ")).toContain("DM 링크");
   });
 
   it("uses the AI coral briefing badge when the topic is AI", () => {
@@ -195,6 +194,18 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].subline).toBe("");
     expect(plan.cards[5].items.join(" ")).not.toMatch(/\.{3,}|…/);
     expect(text).not.toMatch(/<\/?strong>/);
+    expect(plan.cards[1].lines).toEqual(["월 최대 30만원 지원"]);
+    expect(plan.cards[1].items).toEqual(["월 최대 30만원 지원"]);
+    expect(plan.cards[1].subline).toBe("월 최대 30만원 지원");
+    expect(plan.cards[1].lines.some((line, index, all) =>
+      index > 0 && line.replace(/\s+/g, "") === all[index - 1].replace(/\s+/g, ""),
+    )).toBe(false);
+  });
+
+  it("does not repeat the same rewritten metric line on card 2", () => {
+    const plan = buildCardnewsPlan(sample);
+    expect(plan.cards[1].lines).toEqual(["월 최대 20만원 지원"]);
+    expect(new Set(plan.cards[1].lines.map((line) => line.replace(/\s+/g, ""))).size).toBe(plan.cards[1].lines.length);
   });
 
   it("does not put 은 무엇인가요? on the Gangneung senior metric hero", () => {
@@ -252,8 +263,9 @@ describe("Jeju charter-bus card news copy", () => {
   it("keeps complete summary phrases and does not treat 전세버스 as housing 전세", () => {
     const plan = buildCardnewsPlan(jejuBus);
     const text = planText(plan);
-    expect(plan.coverVariant).toMatch(/amount|target|deadline/);
-    expect(plan.cards[0].subline.length).toBeGreaterThan(4);
+    expect(plan.coverVariant).toMatch(/benefit|deadline|checklist/);
+    expect(plan.cards[0].subline).toBe(plan.coverHookLabel);
+    expect(plan.cards[0].subline).toMatch(/사장님이면 저장/);
     expect(plan.cards[0].subline).not.toContain("월세·전세");
     expect(plan.cards[2].items.join(" ")).toContain("전세버스 운송 사업자");
     expect(plan.cards[2].items.join(" ")).not.toMatch(/예를 들어|일정 기준 이하/);
