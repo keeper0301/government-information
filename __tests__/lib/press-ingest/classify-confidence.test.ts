@@ -7,22 +7,22 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// fetch mock — OpenAI Chat Completion 호출 가로채기
+// 실제 제미나이 요청 대신 시험 응답을 사용합니다.
 const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("OPENAI_API_KEY", "test-key");
+  vi.stubEnv("GEMINI_API_KEY", "test-key");
 });
 
 import { classifyPressNews } from "@/lib/press-ingest/classify";
 
-// LLM 응답을 흉내내는 헬퍼 — OpenAI Chat Completion 응답 형식
+// 제미나이가 생성을 마친 응답 형식을 재현합니다.
 function mockLlmResponse(json: Record<string, unknown>) {
   fetchMock.mockResolvedValueOnce({
     ok: true,
     json: async () => ({
-      choices: [{ message: { content: JSON.stringify(json) } }],
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(json) }] } }],
     }),
   });
 }

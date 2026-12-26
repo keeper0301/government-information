@@ -23,16 +23,13 @@ export async function GET(request: Request) {
   const authErr = authorizeCronRequest(request);
   if (authErr) return authErr;
 
-  // OPENAI_API_KEY 미설정 시 조용히 종료 (사장님 미등록 상태).
-  // 2026-05-14 — skipped 분기에도 audit (subagent Warning-3 fix):
-  // 사장님이 OPENAI 키 회수·만료한 사고에서 cron 가동 흔적 자체가 admin_actions 에 없으면
-  // press_no_show 36h 후 발화에만 의존 — false positive 차단 의도와 부분 충돌.
-  if (!process.env.OPENAI_API_KEY) {
+  // 키가 비어 있어도 실행 이력을 남겨 예약 누락과 구분합니다.
+  if (!process.env.GEMINI_API_KEY?.trim()) {
     await auditCronRun("press_ingest_run", {
-      skipped: "OPENAI_API_KEY not configured",
+      skipped: "GEMINI_API_KEY 미설정",
     });
     return NextResponse.json({
-      skipped: "OPENAI_API_KEY not configured",
+      skipped: "GEMINI_API_KEY 미설정",
     });
   }
 
