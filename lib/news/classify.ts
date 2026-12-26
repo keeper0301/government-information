@@ -1,5 +1,5 @@
 // ============================================================
-// 뉴스 자동 모더레이션 분류 (gpt-4o-mini via lib/llm/text)
+// 뉴스 자동 모더레이션 분류 (제미나이)
 // ============================================================
 // /api/cron/news-classify 가 cron 6회/일 호출. 미분류 뉴스를 LLM 으로 판별.
 //
@@ -8,7 +8,6 @@
 //   2) copyright_risk — 저작권 위반 의심 (특정 매체 전문 복붙·번역) → 자동 hide
 //   3) confidence — 0.7 이상만 자동 hide 적용
 //
-// 비용: gpt-4o-mini ~$0.0004/건 (Haiku 4.5 의 ~1/7). 일 1,200건 = 월 ~$15.
 // ============================================================
 
 import { callLLM, parseJSONResponse } from "@/lib/llm/text";
@@ -68,7 +67,7 @@ export async function classifyNewsForModeration(input: {
     .replace("{SOURCE}", input.source || "(출처 미상)")
     .replace("{BODY}", (input.body ?? "(본문 없음)").slice(0, 1500));
 
-  const text = await callLLM({ prompt, maxTokens: 300, jsonMode: true });
+  const text = await callLLM({ provider: "gemini", prompt, maxTokens: 300, jsonMode: true });
   return validateResult(parseJSONResponse(text));
 }
 

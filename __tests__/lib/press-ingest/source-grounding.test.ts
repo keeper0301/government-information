@@ -12,7 +12,7 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  vi.stubEnv('OPENAI_API_KEY', '검사용');
+  vi.stubEnv('GEMINI_API_KEY', '검사용');
   pendingRows.length = 0;
   heldIds.clear(); finalRead.row = null;
   let hold = false; let excludeHeld = false;
@@ -94,10 +94,10 @@ describe('자동 등록 재조회와 대기 목록 병목', () => {
 function modelResponse(url: string, bodyUrls: string[]) {
   // 실제 유료 호출 없이, 원문에 없는 주소를 만든 응답을 재현한다.
   fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({
-    choices: [{ message: { content: JSON.stringify({
+    candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
       is_policy: true, program_type: 'welfare', title: '청년 지원',
       confidence: 'high', apply_url: url, body_urls: bodyUrls,
-    }) } }],
+    }) }] } }],
   }) });
 }
 

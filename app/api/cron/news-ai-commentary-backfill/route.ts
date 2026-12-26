@@ -8,8 +8,7 @@
 // 스케줄: 매시간 :30 (vercel.json "30 * * * *"). 초기 KST 04:30 하루 1회였으나
 //   backlog catch-up 위해 매시간으로 전환(commit 89a759a, 10%→80%).
 // 처리량: news 100건/run (BATCH_CAP) × 시간당 = backlog 빠른 소진.
-// LLM: gpt-4o-mini (lib/news/ai-commentary.ts generateNewsCommentary, throw-safe).
-// graceful: OPENAI_API_KEY 미설정 시 안전 skip.
+// 제미나이 인증 설정이 없으면 조회와 저장을 건너뜁니다.
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -19,12 +18,9 @@ import { authorizeCronRequest } from "@/lib/cron-auth";
 import { sendOpsAlertTelegram } from "@/lib/notifications/telegram-ops-alert";
 
 export const dynamic = "force-dynamic";
-// 5분 cap — 200건 / CHUNK 10 = 20 chunk × ~5s ≈ 100~200s. 정책 백필과 동일 규모.
 export const maxDuration = 300;
 
-// 2026-05-31 — 리뷰어 Major 3 권고 적용. BATCH 200/CHUNK 10 = 20 chunk × 50초 = 1000초 →
-// 300초 cap 초과 + OpenAI 동시 10 호출 rate limit 위험. BATCH 100/CHUNK 5 = 20 chunk × 25초
-// = 500초 → 안전 마진. backlog 누적 시 cron schedule 분산(매일 04:30 + 16:30) 검토.
+// 한 번에 최대 5건만 요청하고 공통 장애가 확인되면 다음 묶음은 시작하지 않습니다.
 const BATCH_CAP = 100;
 const CHUNK = 5;
 
@@ -45,6 +41,7 @@ type BackfillResult = {
   sentinel_filled: number;
   llm_failed: number;
   update_failed: number;
+  stop_reason?: string;
 };
 
 async function backfill(limit: number): Promise<BackfillResult> {
@@ -70,6 +67,7 @@ async function backfill(limit: number): Promise<BackfillResult> {
     return { fetched: 0, updated: 0, sentinel_filled: 0, llm_failed: 0, update_failed: 0 };
   }
 
+  let stopReason: string | undefined;
   let updated = 0;
   let sentinelFilled = 0;
   let llmFailed = 0;
@@ -92,6 +90,7 @@ async function backfill(limit: number): Promise<BackfillResult> {
           // LLM 일시 실패 → sentinel 안 함 → 다음날 재시도.
           if (!result.llmOk) {
             llmFailed += 1;
+            stopReason ??= result.stopReason;
             return;
           }
           // LLM 성공 → null/sanitize 실패 시 "" sentinel (부적합 row 매일 재과금 차단).
@@ -121,9 +120,11 @@ async function backfill(limit: number): Promise<BackfillResult> {
         }
       }),
     );
+    if (stopReason) break;
   }
   return {
     fetched: list.length,
+    ...(stopReason ? { stop_reason: stopReason } : {}),
     updated,
     sentinel_filled: sentinelFilled,
     llm_failed: llmFailed,
@@ -132,27 +133,24 @@ async function backfill(limit: number): Promise<BackfillResult> {
 }
 
 async function run() {
-  if (!process.env.OPENAI_API_KEY) {
-    return NextResponse.json({ ok: true, skipped: "OPENAI_API_KEY missing" });
+  if (!process.env.GEMINI_API_KEY?.trim()) {
+    return NextResponse.json({ ok: true, skipped: "GEMINI_API_KEY 미설정" });
   }
   const result = await backfill(BATCH_CAP);
-  const payload = { ok: true, ...result };
+  const payload = { ok: !result.stop_reason, ...result };
   console.log("[news-ai-commentary] 결과:", JSON.stringify(payload));
 
-  // 실패율 50%+ 일 때만 텔레그램 — 정상 성공·일시 1건 타임아웃은 조용.
-  // 매시간 cron 이라 매 성공(updated>0) 알림은 24/일 노이즈. daily→매시간 전환
-  // (commit 89a759a) 후 성공 알림이 24배가 된 부작용 보정. 옆 cron(enrich)의
-  // "실패율 50%+" 알림과 같은 취지(분모는 여기선 fetched 전체 — 이 cron엔
-  // no_fetcher/no_data 범주가 없음). OpenAI 키 무효·할당량 소진 등 진짜 장애만 감지.
+  // 중단 시 조회만 한 기사는 실패율 계산에서 제외하고, 공통 장애는 별도로 알립니다.
   const totalFailed = result.llm_failed + result.update_failed;
-  if (result.fetched > 0 && totalFailed / result.fetched >= 0.5) {
+  const attempted = result.updated + totalFailed;
+  if (result.stop_reason || (attempted > 0 && totalFailed / attempted >= 0.5)) {
     const lines = [
-      `news 자체 해설 백필 실패율 ${totalFailed}/${result.fetched} (AI ${result.llm_failed} / 저장 ${result.update_failed})`,
-      `OpenAI 키·할당량 또는 DB 이상 가능성 — 점검 권장.`,
+      `뉴스 해설 작성 실패 ${totalFailed}/${attempted}건 (생성 ${result.llm_failed}건 / 저장 ${result.update_failed}건)`,
+      "제미나이 인증키와 사용 한도, 저장 상태를 확인해 주세요.",
     ];
     try {
       await sendOpsAlertTelegram({
-        subject: "뉴스 AI 자체 해설 백필 — 실패율 경고",
+        subject: "뉴스 해설 작성 장애",
         message: lines.join("\n"),
       });
     } catch {

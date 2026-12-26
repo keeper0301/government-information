@@ -1,8 +1,7 @@
 // ============================================================
-// 광역 보도자료 → 정책 분류 (gpt-4o-mini via lib/llm/text)
+// 광역 보도자료 → 정책 분류 (제미나이)
 // ============================================================
 // 사장님이 trigger 만 호출 (자동 cron + 수동 모두). callLLM throw → 503.
-// 비용: gpt-4o-mini ~$0.0004/건 (Haiku 의 ~1/7).
 // ============================================================
 
 import { callLLM, parseJSONResponse } from "@/lib/llm/text";
@@ -150,10 +149,10 @@ export async function classifyPressNews(input: {
     .replace("{SUMMARY}", input.summary ?? "(요약 없음)")
     .replace("{BODY}", truncatedBody || "(본문 없음)");
 
-  // jsonMode true → response_format json_object 강제. JSON 추출 정규식 불필요.
+  // 구조화된 응답만 받고 기존 신뢰도와 원문 주소 검사를 유지합니다.
   // maxTokens 1500 (callLLM 최대 호출) → 기본 20s 대신 30s 여유 (느린 시간대 cutoff 방지).
   // 1건 실패해도 ingest 가 failed 큐로 graceful 처리 — 안전망 이중.
-  const text = await callLLM({ prompt, maxTokens: 1500, jsonMode: true, timeoutMs: 30000 });
+  const text = await callLLM({ provider: "gemini", prompt, maxTokens: 1500, jsonMode: true, timeoutMs: 30000 });
   const parsed = parseJSONResponse<ClassifyResult>(text);
 
   // 결과 보정 — 빈 string vs null 정규화

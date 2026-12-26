@@ -2,11 +2,14 @@
 // news 상세 자체 해설 박스용 AI commentary 생성 (P2 Step 3)
 // ============================================================
 // news_posts 메타·본문으로 "이 뉴스가 시민에게 의미하는 것 + 행동 동선"
-// 한 단락을 OpenAI gpt-4o-mini 로 생성. 결과는 sanitize 후 ai_commentary 컬럼 백필.
+// 한 단락을 제미나이로 생성. 결과는 sanitize 후 ai_commentary 컬럼 백필.
 // 단순 요약 X (외부 보도자료 단순 복제 = scaled content) → keepioo 자체 해석.
 // ============================================================
 
 import { callLLM, parseJSONResponse } from "@/lib/llm/text";
+
+import { newsToolFailure } from "@/lib/news-publication/tool-failure";
+import { sharedNewsFailure } from "@/lib/news-publication/queue-status";
 
 export type NewsCommentaryInput = {
   title: string;
@@ -20,6 +23,7 @@ export type NewsAiCommentary = {
   commentary: string | null;
   // LLM 호출+파싱 성공 여부. 일시 실패(재시도)와 영구 부적합(sanitize 실패) 구분.
   llmOk: boolean;
+  stopReason?: string;
 };
 
 // HTML 제거·공백 정리·한국어 검증·길이 cap. 부적합하면 null.
@@ -66,6 +70,7 @@ export async function generateNewsCommentary(
 ): Promise<NewsAiCommentary> {
   try {
     const raw = await callLLM({
+      provider: "gemini",
       prompt: buildNewsCommentaryPrompt(input),
       maxTokens: 500,
       jsonMode: true,
@@ -76,7 +81,9 @@ export async function generateNewsCommentary(
       llmOk: true,
     };
   } catch (e) {
-    console.warn("[ai-commentary] LLM 실패:", (e as Error).message);
-    return { commentary: null, llmOk: false };
+    const failure = newsToolFailure(e);
+    const stopReason = sharedNewsFailure({ toolFailure: failure.detail });
+    console.warn("[ai-commentary] 해설 생성 실패:", failure.reason);
+    return { commentary: null, llmOk: false, ...(stopReason ? { stopReason } : {}) };
   }
 }

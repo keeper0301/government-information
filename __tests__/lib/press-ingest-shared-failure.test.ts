@@ -29,3 +29,40 @@ it('keeps per-item parse errors on the existing failed-candidate path', async ()
   m.classify.mockRejectedValue(new Error('JSON 파싱 실패: invalid'));
   expect(await runAutoIngest()).toMatchObject({ queued_failed: 3, classified: 0 });
 });
+
+vi.mock('@/lib/cron-auth', () => ({ authorizeCronRequest: () => null }));
+vi.mock('@/lib/ops/audit-cron-run', () => ({ auditCronRun: m.audit }));
+import { GET } from '@/app/api/cron/press-ingest/route';
+import { afterEach } from 'vitest';
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it('제미나이만 설정해도 후보 분석을 실행하고 한도 오류에서 멈춘다', async () => {
+  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('GEMINI_API_KEY', '검사용');
+  m.classify.mockRejectedValue(new Error('재미나이 API 오류 429:'));
+  await GET(new Request('https://example.org'));
+  expect(m.classify).toHaveBeenCalledTimes(1);
+  expect(m.save).not.toHaveBeenCalled();
+});
+
+it('제미나이 키가 공백이면 기존 키가 있어도 실행하지 않는다', async () => {
+  vi.stubEnv('OPENAI_API_KEY', '이전키');
+  vi.stubEnv('GEMINI_API_KEY', ' ');
+  await GET(new Request('https://example.org'));
+  expect(m.classify).not.toHaveBeenCalled();
+  expect(m.audit).toHaveBeenCalledWith('press_ingest_run', expect.objectContaining({ skipped: expect.any(String) }));
+});
+
+it('실제 분류 함수가 제미나이 응답의 신뢰도와 원문 주소를 검수한다', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/press-ingest/classify')>('@/lib/press-ingest/classify');
+  vi.stubEnv('OPENAI_API_KEY', '');
+  vi.stubEnv('GEMINI_API_KEY', '검사용');
+  const text = JSON.stringify({ is_policy: true, program_type: 'welfare', apply_url: 'https://example.org/fake' });
+  const request = vi.fn().mockResolvedValue(Response.json({
+    candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }],
+  }));
+  vi.stubGlobal('fetch', request);
+  const result = await actual.classifyPressNews({ title: '제목', summary: null, body: '본문' });
+  expect(request.mock.calls[0][0]).toMatch(/^https:\/\/generativelanguage\.googleapis\.com\//);
+  expect(result).toMatchObject({ confidence: 'low', apply_url: null });
+});

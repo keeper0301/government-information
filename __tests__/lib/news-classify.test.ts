@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   decideAutoModeration,
   AUTO_HIDE_CONFIDENCE_THRESHOLD,
@@ -71,4 +71,23 @@ describe("decideAutoModeration", () => {
   it("AUTO_HIDE_CONFIDENCE_THRESHOLD = 0.7 (운영 임계치)", () => {
     expect(AUTO_HIDE_CONFIDENCE_THRESHOLD).toBe(0.7);
   });
+});
+
+it("제미나이만으로 뉴스 분류 후 기존 숨김 기준을 적용한다", async () => {
+  const { classifyNewsForModeration } = await import("@/lib/news/classify");
+  vi.stubEnv("GEMINI_API_KEY", "검사용");
+  vi.stubEnv("OPENAI_API_KEY", "");
+  const text = JSON.stringify({ is_advertorial: true, is_copyright_risk: false, confidence: 0.7 });
+  const request = vi.fn().mockResolvedValue(Response.json({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }],
+  }));
+  vi.stubGlobal("fetch", request);
+  try {
+    const result = await classifyNewsForModeration({ title: "기사", source: null, body: "본문" });
+    expect(request.mock.calls[0][0]).toMatch(/^https:\/\/generativelanguage\.googleapis\.com\//);
+    expect(decideAutoModeration(result).action).toBe("hide");
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });
