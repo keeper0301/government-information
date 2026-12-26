@@ -1,57 +1,10 @@
-// ============================================================
-// 광역 보도자료 → welfare/loan 등록 후보 L1 필터 (LLM 미사용)
-// ============================================================
-// news_posts 24h × 광역 ministry × 신청 가능 신호 키워드 매칭.
-// 사장님이 후보 페이지에서 직접 정책 판단 → 수동 등록 (A 폼).
-//
-// LLM 분류 (L2) 는 운영 패턴 본 후 별도 진행 (spec 참조).
-// L1 만으로도 사장님이 매일 1회 후보 페이지 보면서 광역 자체 사업 발굴 가능.
-// ============================================================
-
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// 광역도 ministry 17개 — REGION_TAGS 의 풀네임 (정확 매칭용)
-const REGIONAL_MINISTRIES = [
-  "서울특별시",
-  "부산광역시",
-  "대구광역시",
-  "인천광역시",
-  "광주광역시",
-  "대전광역시",
-  "울산광역시",
-  "세종특별자치시",
-  "경기도",
-  "강원도",
-  "강원특별자치도",
-  "충청북도",
-  "충청남도",
-  "전라북도",
-  "전북특별자치도",
-  "전라남도",
-  "경상북도",
-  "경상남도",
-  "제주특별자치도",
-];
-
-// 광역 prefix 패턴 — naver-news 가 ministry='전라남도 순천시' 같은 시군 단위로
-// 저장한 row 도 매칭. PostgREST or() 에서 ILIKE 패턴 사용.
-const PROVINCE_ILIKE_PATTERNS = REGIONAL_MINISTRIES.map(
-  (m) => `ministry.ilike.${m}%`,
-).join(",");
-
-// 신청 가능 신호 키워드 — title/summary 에 있으면 정책일 가능성 ↑
-// PostgREST or() 에서 ILIKE 패턴으로 사용
-const POLICY_SIGNAL_KEYWORDS = [
-  "지원금",
-  "보조금",
-  "바우처",
-  "수당",
-  "환급",
-  "지원사업",
-  "모집",
-  "신청",
-  "접수",
-];
+// 지자체 수집기의 출처로 관할을 확인합니다. 기관명이 양산시청, 강동구청이어도 포함합니다.
+const WEEK = 168;
+const signals = ["지원금", "보조금", "바우처", "수당", "환급", "지원사업", "모집", "신청", "접수"]
+  .flatMap(word => [`title.ilike.%${word}%`, `summary.ilike.%${word}%`]).join(",");
+const fields = "id, title, summary, ministry, source_outlet, published_at, slug";
 
 export type PressIngestCandidate = {
   id: string;
@@ -63,47 +16,50 @@ export type PressIngestCandidate = {
   slug: string;
 };
 
-// 24h 내 광역도 보도자료 중 신청 신호 매칭 row
-export async function getPressIngestCandidates(
-  hours: number = 24,
-  limit: number = 50,
-): Promise<PressIngestCandidate[]> {
-  const admin = createAdminClient();
-  const since = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
-
-  // ILIKE OR — title 또는 summary 에 신호 키워드 1개라도 매칭
-  const titleOrFilter = POLICY_SIGNAL_KEYWORDS.map(
-    (k) => `title.ilike.%${k}%`,
-  ).join(",");
-  const summaryOrFilter = POLICY_SIGNAL_KEYWORDS.map(
-    (k) => `summary.ilike.%${k}%`,
-  ).join(",");
-
-  const { data, error } = await admin
-    .from("news_posts")
-    .select("id, title, summary, ministry, source_outlet, published_at, slug")
-    .gte("published_at", since)
-    // 광역 + 시군 (광역 prefix) 동시 매칭 — '전라남도' 또는 '전라남도 순천시'
-    .or(PROVINCE_ILIKE_PATTERNS)
-    .or(`${titleOrFilter},${summaryOrFilter}`)
-    .order("published_at", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.error("[press-ingest:filter] 후보 조회 실패:", error);
-    return [];
-  }
-
-  return (data ?? []) as PressIngestCandidate[];
+function officialQuery(hours: number, unprocessed: boolean, countOnly = false) {
+  const now = Date.now();
+  const since = new Date(now - hours * 3600000).toISOString();
+  // 연결된 기록이 있는 자료는 승인·거절·보류 여부와 관계없이 한도 적용 전에 제외합니다.
+  const columns = (countOnly ? "id" : fields) + (unprocessed ? ",press_ingest_candidates()" : "");
+  const query = createAdminClient().from("news_posts")
+    .select(columns, countOnly ? { count: "exact", head: true } : {})
+    .like("source_code", "local-press-%").eq("license", "KOGL-Type1")
+    .eq("is_hidden", false).filter("body", "match", "\\S")
+    .gte("published_at", new Date(now - WEEK * 3600000).toISOString())
+    .lte("published_at", new Date(now).toISOString())
+    .or(`published_at.gte.${since},created_at.gte.${since}`).or(signals);
+  return unprocessed ? query.is("press_ingest_candidates", null) : query;
 }
 
-// 운영 KPI — Step 3 가시화용
-// (24h 후보 / 24h manual_admin 등록 / 24h LLM 호출)
-//
-// candidates_24h: 24h 동안 광역+키워드 매칭된 raw 후보 수 (KPI 카드 "24h 후보")
-// unclassified_24h: 그 중 press_ingest_candidates 에 아직 안 들어간 = L2 분류 대기
-//   → dashboard 적체 알림은 이걸 기준으로 (자동화 후에도 raw count 가 줄지 않는
-//     문제를 우회. cron 이 분류한 row 는 unclassified 에서 빠짐)
+export async function getPressIngestCandidates(hours = 24, limit = 50, unprocessed = false) {
+  const query = (priority: boolean) => {
+    const rows = officialQuery(hours, unprocessed);
+    if (priority) rows.or("title.ilike.%신청%,title.ilike.%접수%,title.ilike.%모집%");
+    // 예약 분류는 7일 범위에서 먼저 빠질 자료부터, 관리자 목록은 최근 수집부터 보여 줍니다.
+    return rows.order(unprocessed ? "published_at" : "created_at", { ascending: unprocessed })
+      .order("id").limit(limit);
+  };
+  const groups = await Promise.all(unprocessed ? [query(true), query(false)] : [query(false)]);
+  const candidates = new Map<string, PressIngestCandidate>();
+  for (const { data, error } of groups) {
+    if (error) throw new Error("지자체 원문 후보를 조회하지 못했습니다.");
+    for (const row of (data ?? []) as unknown as PressIngestCandidate[]) candidates.set(row.id, row);
+  }
+  return [...candidates.values()].slice(0, limit);
+}
+
+// 요약만 제공되는 언론 기사는 관리자 발굴 목록에서만 보여 줍니다.
+export async function getPressDiscovery(hours: number): Promise<PressIngestCandidate[]> {
+  const now = Date.now();
+  const { data, error } = await createAdminClient().from("news_posts")
+    .select(fields).eq("license", "naver-news-api").like("source_code", "naver-news-%")
+    .eq("is_hidden", false).gte("published_at", new Date(now - hours * 3600000).toISOString())
+    .lte("published_at", new Date(now).toISOString()).or(signals)
+    .order("published_at", { ascending: false }).limit(30);
+  if (error) throw new Error("참고용 언론 기사를 조회하지 못했습니다.");
+  return data ?? [];
+}
+
 export type PressIngestKpi = {
   candidates_24h: number;
   unclassified_24h: number;
@@ -117,29 +73,13 @@ export async function getPressIngestKpi(): Promise<PressIngestKpi> {
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const [
-    candidatesRes,
+    candidatesRes, unclassifiedRes,
     registeredRes,
     manualClassifyRes,
     l2ClassifyRes,
     pendingRes,
   ] = await Promise.all([
-    // 24h 후보 ids fetch — candidates_24h count + unclassified_24h 차집합 양쪽 사용
-    // limit 500 안전 cap (24h 광역 발행이 그 이상 되면 정상 X, 추가 fetch 도 차단)
-    (() => {
-      const titleOrFilter = POLICY_SIGNAL_KEYWORDS.map(
-        (k) => `title.ilike.%${k}%`,
-      ).join(",");
-      const summaryOrFilter = POLICY_SIGNAL_KEYWORDS.map(
-        (k) => `summary.ilike.%${k}%`,
-      ).join(",");
-      return admin
-        .from("news_posts")
-        .select("id")
-        .gte("published_at", since24h)
-        .or(PROVINCE_ILIKE_PATTERNS)
-        .or(`${titleOrFilter},${summaryOrFilter}`)
-        .limit(500);
-    })(),
+    officialQuery(24, false, true), officialQuery(24, true, true),
     // 24h 사장님 수동 등록 — admin_actions.manual_program_create 중
     // details.kind != 'press_classify' (LLM 호출만 한 경우 제외)
     admin
@@ -168,39 +108,11 @@ export async function getPressIngestKpi(): Promise<PressIngestKpi> {
       .eq("status", "pending"),
   ]);
 
-  // 24h 후보 ids 추출 (candidatesRes.data 는 [{id}, ...])
-  const candidateIds = (
-    (candidatesRes.data ?? []) as { id: string }[]
-  ).map((p) => p.id);
-  const candidates_24h = candidateIds.length;
-
-  // unclassified_24h — press_ingest_candidates 에 안 들어간 ids 만 카운트
-  // candidateIds 가 비면 IN 조회 skip (PostgREST 빈 IN 거부 회피)
-  let unclassified_24h = candidates_24h;
-  if (candidateIds.length > 0) {
-    const { data: classified, error: classifiedErr } = await admin
-      .from("press_ingest_candidates")
-      .select("news_id")
-      .in("news_id", candidateIds);
-    if (classifiedErr) {
-      // graceful degrade — fallback 은 raw count (자동화 전 동작과 동일)
-      console.warn(
-        "[press-ingest:kpi] press_ingest_candidates IN 조회 실패:",
-        classifiedErr.message,
-      );
-    } else {
-      const classifiedSet = new Set(
-        (classified ?? []).map((c) => c.news_id as string),
-      );
-      unclassified_24h = candidateIds.filter(
-        (id) => !classifiedSet.has(id),
-      ).length;
-    }
-  }
+  if (candidatesRes.error || unclassifiedRes.error) throw new Error('원문 후보 수를 확인하지 못했습니다.');
 
   return {
-    candidates_24h,
-    unclassified_24h,
+    candidates_24h: candidatesRes.count ?? 0,
+    unclassified_24h: unclassifiedRes.count ?? 0,
     manual_registered_24h: registeredRes.count ?? 0,
     llm_classify_24h: (manualClassifyRes.count ?? 0) + (l2ClassifyRes.count ?? 0),
     l2_pending: pendingRes.count ?? 0,

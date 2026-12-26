@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/admin-auth";
 import {
   getPressIngestCandidates,
+  getPressDiscovery,
   getPressIngestKpi,
   getAutoIngestTrend,
   getRecentAutoIngestRows,
@@ -38,7 +39,7 @@ import { formatProvinceDisplay } from "@/lib/region-display";
 import { ministryToSourceName } from "@/lib/source-display";
 
 export const metadata: Metadata = {
-  title: "광역 보도자료 정책 후보 | 어드민",
+  title: "지자체 보도자료 정책 후보 | 관리자",
   robots: { index: false, follow: false },
 };
 
@@ -182,6 +183,7 @@ export default async function PressIngestPage({
 
   const [
     candidates,
+    discovery,
     l2Candidates,
     lowReviewCandidates,
     kpi,
@@ -192,6 +194,7 @@ export default async function PressIngestPage({
     dupeGroups,
   ] = await Promise.all([
     getPressIngestCandidates(hours, 100),
+    getPressDiscovery(hours).catch(() => null),
     listPressCandidates(100, tierFilter ? { tier: tierFilter } : undefined),
     // LOW 운영 판단판은 현재 화면 tier 필터나 100건 페이지 제한과 분리해서 항상 전체 LOW 큐 기준으로 계산한다.
     listPressCandidates(500, { tier: "low" }),
@@ -205,16 +208,15 @@ export default async function PressIngestPage({
   // 7일 추세 max — 막대 길이 정규화 용
   const trendMax = Math.max(1, ...autoTrend.map((d) => d.count));
   const lowReviewBoard = buildLowReviewBoard(lowReviewCandidates);
-  // OPENAI_API_KEY 설정 여부 — server side 검증 (값 노출 X)
-  const llmEnabled = !!process.env.OPENAI_API_KEY;
+  const llmEnabled = !!process.env.GEMINI_API_KEY?.trim();
 
   return (
     <div className="max-w-[980px]">
       {/* 표준 헤더 슬롯 — F4 마이그레이션 */}
       <AdminPageHeader
         kicker="ADMIN · 컨텐츠 발행"
-        title={`${hours === 168 ? "최근 7일" : `최근 ${hours}시간`} 광역 보도자료`}
-        description="17개 광역도청 보도자료를 L1 키워드로 찾고, L2 LLM 분류 결과는 confirm 큐에서 승인 후에만 정책으로 등록합니다."
+        title={`${hours === 168 ? "최근 7일" : `최근 ${hours}시간`} 지자체 보도자료`}
+        description="시·도와 시·군·구의 공식 원문에서 신청 단서를 찾습니다. 언론사 요약은 참고 목록에 따로 표시합니다."
       />
 
       {params.ok && (
@@ -265,10 +267,10 @@ export default async function PressIngestPage({
       {/* KPI 카드 (Step 3 가시화 + 자동 ingest) */}
       <section className="mb-5 grid grid-cols-2 md:grid-cols-5 gap-3">
         <KpiCard
-          label="24h 후보"
+          label="24시간 원문 후보"
           value={`${kpi.candidates_24h}건`}
           tone={kpi.candidates_24h > 0 ? "ok" : "muted"}
-          hint="광역도청 보도자료 매칭"
+          hint={`이 중 미분류 ${kpi.unclassified_24h}건`}
         />
         <KpiCard
           label="L2 승인 대기"
@@ -283,19 +285,19 @@ export default async function PressIngestPage({
           hint="사장님 수동 등록"
         />
         <KpiCard
-          label="24h LLM 호출"
+          label="24시간 분류 기록"
           value={`${kpi.llm_classify_24h}건`}
           tone={kpi.llm_classify_24h > 0 ? "ok" : "muted"}
-          hint={`수동+cron · ~$${(kpi.llm_classify_24h * 0.003).toFixed(2)}`}
+          hint="수동 및 예약 분류 합계"
         />
         <KpiCard
-          label="LLM 활성"
-          value={llmEnabled ? "✓ 켜짐" : "✗ 미설정"}
+          label="제미나이 인증키"
+          value={llmEnabled ? "설정됨" : "✗ 미설정"}
           tone={llmEnabled ? "ok" : "warn"}
           hint={
             llmEnabled
-              ? "OpenAI 키 OK"
-              : "Vercel env 등록 필요"
+              ? "실제 연결은 실행 기록에서 확인"
+              : "운영 환경에 인증키 등록 필요"
           }
         />
       </section>
@@ -475,12 +477,8 @@ export default async function PressIngestPage({
       {/* 안내 + 기간 토글 */}
       <div className="mb-5 flex items-center justify-between gap-4 flex-wrap">
         <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900 leading-[1.55] flex-1 min-w-[280px]">
-          💡 자동 ingest cron 매일 KST 10:30 · 15:30 · 19:30 실행 (LLM 분류 + confirm
-          후보 저장, 평소 cap 30 / 적체 감지 시 cap 50 동적). <strong>같은
-          cron 끝에 자동 승인까지 진행</strong> — apply_url 있는 후보는 즉시 정책으로
-          등록됩니다 (cap 50/cron). 신청 URL 이 없는 후보는 사장님이 직접 승인 전 원문
-          확인이 필요합니다. 누락된 정책은 직접 &apos;🤖 AI 분류&apos; 또는 &apos;복지/대출 →&apos;
-          버튼으로 수동 등록 가능.
+          매일 10시 30분, 15시 30분, 19시 30분에 최근 7일간 발표된 미처리 원문을 최대 50건씩 분석합니다. 제목에 신청·접수·모집이 있는 자료부터 확인합니다.
+          <strong>신뢰도와 신청 주소 등 기존 검수를 통과해야 자동 등록됩니다.</strong> 기간 선택은 아래 목록에만 적용됩니다.
         </div>
         <div className="inline-flex rounded-lg border border-grey-200 bg-white overflow-hidden">
           {[
@@ -561,8 +559,7 @@ export default async function PressIngestPage({
       {/* 후보 테이블 */}
       {candidates.length === 0 ? (
         <div className="rounded-lg border border-grey-200 bg-white p-10 text-center text-sm text-grey-600">
-          후보 없음 — 광역도청 신청 신호 키워드 매칭 보도자료가 이 기간에
-          없습니다.
+          선택한 기간에 발표되거나 수집된 지자체 원문 후보가 없습니다.
         </div>
       ) : (
         <div className="rounded-lg border border-grey-200 bg-white overflow-x-auto">
@@ -573,7 +570,7 @@ export default async function PressIngestPage({
                   발표
                 </th>
                 <th className="py-2 px-3 font-medium whitespace-nowrap">
-                  광역
+                  기관
                 </th>
                 <th className="py-2 px-3 font-medium">제목</th>
                 <th className="py-2 px-3 font-medium whitespace-nowrap">
@@ -664,9 +661,26 @@ export default async function PressIngestPage({
       )}
 
       <p className="mt-6 text-xs text-grey-600">
-        L1 전체 {candidates.length}건 (최대 100건). L2 cron 이 자동 분류한
-        정책 후보는 위 confirm 큐에 먼저 쌓이고, 승인 후에만 등록됩니다.
+        지자체 원문 {candidates.length}건 표시(최대 100건). 최근 7일 안에 발표되고 선택 기간에 발표 또는 수집된 자료입니다.
       </p>
+      <details className="mt-5 rounded-lg border border-grey-200 p-4">
+        <summary className="cursor-pointer font-semibold">
+          언론 기사 참고 목록 {discovery && `(${discovery.length}건)`}
+        </summary>
+        <p className="my-2 text-sm text-grey-600">
+          네이버 검색 요약은 정책 발굴용입니다. 자동 분류에서 제외하며 최대 30건을 표시합니다.
+        </p>
+        {!discovery && <p>참고 기사를 불러오지 못했습니다.</p>}
+        {discovery?.map(item => (
+          <div key={item.id} className="border-t border-grey-100 py-2 text-sm">
+            <Link href={`/news/${item.slug}`} className="font-medium hover:underline">
+              {item.title}
+            </Link>
+            <p className="text-xs text-grey-600">{fmtDate(item.published_at)} · {item.source_outlet}</p>
+            <p>{item.summary}</p>
+          </div>
+        ))}
+      </details>
 
       <p className="mt-8 text-sm flex items-center gap-4">
         <Link href="/admin" className="text-blue-500 font-medium underline">
