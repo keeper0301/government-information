@@ -1,19 +1,3 @@
-// ============================================================
-// 광역 보도자료 → L2 confirm 후보 자동 분류 (cron)
-// ============================================================
-// 매일 KST 10:30 / 15:30 / 19:30 cron 3회 호출 (vercel.json UTC 기준).
-// 후보 fetch → LLM 분류 → confirm 큐 저장.
-//
-// 안전 가드:
-//   - 24h 후보 cap (BASE_CAP/BOOSTED_CAP, decideCap 동적 결정)
-//   - news_id UNIQUE 후보 큐로 반복 LLM 비용 방지
-//   - is_policy=false / unsure / classify error 도 큐에 기록해 재분류 루프 차단
-//   - confirm 전 welfare/loan INSERT 없음
-//   - admin_actions L2 분류 기록
-//
-// 비용: 후보 30건/일 × $0.003 = $0.09/일 = ~$3/월
-// ============================================================
-
 import { newsToolFailure } from "@/lib/news-publication/tool-failure";
 import { sharedNewsFailure } from "@/lib/news-publication/queue-status";
 import { logAdminAction } from "@/lib/admin-actions";
@@ -26,7 +10,6 @@ import {
   buildFailedCandidateUpsert,
   getExistingPressCandidate,
   newsSourceUrl,
-  upsertPressCandidate,
   type AutoConfirmLayerBreakdown,
 } from "./candidates";
 // 4 layer apply_url fallback — apply_url null 사례 자동 채움 (자동 confirm 률 ↑)
@@ -96,41 +79,30 @@ export async function runAutoIngest(): Promise<IngestResult> {
     errors: [],
   };
 
-  // 1) 24h 후보 fetch — PROBE_LIMIT 까지 (cap 결정용)
-  // 후보 수가 BASE_CAP 초과면 BOOSTED_CAP 으로 동적 상향
-  const probed = await getPressIngestCandidates(24, PROBE_LIMIT);
+  // 이미 처리된 자료는 조회 단계에서 제외합니다. 동시 실행으로 생긴 중복도 한도를 쓰지 않습니다.
+  const probed = await getPressIngestCandidates(168, PROBE_LIMIT, true);
   const cap = decideCap(probed.length);
-  const candidates = probed.slice(0, cap);
-  result.candidates = candidates.length;
-
-  // 2) 각 후보별 LLM 분류 + 후보 큐 저장 (순차 — Anthropic rate limit 보호)
-  for (const c of candidates) {
-    const existing = await getExistingPressCandidate(c.id);
-    if (existing) {
-      result.skipped_existing += 1;
+  const admin = createAdminClient();
+  for (const c of probed) {
+    if (result.candidates >= cap) break;
+    if (await getExistingPressCandidate(c.id)) {
+      result.skipped_existing++;
       continue;
     }
 
-    // LLM 분류
+    // 조회 직후 숨김 처리되거나 본문이 사라진 자료를 영구 제외로 기록하지 않습니다.
+    const { data: full, error } = await admin.from("news_posts")
+      .select("body").eq("id", c.id).eq("is_hidden", false).maybeSingle();
+    if (error || !full?.body?.trim()) {
+      result.errors.push(`[${c.id}] 원문을 확인하지 못해 분류를 보류했습니다.`);
+      continue;
+    }
+    const bodyText = full.body;
+    result.candidates++;
+    let row;
     try {
-      // body 도 fetch (filter 함수는 summary 만 가져왔음)
-      const admin = createAdminClient();
-      const { data: full } = await admin
-        .from("news_posts")
-        .select("body")
-        .eq("id", c.id)
-        .maybeSingle();
-      const bodyText = (full as { body: string | null } | null)?.body ?? null;
-      const classified = await classifyPressNews({
-        title: c.title,
-        summary: c.summary,
-        body: bodyText,
-      });
-      result.classified += 1;
-
-      // 4 layer apply_url fallback — LLM apply_url 이 null/missing 이어도 본문/광역 매핑/source_url
-      // 으로 자동 채움. 정부 도메인 화이트리스트로 광고·외부 사이트 차단.
-      // is_policy=true 일 때만 fallback (아니면 INSERT 안 들어가니 무의미)
+      const classified = await classifyPressNews({ title: c.title, summary: c.summary, body: bodyText });
+      result.classified++;
       if (classified.is_policy) {
         const fallback = resolveApplyUrl({
           llmApplyUrl: classified.apply_url,
@@ -139,56 +111,46 @@ export async function runAutoIngest(): Promise<IngestResult> {
           ministry: c.ministry,
           sourceUrl: newsSourceUrl({ id: c.id, slug: c.slug }),
         });
-        // 참고 출처를 신청 주소로 등록하지 않는다. 미확인 후보는 검토 대기한다.
         classified.apply_url = fallback.source === "source_url" ? null : fallback.url;
       }
-
-      const upsert = buildCandidateUpsert({ newsId: c.id, result: classified });
-      await upsertPressCandidate(upsert);
-      if (upsert.status === "pending") result.queued_pending += 1;
-      else result.queued_skipped += 1;
-
-      try {
-        await logAdminAction({
-          actorId: null,
-          action: "press_l2_classify",
-          details: {
-            news_id: c.id,
-            ministry: c.ministry,
-            title: classified.title,
-            status: upsert.status,
-            program_type: upsert.program_type,
-            category: classified.category,
-          },
-        });
-      } catch (auditErr) {
-        result.errors.push(`[${c.id}] audit: ${(auditErr as Error).message}`);
-      }
+      row = buildCandidateUpsert({ newsId: c.id, result: classified });
     } catch (e) {
       const failure = newsToolFailure(e);
       const shared = sharedNewsFailure({ toolFailure: failure.detail });
       if (shared) {
-        // 서비스 장애를 개별 후보의 영구 분류 실패로 저장하지 않습니다.
-        // 미처리 후보와 기존 검토 보류는 그대로 두고 다음 정상 예약에서 재확인합니다.
         result.stop_reason = shared;
         result.errors.push(failure.reason);
         return result;
       }
-      const message = (e as Error).message;
-      result.skipped_classify_error += 1;
-      result.errors.push(`[${c.id}] classify: ${message}`);
-      try {
-        await upsertPressCandidate(
-          buildFailedCandidateUpsert({
-            newsId: c.id,
-            title: c.title,
-            error: message,
-          }),
-        );
-        result.queued_failed += 1;
-      } catch (saveErr) {
-        result.errors.push(`[${c.id}] failed-save: ${(saveErr as Error).message}`);
-      }
+      result.skipped_classify_error++;
+      result.errors.push(`[${c.id}] ${failure.reason}`);
+      row = buildFailedCandidateUpsert({ newsId: c.id, title: c.title, error: failure.reason });
+    }
+
+    // 기사 번호의 고유 제약을 이용합니다. 다른 실행이 먼저 저장한 검토 결과는 변경하지 않습니다.
+    const { error: saveError } = await admin.from("press_ingest_candidates").insert<typeof row>(row);
+    if (saveError) {
+      if (saveError.code === "23505") result.skipped_existing++;
+      else result.errors.push(`[${c.id}] 후보 저장 실패`);
+      continue;
+    }
+    if (row.status === "failed") {
+      result.queued_failed++;
+      continue;
+    }
+    if (row.status === "pending") result.queued_pending++;
+    else result.queued_skipped++;
+    try {
+      await logAdminAction({
+        actorId: null,
+        action: "press_l2_classify",
+        details: {
+          news_id: c.id, ministry: c.ministry, title: row.title,
+          status: row.status, program_type: row.program_type, category: row.category,
+        },
+      });
+    } catch {
+      result.errors.push(`[${c.id}] 분류 기록 저장 실패`);
     }
   }
 
