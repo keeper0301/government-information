@@ -191,8 +191,16 @@ function splitMethod(method: string | null): string[] {
   return [text];
 }
 
-// 기업마당 원문에 두 기한이 명시되고 마지막 날짜가 저장값과 일치할 때만 구분한다.
+// 포천시 공고 807649에서 확인한 2027년 접수일입니다. 4분기는 12월이 아닌 11월입니다.
+const riceSources = new Set([
+  "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006804&wlfareInfoReldBztpCd=02",
+  "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1",
+]);
+const ricePeriods = "2027년 매 분기 재신청 · 1분기 3월 1~31일 · 2분기 6월 1~30일 · 3분기 9월 1~30일 · 4분기 11월 1~30일";
+
 export function projectDeadlines(url: string | null, description: string | null, start: string | null, end: string | null) {
+  if (url && riceSources.has(url) && start === "2027-03-01" && end === "2027-03-31") return ricePeriods;
+  // 기업마당 원문에 두 기한이 명시되고 마지막 날짜가 저장값과 일치할 때만 구분한다.
   if (!url?.startsWith("https://www.bizinfo.go.kr/") || !description || !end) return null;
   const pair = description.match(/(\d{4}\.\d{1,2}\.\d{1,2})\.\([월화수목금토일]\),\s*([01]\d:[0-5]\d)까지,\s*환경R&D사업화 촉진 과제의 경우\s*(\d{4}\.\d{1,2}\.\d{1,2})\.\([월화수목금토일]\),\s*([01]\d:[0-5]\d)까지/);
   if (!pair) return null;
@@ -207,6 +215,8 @@ export function projectDeadlines(url: string | null, description: string | null,
 
 function buildWhen(input: ApplyActionInput): { text: string; urgent: boolean } {
   const periods = projectDeadlines(input.sourceUrl, input.description, input.applyStart, input.applyEnd);
+  // 저장된 첫 분기 마감으로 하반기까지 마감됐다고 표시하지 않습니다.
+  if (periods === ricePeriods) return { text: periods, urgent: false };
   if (periods) return { text: (input.isClosed ? "마감됨 · " : "") + periods, urgent: true };
   if (input.isClosed) {
     const end = formatDotDate(input.applyEnd);

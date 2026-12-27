@@ -198,3 +198,30 @@ it.each([
   }));
   expect([corrected === before, changes.includes(before)]).toEqual([true, false]);
 });
+
+const riceOld = { source_code: "local-welfare", source_id: "WLF00006804",
+  source_url: "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006804&wlfareInfoReldBztpCd=02",
+  duplicate_of_id: "f8a186dc-6972-4dd8-bfe6-b6d3f2567acb", benefits: "현물지급", target: "다자녀" };
+const riceMain = { source_code: "press_l2_confirm", source_id: "e460ed21-ec3d-423d-bbdf-5b0335542e24",
+  source_url: "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1",
+  apply_start: "2027-03-01", apply_end: "2027-03-31", benefits: "포천 쌀" };
+const riceId = "665d9d95-83fa-4605-9ce5-5a039073f857";
+it("포천시 기존 주소는 대표 일정을 읽되 연결만으로 금액·조건 변경을 알리지 않는다", async () => {
+  result.mockResolvedValueOnce({ data: { ...riceOld, duplicate_of_id: null } })
+    .mockResolvedValueOnce({ data: riceOld }).mockResolvedValueOnce({ data: riceMain });
+  const before = await (await request("welfare", riceId)).json();
+  const response = await request("welfare", riceId);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ deadline: "2027-03-31", amount: before.amount, conditions: before.conditions });
+});
+it.each([
+  [{ source_url: "https://example.org" }, {}], [{ serv_id: "WLF00000001" }, {}],
+  [{ duplicate_of_id: riceId }, {}], [{}, { source_id: "다른 번호" }],
+  [{}, { source_url: riceMain.source_url + "0" }], [{}, { duplicate_of_id: riceId }],
+  [{}, { source_code: "다른 기관" }], [{}, null],
+])("검증하지 않은 포천시 연결은 차단한다 %j %j", async (old, main) => {
+  result.mockResolvedValueOnce({ data: { ...riceOld, ...old } })
+    .mockResolvedValueOnce({ data: main && { ...riceMain, ...main } });
+  expect((await request("welfare", riceId)).status).toBe(404);
+  result.mockReset();
+});
