@@ -1,108 +1,61 @@
-// __tests__/lib/age-targeting.test.ts
-// ============================================================
-// AGE_CATALOG · getAgeCategory 회귀 방지 테스트
-// ============================================================
-// /welfare/age/[age] · /loan/age/[age] long-tail SEO 페이지가 의존하는
-// 카탈로그가 5종 모두 정의돼 있는지, slug 매칭이 정확한지 검증.
-// ============================================================
+import { createClient } from "@supabase/supabase-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { AGE_SLUGS, getAgeCategory, getAgeCounts, loadAgePrograms } from "@/lib/age-targeting";
 
-import { describe, expect, it } from "vitest";
-import { AGE_CATALOG, AGE_SLUGS, getAgeCategory } from "@/lib/age-targeting";
+const send = vi.fn();
+const db = createClient("https://age-unit.invalid", "test", {
+  auth: { persistSession: false }, global: { fetch: send },
+});
+afterEach(() => { vi.useRealTimers(); send.mockReset(); });
 
-describe("age-targeting catalog", () => {
-  it("AGE_SLUGS 가 5종이고 모두 catalog 와 일치", () => {
-    expect(AGE_SLUGS).toHaveLength(5);
-    for (const slug of AGE_SLUGS) {
-      expect(AGE_CATALOG[slug].slug).toBe(slug);
-    }
-  });
-
-  it("getAgeCategory 가 알려진 slug 반환", () => {
-    const youth = getAgeCategory("youth");
-    expect(youth).not.toBeNull();
-    expect(youth?.matchAge?.min).toBe(19);
-    expect(youth?.matchAge?.max).toBe(34);
-  });
-
-  it("getAgeCategory 가 unknown slug 에 null 반환", () => {
-    expect(getAgeCategory("unknown")).toBeNull();
-  });
-
-  it("senior 는 matchAge + householdTags 양쪽 정의", () => {
-    const senior = getAgeCategory("senior");
-    expect(senior?.matchAge?.min).toBe(65);
-    expect(senior?.householdTags).toContain("elderly");
-  });
+it("기존 주소 다섯 개를 유지하고 알려지지 않은 주소는 거절한다", () => {
+  expect(AGE_SLUGS).toEqual(["youth", "middle", "senior", "parent", "student"]);
+  for (const slug of AGE_SLUGS) expect(getAgeCategory(slug)?.slug).toBe(slug);
+  for (const slug of ["unknown", "toString", "__proto__"]) expect(getAgeCategory(slug)).toBeNull();
 });
 
-describe("getAgeCounts 매칭 로직 (NULL/range/household)", () => {
-  // mock supabase client — sitemap 빌드 시 호출되는 .from().select().not().or() chain
-  function mockSupabase(
-    rows: Array<{
-      age_target_min: number | null;
-      age_target_max: number | null;
-      household_target_tags: string[] | null;
-    }>,
-  ) {
-    return {
-      from: () => ({
-        select: () => ({
-          not: () => ({
-            or: () => Promise.resolve({ data: rows }),
-          }),
-        }),
-      }),
-    };
+it("신청 대상과 취약계층 사업을 하는 기업을 구별한다", async () => {
+  send.mockResolvedValueOnce(new Response(JSON.stringify([
+    { id: "회사", source_code: "kstartup", title: "창업공간 입주기업", target: "노인 지원 활동을 하는 기업" },
+    { id: "시설", title: "편의시설 개선", target: "장애인·노인·임산부 등의 편의시설 설치를 원하는 분" },
+    { id: "당사자", title: "노인 생신 축하금", target: "기초생활수급자" },
+  ])));
+  const result = await loadAgePrograms(db, "welfare_programs", "senior");
+  expect(result.map(row => row.id)).toEqual(["당사자"]);
+});
+
+it("서로 다른 학생 자격과 외국인 유학생 예외 문구를 구분한다", async () => {
+  send.mockResolvedValueOnce(new Response(JSON.stringify([
+    { id: "예외", source_code: "kstartup", title: "창업팀 모집", target: "외국인 유학생 창업자는 연령제한 제외" },
+    { id: "포함", source_code: "kstartup", title: "창업팀 모집", target: "관내 대학 재학생" },
+  ])));
+  const rows = await loadAgePrograms(db, "welfare_programs", "student");
+  expect(rows.map(row => row.id)).toEqual(["포함"]);
+});
+
+it("시간 마감과 공식 조기 마감은 목록과 검색 제출 건수에서 똑같이 제외한다", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-06-01T09:01:00Z"));
+  send.mockImplementation(async () => new Response(JSON.stringify([
+    { id: "종료", apply_end: "2027-06-01", apply_method: "접수 마감 6월 1일 18시" },
+    { id: "d54ff922-f26b-44e1-bd61-36b5337d0d74", source_code: "bizinfo", source_id: "PBLN_000000000122526" },
+    { id: "진행", apply_end: "2027-06-01" },
+  ])));
+  expect((await loadAgePrograms(db, "welfare_programs", "youth")).map(row => row.id)).toEqual(["진행"]);
+  expect((await getAgeCounts(db, "welfare_programs")).get("youth")).toBe(1);
+  expect(new URL(send.mock.calls[0][0]).searchParams.get("or")).toContain("nttNo=807649");
+});
+
+it("한국 자정에 날짜를 바꾸고 대출에 복지 전용 분기 조건을 붙이지 않는다", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-04-01T15:00:00Z"));
+  send.mockImplementation(async () => new Response("[]"));
+  const counts = await getAgeCounts(db, "loan_programs");
+  expect([...counts.values()]).toEqual([0, 0, 0, 0, 0]);
+  for (const [url] of send.mock.calls) {
+    const p = new URL(url).searchParams;
+    expect(p.get("or")).toBe("(apply_end.gte.2027-04-02,apply_end.is.null)");
+    expect(p.get("select")).not.toBe("*");
+    expect(p.get("limit")).toBe("50");
   }
-
-  it("age 범위 매칭 — youth(19~34) 는 row [25, 30] 매칭", async () => {
-    const { getAgeCounts } = await import("@/lib/age-targeting");
-    const supabase = mockSupabase([
-      { age_target_min: 25, age_target_max: 30, household_target_tags: [] },
-    ]);
-    const counts = await getAgeCounts(supabase, "welfare_programs", "()");
-    expect(counts.get("youth")).toBe(1);
-  });
-
-  it("age_target NULL + tags 비어있는 row 는 어느 카테고리에도 매칭 안 함 (over-recall 가드)", async () => {
-    const { getAgeCounts } = await import("@/lib/age-targeting");
-    const supabase = mockSupabase([
-      { age_target_min: null, age_target_max: null, household_target_tags: [] },
-    ]);
-    const counts = await getAgeCounts(supabase, "welfare_programs", "()");
-    // 핵심 안전장치: implementer 가 의도적으로 `(ageMin !== null || ageMax !== null)`
-    // 가드를 넣어 age range 매칭에서 둘 다 NULL 인 row 를 제외 → over-recall 차단.
-    // 이로써 sitemap 카운트 변별력 보장 (각 페이지가 같은 모든 정책 중복 노출 방지).
-    expect(counts.size).toBe(0);
-  });
-
-  it("householdTags 매칭 — parent 는 row tags ['multi_child'] 매칭", async () => {
-    const { getAgeCounts } = await import("@/lib/age-targeting");
-    const supabase = mockSupabase([
-      {
-        age_target_min: null,
-        age_target_max: null,
-        household_target_tags: ["multi_child"],
-      },
-    ]);
-    const counts = await getAgeCounts(supabase, "welfare_programs", "()");
-    expect(counts.get("parent")).toBe(1);
-  });
-
-  it("range + household 합집합 — senior 는 elderly tag 만으로도 매칭", async () => {
-    const { getAgeCounts } = await import("@/lib/age-targeting");
-    const supabase = mockSupabase([
-      {
-        age_target_min: 30, // youth/middle 범위와 겹침
-        age_target_max: 50,
-        household_target_tags: ["elderly"],
-      },
-    ]);
-    const counts = await getAgeCounts(supabase, "welfare_programs", "()");
-    // age range 로 youth(19~34, 30 겹침) + middle(35~49, 50 겹침) 매칭
-    expect(counts.get("youth")).toBe(1);
-    expect(counts.get("middle")).toBe(1);
-    // householdTags=elderly 로 senior 도 매칭 (range 안 겹쳐도)
-    expect(counts.get("senior")).toBe(1);
-  });
 });

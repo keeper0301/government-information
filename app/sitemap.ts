@@ -25,6 +25,8 @@ import {
 } from "@/lib/listing-sources";
 import { getGuides, getGuideDisplayDates } from "@/lib/policy-guides";
 import { PROVINCES } from "@/lib/regions";
+import { createPublicClient } from "@/lib/supabase/public";
+import { hasSupabaseAnonEnv } from "@/lib/supabase/env";
 import { AGE_SLUGS, getAgeCounts } from "@/lib/age-targeting";
 import { CATEGORY_SLUGS } from "@/lib/category-hubs";
 
@@ -119,6 +121,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
+  // 상세 글 검수 기준은 유지하고, 실제 표시할 공고가 5건 이상인 대상별 목록만 추가합니다.
+  const agePages: MetadataRoute.Sitemap = [];
+  if (hasSupabaseAnonEnv()) {
+    const client = createPublicClient();
+    const kinds = ["welfare", "loan"] as const;
+    const counts = await Promise.all(kinds.map(kind => getAgeCounts(client, `${kind}_programs`)));
+    kinds.forEach((kind, index) => {
+      for (const slug of AGE_SLUGS) {
+        if ((counts[index].get(slug) ?? 0) >= 5) {
+          agePages.push({ url: `${baseUrl}/${kind}/age/${slug}`, changeFrequency: "daily", priority: 0.75 });
+        }
+      }
+    });
+  }
+
   // AdSense 재심사 모드: 자동 수집·대량 템플릿 URL은 sitemap 에서 제거한다.
   // 심사자는 sitemap 을 따라 얇은 정책/뉴스/검색성 페이지를 샘플링하므로,
   // 직접 작성형 가이드와 핵심 허브만 제출한다.
@@ -134,6 +151,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...staticPages,
       ...reviewedPages,
       ...hubPages,
+      ...agePages,
       ...guidePages,
       ...publishedNews.map(article => ({ url: `${baseUrl}/news/${article.slug}`, lastModified: article.updatedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
       ...(publishedNews.length >= 3 ? [{ url: `${baseUrl}/news`, changeFrequency: "weekly" as const, priority: 0.7 }] : []),
@@ -193,33 +211,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.7,
     }));
-
-  // 연령 long-tail 페이지 — 5 age × welfare/loan = 10 페이지.
-  // 카운트 ≥ 5 만 sitemap 등록 (thin-content 방지). 카운트 0~4 인 age 는
-  // 페이지 자체는 살아있지만 sitemap 미노출 → 색인 압박 약화.
-  const [welfareAgeCounts, loanAgeCounts] = await Promise.all([
-    getAgeCounts(supabase, "welfare_programs", WELFARE_EXCLUDED_FILTER),
-    getAgeCounts(supabase, "loan_programs", LOAN_EXCLUDED_FILTER),
-  ]);
-  const agePages: MetadataRoute.Sitemap = [];
-  for (const slug of AGE_SLUGS) {
-    if ((welfareAgeCounts.get(slug) ?? 0) >= 5) {
-      agePages.push({
-        url: `${baseUrl}/welfare/age/${slug}`,
-        lastModified: undefined,
-        changeFrequency: "daily",
-        priority: 0.75,
-      });
-    }
-    if ((loanAgeCounts.get(slug) ?? 0) >= 5) {
-      agePages.push({
-        url: `${baseUrl}/loan/age/${slug}`,
-        lastModified: undefined,
-        changeFrequency: "daily",
-        priority: 0.75,
-      });
-    }
-  }
 
   // Welfare programs — 2026-05-18 AdSense 재거절 후 엄격 강화.
   // 원문 근거와 사람 검수가 유효한 설명만 사이트맵에 등록한다.
