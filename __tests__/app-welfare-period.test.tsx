@@ -70,6 +70,29 @@ it.each([
     const text = buildApplyActionModel({ ...detail.props, isClosed: true }).summary.when.text;
     expect(text).toContain("매 분기");
     expect(text).not.toMatch(/^마감됨/);
+    const method = "기존 수혜 가구도 매 분기 다시 신청합니다.\n기간을 확인합니다.\n기한을 지킵니다.\n방문 신청합니다.\n포천살이 온라인 신청 예정입니다.";
+    const input = { ...detail.props, target: "다자녀", eligibility: null, benefits: "현물지급, 전자바우처",
+      applyMethod: sourceUrl.includes("bokjiro") ? method.replaceAll("\n", " ") : method };
+    const model = buildApplyActionModel(input);
+    expect(model.summary.who).toMatch(/포천시.*2자녀 이상.*만 18세 이하.*1명 이상/);
+    expect(model.summary.amount).toMatch(/자녀 수.*매 분기.*포천 쌀.*차등/);
+    expect(model.summary.how).not.toContain("3월");
+    expect(model.summary.how).not.toContain("기존 수혜");
+    const steps = model.steps.map(step => step.text);
+    expect(steps).toContainEqual(expect.stringMatching(/기존.*매 분기.*다시 신청/));
+    expect(steps).toContainEqual(expect.stringMatching(/주소지.*행정복지센터.*방문/));
+    expect(steps).toContainEqual(expect.stringMatching(/포천살이.*온라인.*예정/));
+    expect(steps.join(" ")).not.toMatch(/포천살이[^.]*신청하세요/);
+    expect(model.summary.how).not.toContain("선택하세요");
+    expect(steps).toContainEqual(expect.stringMatching(/놓치면.*지원받을 수 없/));
+    expect(steps).not.toContain(model.summary.how);
+    expect(model.originalBody).toContain("기간을 확인합니다.");
+    for (const change of [{ sourceUrl: sourceUrl + "0" }, { applyStart: "2028-03-01" }, { applyEnd: "2027-03-20" }]) {
+      const other = buildApplyActionModel({ ...input, ...change });
+      expect(other.summary.who).toBe("다자녀");
+      expect(other.summary.amount).not.toContain("포천 쌀");
+      expect(other.steps).not.toEqual(model.steps);
+    }
     expect(projectDeadlines(sourceUrl + "0", "", "2027-03-01", "2027-03-31")).toBeNull();
     expect(projectDeadlines(sourceUrl, "", "2028-03-01", "2028-03-31")).toBeNull();
     expect(projectDeadlines(sourceUrl, "", "2027-03-01", "2027-03-20")).toBeNull();
