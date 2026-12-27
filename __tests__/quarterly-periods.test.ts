@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProgramRow } from "@/components/program-row";
 import { GET } from "@/app/api/app-policy-updates/change/route";
+import { welfareToDisplay } from "@/lib/programs";
+import type { WelfareProgram } from "@/lib/database.types";
 
 const read = vi.fn();
 vi.mock("@/lib/supabase/public", () => ({
@@ -25,6 +30,46 @@ const march = { start: "2027-03-01", end: "2027-03-31" };
 const june = { start: "2027-06-01", end: "2027-06-30" };
 const september = { start: "2027-09-01", end: "2027-09-30" };
 const november = { start: "2027-11-01", end: "2027-11-30" };
+
+it("목록 배지와 화면 읽기 안내 모두 분기 대기와 상시 신청을 구분한다", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-04-01T00:00:00Z"));
+  const row = { ...main, id: mainId, title: "포천 쌀", source: "포천시" } as unknown as WelfareProgram;
+  const render = (input: WelfareProgram) =>
+    renderToStaticMarkup(createElement(ProgramRow, { program: welfareToDisplay(input) }));
+  const waiting = render(row);
+  expect(waiting).not.toContain("상시");
+  expect(waiting).toContain(">접수 예정</span>");
+  expect(waiting).toContain('aria-label="포천 쌀 · 접수 예정 · 다음 접수 · 2027-06-01');
+  const ordinary = render({ ...row, id: "다른 사업", apply_start: null, apply_end: null });
+  expect(ordinary).toContain(">상시</span>");
+  expect(ordinary).toContain('aria-label="포천 쌀 · 상시');
+  vi.setSystemTime(new Date("2027-06-01T00:00:00Z"));
+  expect(render(row)).toContain(">D-29</span>");
+  vi.setSystemTime(new Date("2027-12-01T00:00:00Z"));
+  expect(render(row)).toContain(">마감됨</span>");
+});
+
+it.each([
+  ["2027-03-31T14:59:59Z", march.end, 0, "접수 중"],
+  ["2027-03-31T15:00:00Z", june.end, null, "다음 접수"],
+  ["2027-05-31T15:00:00Z", june.end, 29, "접수 중"],
+  ["2027-09-15T00:00:00Z", september.end, 15, "접수 중"],
+  ["2027-11-30T14:59:59Z", november.end, 0, "접수 중"],
+  ["2027-11-30T15:00:00Z", november.end, null, "접수 종료"],
+] as const)("두 주소의 검색·목록 카드는 해당 분기를 표시한다 %s", (time, endDate, dday, label) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(time));
+  for (const row of [{ ...main, id: mainId }, { ...main, ...old, id: oldId }]) {
+    const input = { ...row, source: "포천시", title: "포천 쌀" } as unknown as WelfareProgram;
+    const card = welfareToDisplay(input);
+    expect(card).toMatchObject({ endDate, dday, isClosed: label === "접수 종료" });
+    expect(card.summaryShort).toContain(label);
+    if (label === "다음 접수") expect(card.closesAt).toBeNull();
+    expect(input.apply_end).toBe(march.end);
+    expect(welfareToDisplay({ ...input, id: "다른 사업" }).endDate).toBe(march.end);
+  }
+});
 
 afterEach(() => { vi.useRealTimers(); read.mockReset(); });
 

@@ -212,6 +212,10 @@ export async function searchAll(
   ]);
 
   const welfareDisplay = (welfareRes.data || []).map(welfareToDisplay);
+  // 첫 접수일 기준으로 조회된 결과 안에서 실제 분기 마감 순서를 복원한다.
+  if (sort === "deadline" && welfareDisplay.some((card, i) => card.endDate !== welfareRes.data?.[i]?.apply_end)) {
+    welfareDisplay.sort((a, b) => (a.endDate ?? "9999-12-31").localeCompare(b.endDate ?? "9999-12-31"));
+  }
   const loanDisplay = (loanRes.data || []).map(loanToDisplay);
   const newsList = (newsRes.data || []) as NewsHit[];
   const blogList = (blogRes.data || []) as BlogHit[];

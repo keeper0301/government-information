@@ -1,4 +1,6 @@
 import { unstable_cache } from "next/cache";
+import { koreanDay } from "@/lib/policy/application-deadline";
+import { welfareEndFilter } from "@/lib/policy/quarterly-periods";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createPublicClient } from "@/lib/supabase/public";
 import { getPublicProgramCategoryCounts } from "@/lib/category-counts";
@@ -20,7 +22,7 @@ export function parseWelfarePage(value: string | undefined): number {
 }
 
 // 카드 표시 항목만 가져옵니다. 긴 신청 본문은 상세 페이지에서 읽습니다.
-const CARD_COLUMNS = "id,title,category,target,description,benefits,apply_end,source,source_code,source_url,income_target_level,household_target_tags,summary_short,unique_insight";
+const CARD_COLUMNS = "id,title,category,target,description,benefits,apply_start,apply_end,source,source_code,source_id,source_url,income_target_level,household_target_tags,summary_short,unique_insight";
 const RECOMMENDATION_COLUMNS = `${CARD_COLUMNS},eligibility,detailed_content,region,district,benefit_tags`;
 
 function filteredQuery(client: SupabaseClient, columns: string, filters: WelfareFilters, today: string, count?: "exact") {
@@ -34,7 +36,7 @@ function filteredQuery(client: SupabaseClient, columns: string, filters: Welfare
   for (const token of filters.search.trim().split(/\s+/).map(value => value.replace(/[,()%:*]/g, "")).filter(Boolean)) {
     query = query.or(`title.ilike.%${token}%,description.ilike.%${token}%`);
   }
-  query = query.or(`apply_end.gte.${today},apply_end.is.null`);
+  query = query.or(welfareEndFilter(today));
   return filters.sort === "recent"
     ? query.order("created_at", { ascending: false }).order("id")
     : query.order("apply_end", { ascending: true, nullsFirst: false });
@@ -49,16 +51,16 @@ const getPublicListing = unstable_cache(async (filters: WelfareFilters, today: s
   ]);
   if (error) throw new Error("정책 목록 조회 실패", { cause: error });
   return { data: (data ?? []) as unknown as WelfareProgram[], count, categoryCounts };
-}, ["public-welfare-listing-v1"], { revalidate: 60 });
+}, ["public-welfare-listing-v2"], { revalidate: 60 });
 
 export function loadWelfarePublicListing(filters: WelfareFilters) {
-  return getPublicListing(filters, new Date().toISOString().slice(0, 10));
+  return getPublicListing(filters, koreanDay());
 }
 
 /** 추천 자료는 로그인 프로필이 있을 때만 새로 조회하며 공통 저장하지 않습니다. */
 export async function loadWelfareRecommendationPool(client: SupabaseClient, filters: WelfareFilters, profile: LoadedProfile | null): Promise<WelfareProgram[]> {
   if (!profile || profile.isEmpty) return [];
-  let query = filteredQuery(client, RECOMMENDATION_COLUMNS, filters, new Date().toISOString().slice(0, 10));
+  let query = filteredQuery(client, RECOMMENDATION_COLUMNS, filters, koreanDay());
   if (filters.region === "전체" && profile.signals.region) {
     const aliases = REGION_ALIASES[profile.signals.region] ?? [profile.signals.region];
     query = query.or(["region.ilike.%전국%", ...aliases.map(region => `region.ilike.%${region}%`)].join(","));

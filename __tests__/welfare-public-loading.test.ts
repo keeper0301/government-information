@@ -19,6 +19,23 @@ function client() {
 const filters = { category: "전체", region: "서울", target: "전체", age: null, search: "", page: 1 };
 beforeEach(() => { state.selections = []; state.limits = []; state.regions = []; state.order = []; state.failure = false; });
 describe("공개 정책과 개인 추천 조회 분리", () => {
+  it("첫 마감 이후에도 검증된 포천시 대표 공고만 마지막 접수일까지 조회한다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2027-03-31T15:00:00Z"));
+      await loadWelfarePublicListing(filters);
+      const filter = state.regions.join(" ");
+      expect(filter).toContain("apply_end.gte.2027-04-01");
+      expect(filter).toContain("id.eq.f8a186dc-6972-4dd8-bfe6-b6d3f2567acb");
+      expect(filter).toContain("apply_end.eq.2027-03-31");
+      expect(filter).toContain("nttNo=807649");
+      expect(state.selections[0]).toContain("source_id");
+      state.regions = [];
+      vi.setSystemTime(new Date("2027-11-30T15:00:00Z"));
+      await loadWelfarePublicListing(filters);
+      expect(state.regions.join(" ")).not.toContain("nttNo=807649");
+    } finally { vi.useRealTimers(); }
+  });
   it.each(["abc", "0", "-1", "Infinity", "1.5", "9007199254740992"])("잘못된 페이지 번호 %s는 첫 페이지로 돌아간다", value => {
     expect(parseWelfarePage(value)).toBe(1);
   });

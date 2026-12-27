@@ -15,6 +15,33 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () =>
 } }) }));
 vi.mock("@/lib/programs", () => ({ calcDday: () => null, getRelatedPrograms: async () => [] }));
 
+it("6월에 상세 화면을 닫지 않고 저장된 첫 마감과 공유 경로를 보존한다", async () => {
+  const original = { ...sample };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2027-06-01T00:00:00Z"));
+    Object.assign(sample, {
+      id: "f8a186dc-6972-4dd8-bfe6-b6d3f2567acb", source_code: "press_l2_confirm",
+      source_id: "e460ed21-ec3d-423d-bbdf-5b0335542e24",
+      source_url: "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1",
+      apply_start: "2027-03-01", apply_end: "2027-03-31",
+    });
+    const page = await WelfareDetailPage({ params: Promise.resolve({ id: sample.id }) });
+    const children = Children.toArray(page.props.children)
+      .flatMap(child => isValidElement<{ children?: React.ReactNode }>(child) ? Children.toArray(child.props.children) : []);
+    const detail = children.find(child => isValidElement(child) && child.type === ApplyActionDetail);
+    expect(detail).toMatchObject({ props: { isClosed: false, dday: 29, applyEnd: "2027-03-31", sourcePage: "/welfare/" + sample.id } });
+    expect(children).toContainEqual(expect.objectContaining({
+      type: "p", props: expect.objectContaining({ role: "status", children: "접수 중 · 2027-06-01 ~ 2027-06-30" }),
+    }));
+  } finally {
+    vi.useRealTimers();
+    Object.assign(sample, original);
+    Reflect.deleteProperty(sample, "source_url");
+    Reflect.deleteProperty(sample, "source_id");
+  }
+});
+
 it("원자료의 시작일과 마감일을 앱 저장 정보가 있는 상세 화면에 전달한다", async () => {
   const page = await WelfareDetailPage({ params: Promise.resolve({ id: sample.id }) });
   const detail = Children.toArray(page.props.children)
