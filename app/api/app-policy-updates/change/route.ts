@@ -85,6 +85,17 @@ function matches(row: Row, main: Row) {
     && row.source_url === officialUrl(rule[1]) && main.source_url === row.source_url;
 }
 
+// 포천시 쌀 지원사업은 복지로와 시청 보도자료의 번호 체계가 다릅니다.
+// 확인한 방향과 두 원문이 모두 일치할 때만 대표 공고의 일정을 사용합니다.
+function verifiedRiceLink(id: string, old: Row, main: Row) {
+  return id === "665d9d95-83fa-4605-9ce5-5a039073f857" &&
+    old.source_code === "local-welfare" && old.source_id === "WLF00006804" &&
+    (!old.serv_id || old.serv_id === old.source_id) && old.source_url === officialUrl(old.source_id) &&
+    old.duplicate_of_id === "f8a186dc-6972-4dd8-bfe6-b6d3f2567acb" &&
+    main.source_code === "press_l2_confirm" && main.source_id === "e460ed21-ec3d-423d-bbdf-5b0335542e24" &&
+    main.source_url === "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1";
+}
+
 export async function GET(request: Request) {
   const path = new URL(request.url).searchParams.get("path") ?? "";
   const match = /^\/(welfare|loan)\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(path);
@@ -113,12 +124,18 @@ export async function GET(request: Request) {
         row.source_code === "local-welfare" && /^WLF\d{8}$/.test(row.source_id || row.serv_id || "");
       if (!eligible) return new Response(null, { status: 404 });
       const main = await read(row.duplicate_of_id);
-      if (!main || main.duplicate_of_id || (!finance && !reverse && main.source_code !== row.source_code))
-        return new Response(null, { status: 404 });
-      const same = reverse ? sameProduct(main, row) : finance ? sameProduct(row, main) :
-        loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
-      if (!same) return new Response(null, { status: 404 });
-      row = finance || reverse ? { ...main, loan_amount: stableLimit(row, main) } : main;
+      if (!main || main.duplicate_of_id) return new Response(null, { status: 404 });
+      if (!loan && verifiedRiceLink(match[2].toLowerCase(), row, main)) {
+        // 출처 사이의 표현 차이로 기존 저장자에게 금액·조건 변경 알림을 보내지 않습니다.
+        row = { ...row, apply_start: main.apply_start, apply_end: main.apply_end,
+          primary_period: null, period: null };
+      } else {
+        if (!finance && !reverse && main.source_code !== row.source_code) return new Response(null, { status: 404 });
+        const same = reverse ? sameProduct(main, row) : finance ? sameProduct(row, main) :
+          loan ? main.source_url === row.source_url && main.source_id === number : matches(row, main);
+        if (!same) return new Response(null, { status: 404 });
+        row = finance || reverse ? { ...main, loan_amount: stableLimit(row, main) } : main;
+      }
     }
     if (!row) return new Response(null, { status: 404 });
     const closed = !loan && verifiedClosure(match[2], row.source_code, row.source_id);

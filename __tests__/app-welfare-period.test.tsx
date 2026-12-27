@@ -2,7 +2,7 @@ import { Children, isValidElement } from "react";
 import { expect, it, vi } from "vitest";
 import WelfareDetailPage from "@/app/welfare/[id]/page";
 import { ApplyActionDetail } from "@/components/policy/apply-action-detail";
-import { buildApplyActionModel, type ApplyActionInput } from "@/lib/policy/apply-action-model";
+import { buildApplyActionModel, projectDeadlines, type ApplyActionInput } from "@/lib/policy/apply-action-model";
 
 const sample = vi.hoisted(() => ({
   id: "example", source_code: "bizinfo", title: "전북 수출물류비 지원", description: "",
@@ -47,6 +47,32 @@ it("과제별 마감은 일반 기한과 예외 기한을 함께 표시하고 �
     expect(text).toContain("환경R&D사업화 촉진 과제 2027.02.26 15:00");
     expect(buildApplyActionModel({ ...input, description: "" }).summary.when.text).toBe("D-1");
     expect(buildApplyActionModel({ ...input, applyEnd: "2027-03-01" }).summary.when.text).toBe("D-1");
+  } finally {
+    Object.assign(sample, original);
+    Reflect.deleteProperty(sample, "source_url");
+  }
+});
+
+it.each([
+  "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006804&wlfareInfoReldBztpCd=02",
+  "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1",
+])("포천시 공식 자료 두 곳에서 분기별 신청 기간을 구분한다 %s", async sourceUrl => {
+  const original = { ...sample };
+  try {
+    Object.assign(sample, { source_url: sourceUrl, apply_start: "2027-03-01", apply_end: "2027-03-31" });
+    const page = await WelfareDetailPage({ params: Promise.resolve({ id: sample.id }) });
+    const detail = Children.toArray(page.props.children)
+      .flatMap(child => isValidElement<{ children?: React.ReactNode }>(child) ? Children.toArray(child.props.children) : [])
+      .find(child => isValidElement(child) && child.type === ApplyActionDetail);
+    if (!isValidElement<ApplyActionInput>(detail)) throw new Error("신청 안내 누락");
+    const periods = projectDeadlines(sourceUrl, "", "2027-03-01", "2027-03-31");
+    for (const date of ["3월 1~31일", "6월 1~30일", "9월 1~30일", "11월 1~30일"]) expect(periods).toContain(date);
+    const text = buildApplyActionModel({ ...detail.props, isClosed: true }).summary.when.text;
+    expect(text).toContain("매 분기");
+    expect(text).not.toMatch(/^마감됨/);
+    expect(projectDeadlines(sourceUrl + "0", "", "2027-03-01", "2027-03-31")).toBeNull();
+    expect(projectDeadlines(sourceUrl, "", "2028-03-01", "2028-03-31")).toBeNull();
+    expect(projectDeadlines(sourceUrl, "", "2027-03-01", "2027-03-20")).toBeNull();
   } finally {
     Object.assign(sample, original);
     Reflect.deleteProperty(sample, "source_url");
