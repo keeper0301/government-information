@@ -126,19 +126,27 @@ export async function searchAll(
   // 자동완성처럼 빠른 응답 필요한 경우엔 includeCount=false 로 카운트 생략.
   const countOption = includeCount ? { count: "exact" as const } : {};
 
-  // 활성 영역만 query 작성. 비활성 영역은 EMPTY 결과로 즉시 fallback.
-  // EXCLUDED listing source 는 검색 결과에서도 사전 차단 (stale 정책 빈 카드 방지)
+  // 같은 검색에 노출될 공개 대표가 있을 때만 중복을 뺀다. 연쇄·순환 연결은 보존한다.
+  // 대표의 내용은 내려받지 않고 전체 건수와 표시 한도를 계산하기 전에 제외한다.
   let welfareQ = activeTypes.has("welfare")
     ? supabase
         .from("welfare_programs")
-        .select("*", countOption)
+        .select("*,main:duplicate_of_id()", countOption)
         .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
+        .not("main.source_code", "in", WELFARE_EXCLUDED_FILTER)
+        .eq("main.is_hidden", false)
+        .is("main.duplicate_of_id", null)
+        .is("main", null)
     : null;
   let loanQ = activeTypes.has("loan")
     ? supabase
         .from("loan_programs")
-        .select("*", countOption)
+        .select("*,main:duplicate_of_id()", countOption)
         .not("source_code", "in", LOAN_EXCLUDED_FILTER)
+        .not("main.source_code", "in", LOAN_EXCLUDED_FILTER)
+        .eq("main.is_hidden", false)
+        .is("main.duplicate_of_id", null)
+        .is("main", null)
     : null;
   let newsQ = activeTypes.has("news")
     ? supabase
@@ -168,10 +176,10 @@ export async function searchAll(
     //   keywords.cs.{token} = array contains. token 안 {/}/, 는 array literal 충돌 → 제거.
     //   토큰별 .or()/.ilike() 호출은 PostgREST 에서 AND 결합 → 띄어쓰기 매칭 정확도 유지.
     const safeT = t.replace(/[{},]/g, "");
-    if (welfareQ)
-      welfareQ = welfareQ.or(`title.ilike.%${t}%,keywords.cs.{${safeT}}`);
-    if (loanQ)
-      loanQ = loanQ.or(`title.ilike.%${t}%,keywords.cs.{${safeT}}`);
+    // 옛 제목이나 검색어만 일치하는 경우까지 숨기지 않도록 대표에도 같은 조건을 적용한다.
+    const match = `title.ilike.%${t}%,keywords.cs.{${safeT}}`;
+    if (welfareQ) welfareQ = welfareQ.or(match).or(match, { referencedTable: "main" });
+    if (loanQ) loanQ = loanQ.or(match).or(match, { referencedTable: "main" });
     if (newsQ) newsQ = newsQ.ilike("title", `%${t}%`);
     if (blogQ) blogQ = blogQ.ilike("title", `%${t}%`);
   }
