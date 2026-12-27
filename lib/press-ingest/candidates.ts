@@ -13,7 +13,7 @@ import {
   detectProvince,
   extractDistrictFromFields,
 } from "@/lib/region/district-extractor";
-import { PROVINCES } from "@/lib/regions";
+import { DISTRICTS_BY_PROVINCE, PROVINCES } from "@/lib/regions";
 // 4 layer apply_url fallback — autoConfirm 단계에서 기존 pending 도 자동 채움.
 import { resolveApplyUrl, isPublicDomain } from "./url-fallback";
 // Spec 1 — 학습된 tier_floor 조회 (env > DB > 'high' default)
@@ -543,6 +543,41 @@ export async function getPressCandidateForConfirm(
   };
 }
 
+class DuplicateReviewRequired extends Error {}
+
+// 시·군·구와 사업명이 모두 일치할 때만 자동 등록을 멈춥니다. 연도와 회차는 보존합니다.
+async function checkLocalDuplicate(admin: ReturnType<typeof createAdminClient>, candidate: PressCandidateForConfirm) {
+  const office = candidate.news.ministry?.trim().replace(/([시군구])청$/, "$1");
+  if (!office) return;
+  // 중구청처럼 관할이 여럿인 이름을 첫 번째 일치 지역으로 단정하지 않습니다.
+  const places = PROVINCES.flatMap(({ code, name }) => DISTRICTS_BY_PROVINCE[code]
+    .filter(district => office === district || office === `${name} ${district}`)
+    .map(district => ({ district, region: `${name} ${district}` })));
+  if (places.length !== 1) return;
+  const { region, district } = places[0];
+  const title = candidate.classified_payload.title.trim();
+  const suffix = ` (${region})`;
+  const short = title.endsWith(suffix) ? title.slice(0, -suffix.length) : title;
+  const base = short.startsWith(district + " ") ? short.slice(district.length + 1) : short;
+  if (!base) return;
+  const names = [base, `${district} ${base}`];
+  const unique = PROVINCES.filter(p => DISTRICTS_BY_PROVINCE[p.code].includes(district)).length === 1;
+  const regions = unique ? [region, region + "청", district, district + "청"] : [region, region + "청"];
+  const { data, error } = await admin.from("welfare_programs").select("id")
+    .in("region", regions)
+    .in("title", [...names, ...names.map(name => `${name} (${region})`)]).limit(1);
+  if (error || !data) throw new Error("기존 지역 사업 조회 실패");
+  if (!data.length) return;
+
+  const message = "같은 지역의 동명 사업과 중복 여부를 검토해 주세요.";
+  const { error: holdError } = await admin.from("press_ingest_candidates")
+    .update({ skip_reason: "possible_duplicate", error_message: message, updated_at: new Date().toISOString() })
+    .eq("id", candidate.id).eq("status", "pending")
+    .eq("classified_payload", JSON.stringify(candidate.classified_payload)).select("id").single();
+  if (holdError) throw new Error("중복 후보 보류 저장 실패");
+  throw new DuplicateReviewRequired(message);
+}
+
 export async function confirmPressCandidate(
   candidateId: string,
   actorId: string | null,
@@ -563,6 +598,9 @@ export async function confirmPressCandidate(
       : buildLoanInsertPayload(candidate, options);
   const now = new Date().toISOString();
 
+  if (actorId === null && options && candidate.program_type === "welfare") {
+    await checkLocalDuplicate(admin, candidate);
+  }
   const { error: claimError } = await admin
     .from("press_ingest_candidates")
     .update({
@@ -690,7 +728,7 @@ export async function autoConfirmPendingPressCandidates({
       "id, classified_payload, confidence_tier, news_posts!inner(id, slug, ministry, body)",
     )
     .eq("status", "pending")
-    .or('skip_reason.is.null,skip_reason.neq.application_source_unverified')
+    .or('skip_reason.is.null,skip_reason.not.in.(application_source_unverified,possible_duplicate)')
     .in("program_type", ["welfare", "loan"])
     .in("confidence_tier", eligibleTiers)
     .order("classified_at", { ascending: true })
@@ -803,6 +841,7 @@ export async function autoConfirmPendingPressCandidates({
       });
       result.confirmed += 1;
     } catch (e) {
+      if (e instanceof DuplicateReviewRequired) continue;
       result.errors.push({
         candidate_id: row.id,
         message: (e as Error).message.slice(0, 300),

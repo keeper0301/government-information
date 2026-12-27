@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as database from "@/lib/supabase/admin";
 import {
   buildCandidateUpsert,
+  confirmPressCandidate,
   buildLoanInsertPayload,
   buildLowReviewBoard,
   buildWelfareInsertPayload,
@@ -26,6 +28,48 @@ const policyResult: ClassifyResult = {
   category: "주거",
   confidence: "high",
 };
+
+describe("지자체 복지사업 중복 등록 방지", () => {
+  it.each([
+    ["경기도 포천시", "포천시 다자녀가정 포천 쌀 지원사업 (경기도 포천시)", true],
+    ["경기도 포천시청", "다자녀가정 포천 쌀 지원사업", true],
+    ["포천시청", "다자녀가정 포천 쌀 지원사업", true],
+    ["경기도 양주시", "다자녀가정 포천 쌀 지원사업", false],
+    ["경기도 포천시", "2025년 다자녀가정 포천 쌀 지원사업", false],
+    ["경기도 포천시", "포천시 다자녀가정 포천 쌀 지원사업 (경기도 포천시)", true, "포천시청"],
+    ["서울특별시 중구", "다자녀가정 포천 쌀 지원사업", false, "중구청"],
+  ] as const)("기존 자료 %s %s", async (region, title, duplicate, ministry: string = "경기도 포천시청") => {
+    const url = "https://www.pocheon.go.kr/population/main.web";
+    const candidate = { id: "후보", news_id: "원문", status: "pending", program_type: "welfare",
+      classified_payload: { ...policyResult, title: "다자녀가정 포천 쌀 지원사업", apply_url: url },
+      news_posts: { ministry, body: "신청 " + url } };
+    const existing = { region, title };
+    let matches = true;
+    const query = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      update: vi.fn().mockReturnThis(), insert: vi.fn().mockReturnThis(),
+      maybeSingle: async () => ({ data: candidate }),
+      single: async () => ({ data: { id: "등록" } }),
+      in(key: keyof typeof existing, values: string[]) {
+        matches &&= values.includes(existing[key]);
+        return this;
+      },
+      limit: async () => ({ data: matches ? [existing] : [] }),
+    };
+    const client = { from: () => query } as unknown as ReturnType<typeof database.createAdminClient>;
+    const spy = vi.spyOn(database, "createAdminClient").mockReturnValue(client);
+    try {
+      const result = confirmPressCandidate("후보", null, { autoConfirmTier: "high" });
+      if (duplicate) {
+        await expect(result).rejects.toThrow("중복");
+        expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ skip_reason: "possible_duplicate" }));
+        expect(query.insert).not.toHaveBeenCalled();
+      } else {
+        await expect(result).resolves.toMatchObject({ id: "등록" });
+      }
+    } finally { spy.mockRestore(); }
+  });
+});
 
 describe("press ingest L2 candidate mapping", () => {
   it("LLM 정책 결과를 pending confirm 후보로 저장한다", () => {

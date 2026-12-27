@@ -12,6 +12,14 @@ import {
 } from "@/lib/news/slug-helpers";
 
 describe("makeNewsSourceId", () => {
+  it("목포시 상세 주소를 교정해도 이전 식별번호를 보존한다", () => {
+    const base = "https://www.mokpo.go.kr/www/mokpo_news/press_release/report_material?idx=";
+    const before = makeNewsSourceId(base + "551663&amp;mode=view");
+    expect(makeNewsSourceId(base + "551663&mode=view")).toBe(before);
+    expect(makeNewsSourceId(base + "551664&mode=view")).not.toBe(before);
+    expect(makeNewsSourceId(base + "551663&mode=list")).not.toBe(before);
+  });
+
   it("결정적 — 같은 url 은 항상 같은 id", () => {
     const url = "https://www.changwon.go.kr/cwportal/12345.web";
     const a = makeNewsSourceId(url);

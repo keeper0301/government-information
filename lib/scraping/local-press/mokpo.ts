@@ -25,8 +25,20 @@ const LIST_ITEM_REGEX =
 
 const DATE_REGEX = /(\d{4}[.\-]\d{2}[.\-]\d{2})/g;
 
+// 목록의 cont_box와 상세의 첨부 파일 영역을 본문으로 읽지 않습니다.
 const BODY_CONTAINER_REGEX =
-  /<div\s+class="(?:view_cont|board_view|cont_box|contents)[^"]*"[^>]*>([\s\S]{50,40000}?)(?:<div\s+class="(?:btn|pagination|file|attach)|<\/article|<\/section)/i;
+  /<div\s+class="text_viewbox"[^>]*>([\s\S]{1,40000}?)<\/div>/i;
+
+function articleUrl(raw: string, seq: string): string | null {
+  // 목록의 &amp;를 그대로 보내면 서버는 상세 대신 목록을 돌려줍니다.
+  const decoded = decodeBasicEntities(raw);
+  if (!URL.canParse(decoded, BASE_URL)) return null;
+  const url = new URL(decoded, BASE_URL);
+  if (url.origin !== BASE_URL || url.username || url.password ||
+      url.pathname !== "/www/mokpo_news/press_release/report_material" ||
+      url.searchParams.get("idx") !== seq || url.searchParams.get("mode") !== "view") return null;
+  return BASE_URL + url.pathname + "?idx=" + seq + "&mode=view";
+}
 
 export function parseListPage(html: string): PressNewsItem[] {
   const items: PressNewsItem[] = [];
@@ -37,7 +49,8 @@ export function parseListPage(html: string): PressNewsItem[] {
   while ((m = itemRe.exec(html)) !== null) {
     const seq = m[2];
     if (seen.has(seq)) continue;
-    seen.add(seq);
+    const detailPath = articleUrl(m[1], seq);
+    if (!detailPath) continue;
     // 2026-06-03 fix — anchor inner 통째(썸네일·새로운글 배지·p 본문)를 제목으로 잡던 버그.
     // 제목은 div.title_box > h3 만. 배지 span.icon_new 를 먼저 제거(제목 본문에 "새로운글"
     // 글자가 있어도 안전 — 텍스트 strip 대신 배지 요소만 제거).
@@ -54,7 +67,7 @@ export function parseListPage(html: string): PressNewsItem[] {
     const publishedDate = dateMatch
       ? dateMatch[1].replace(/\./g, "-")
       : null;
-    const detailPath = m[1].startsWith("http") ? m[1] : `${BASE_URL}${m[1]}`;
+    seen.add(seq);
     items.push({
       seq,
       title,

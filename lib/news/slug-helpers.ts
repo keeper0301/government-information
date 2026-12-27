@@ -22,7 +22,12 @@ import { createHash } from "node:crypto";
  * 같은 url → 같은 id → (source_code, source_id) UNIQUE 위반 시 23505 skip.
  */
 export function makeNewsSourceId(sourceUrl: string): string {
-  return createHash("sha256").update(sourceUrl).digest("hex").slice(0, 16);
+  // 목포시 상세 주소만 기존 457건의 식별 규칙을 유지합니다. 실제 조회 주소는 바꾸지 않습니다.
+  const identity = sourceUrl.replace(
+    /^(https:\/\/www\.mokpo\.go\.kr\/www\/mokpo_news\/press_release\/report_material\?idx=\d+)&mode=view$/,
+    "$1&amp;mode=view",
+  );
+  return createHash("sha256").update(identity).digest("hex").slice(0, 16);
 }
 
 /**
