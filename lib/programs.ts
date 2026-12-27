@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { quarterlyDisplay } from "@/lib/policy/quarterly-periods";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { WelfareProgram, LoanProgram } from "@/lib/database.types";
 import type {
@@ -22,6 +23,7 @@ export type ProfileLite = {
 };
 
 export type DisplayProgram = ProgramDeadline & {
+  awaitingQuarter?: boolean;
   id: string;
   title: string;
   category: string;
@@ -73,6 +75,7 @@ function narrowHouseholdTags(tags: string[] | null): HouseholdTargetTag[] {
 }
 
 export function welfareToDisplay(w: WelfareProgram): DisplayProgram {
+  const quarterly = quarterlyDisplay(w);
   return {
     id: w.id,
     title: w.title,
@@ -81,7 +84,8 @@ export function welfareToDisplay(w: WelfareProgram): DisplayProgram {
     description: w.description || "",
     amount: w.benefits || "",
     source: formatSourceName(w.source),
-    ...programDeadline(w),
+    ...(quarterly?.deadline ?? programDeadline(w)),
+    awaitingQuarter: quarterly?.awaitingQuarter,
     icon: categoryIconMap[w.category] || "house",
     type: "welfare",
     sourceCode: w.source_code ?? null,
@@ -89,7 +93,7 @@ export function welfareToDisplay(w: WelfareProgram): DisplayProgram {
     incomeTargetLevel: w.income_target_level ?? null,
     householdTargetTags: narrowHouseholdTags(w.household_target_tags),
     // database.types 가 081 컬럼 자동 반영 안 했어도 cast 로 안전 추출.
-    summaryShort:
+    summaryShort: quarterly?.label ??
       (w as { summary_short?: string | null }).summary_short ?? null,
     uniqueInsight:
       getPublishedGuide(w as unknown as EvidenceProgram)?.sections.map(section => section.text).join('\n') ?? null,

@@ -37,26 +37,26 @@ const iconMap = {
 const ICON_BG_CLASS = "bg-blue-50";
 const ICON_TEXT_CLASS = "text-blue-600";
 
-function DdayLabel({ dday }: { dday: number | null }) {
+function DdayLabel({ dday, label }: { dday: number | null; label: string }) {
   // 마감 정보는 사용자가 가장 먼저 봐야 할 시그널이라 12px·semibold 로 키움.
   // 11px 은 한국어 본문 13~15px 와 너무 격차가 커서 노안·40·50대가 놓치기 쉬움.
   if (dday === null) {
     return (
       <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-grey-100 text-grey-600">
-        상시
+        {label}
       </span>
     );
   }
   if (dday <= 7) {
     return (
       <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-[#FFEEEE] text-red">
-        D-{dday}
+        {label}
       </span>
     );
   }
   return (
     <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-600">
-      D-{dday}
+      {label}
     </span>
   );
 }
@@ -85,6 +85,9 @@ export function ProgramRow({
   // 그 외엔 hover 시에만 blue 액센트 등장 (정적 상태 차분).
   const { isClosed, dday } = currentDeadline(program, useDeadlineClock(program.closesAt));
   const isUrgent = !isClosed && dday !== null && dday <= 7;
+  // 마감까지 남은 일수가 없어도 다음 분기 접수를 기다리는 사업은 상시 신청이 아닙니다.
+  const deadlineLabel = isClosed ? "마감됨" : dday !== null ? `D-${dday}`
+    : program.awaitingQuarter ? "접수 예정" : "상시";
 
   // 자격 진단 — businessProfile 있을 때만 평가 (없으면 null → 배지 미노출)
   // server-side 평가라 React render 마다 호출되지만, evaluateBusinessMatch 는
@@ -104,7 +107,7 @@ export function ProgramRow({
   const ariaLabel = compactText(
     [
       program.title,
-      isClosed ? "마감됨" : dday === null ? "상시" : `D-${dday}`,
+      deadlineLabel,
       visibleDescription,
       program.source,
     ].filter(Boolean).join(" · "),
@@ -155,7 +158,7 @@ export function ProgramRow({
             <div className="text-[17px] font-bold text-grey-900 tracking-[-0.3px] truncate transition-colors group-hover:text-blue-600 max-md:text-[15px]">
               {program.title}
             </div>
-            {isClosed ? <span className="shrink-0 text-xs text-grey-600">마감됨</span> : <DdayLabel dday={dday} />}
+            {isClosed ? <span className="shrink-0 text-xs text-grey-600">{deadlineLabel}</span> : <DdayLabel dday={dday} label={deadlineLabel} />}
           </div>
           {/* 자격 배지 라인 — 자영업자 매칭이 가장 앞 (사용자 본인 자격 시그널이 가장 강함).
               두 컴포넌트 모두 데이터 없으면 null 반환 → empty:hidden 으로 wrap 자체 숨김. */}

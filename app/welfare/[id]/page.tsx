@@ -7,6 +7,7 @@ import { GovernmentServiceSchema, BreadcrumbSchema, FAQSchema } from "@/componen
 import { ProgramViewTracker } from "@/components/analytics/program-view-tracker";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { verifiedClosure } from "@/lib/policy/verified-closure";
+import { quarterlyDisplay } from "@/lib/policy/quarterly-periods";
 import { applicationCloseTime, applicationStatus } from "@/lib/policy/application-deadline";
 import { TimedApplyDetail } from "@/components/policy/timed-apply-detail";
 import { getRelatedPrograms } from "@/lib/programs";
@@ -50,8 +51,10 @@ export default async function WelfareDetailPage({ params }: Props) {
   // 관련정책은 비개인화 정적 추천(profile=null). 로그인 사용자 개인화는 추후 클라 보강 가능.
   const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
   const early = verifiedClosure(program.id, program.source_code, program.source_id);
-  const { dday, isClosed } = early ? { dday: null, isClosed: true } : applicationStatus(program.apply_end, closesAt);
-  const Detail = closesAt === null ? ApplyActionDetail : TimedApplyDetail;
+  const quarterly = early ? null : quarterlyDisplay(program);
+  const { dday, isClosed } = early ? { dday: null, isClosed: true }
+    : quarterly?.deadline ?? applicationStatus(program.apply_end, closesAt);
+  const Detail = quarterly || closesAt === null ? ApplyActionDetail : TimedApplyDetail;
   const period = early ? "조기 마감" : program.apply_start && program.apply_end
     ? `${program.apply_start} ~ ${program.apply_end}`
     : program.apply_start
@@ -133,6 +136,7 @@ export default async function WelfareDetailPage({ params }: Props) {
       />
 
       {early && <p role="status">기업마당에서 조기 마감을 확인했습니다. 기존 마감일 전에 접수가 종료됐습니다.</p>}
+      {quarterly && !isClosed && <p role="status" className="mb-3 font-semibold text-blue-700">{quarterly.label}</p>}
       <Detail closesAt={closesAt ?? 0}
         kind="welfare"
         programId={program.id}
