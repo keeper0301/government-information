@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createPublicClient } from "@/lib/supabase/public";
 import { verifiedClosure } from "@/lib/policy/verified-closure";
 import { legacyPeriod } from "@/lib/app-policy-period";
+import { isRiceNotice, quarterlyPeriods } from "@/lib/policy/quarterly-periods";
 
 // 연락처와 조회수는 제외하고 내용이 바뀌었는지 비교할 값만 돌려줍니다.
 function stamp(...values: unknown[]) {
@@ -91,9 +92,7 @@ function verifiedRiceLink(id: string, old: Row, main: Row) {
   return id === "665d9d95-83fa-4605-9ce5-5a039073f857" &&
     old.source_code === "local-welfare" && old.source_id === "WLF00006804" &&
     (!old.serv_id || old.serv_id === old.source_id) && old.source_url === officialUrl(old.source_id) &&
-    old.duplicate_of_id === "f8a186dc-6972-4dd8-bfe6-b6d3f2567acb" &&
-    main.source_code === "press_l2_confirm" && main.source_id === "e460ed21-ec3d-423d-bbdf-5b0335542e24" &&
-    main.source_url === "https://www.pocheon.go.kr/www/selectBbsNttView.do?bbsNo=5014&nttNo=807649&key=3731&pageUnit=10&pageIndex=1";
+    isRiceNotice(old.duplicate_of_id ?? "", main);
 }
 
 export async function GET(request: Request) {
@@ -113,6 +112,7 @@ export async function GET(request: Request) {
       return data as unknown as Record<string, string | null> | null;
     }
     let row = await read(match[2]);
+    let quarterly = row && !loan ? quarterlyPeriods(match[2].toLowerCase(), row) : null;
     // 비공개·연쇄 연결은 거절하고 전달받은 주소의 기관과 번호를 검증한다.
     if (row?.duplicate_of_id && !(loan && originalNotices.has(
       [match[2].toLowerCase(), row.source_code, row.source_id, row.duplicate_of_id].join("/")))) {
@@ -126,6 +126,7 @@ export async function GET(request: Request) {
       const main = await read(row.duplicate_of_id);
       if (!main || main.duplicate_of_id) return new Response(null, { status: 404 });
       if (!loan && verifiedRiceLink(match[2].toLowerCase(), row, main)) {
+        quarterly = quarterlyPeriods(row.duplicate_of_id, main);
         // 출처 사이의 표현 차이로 기존 저장자에게 금액·조건 변경 알림을 보내지 않습니다.
         row = { ...row, apply_start: main.apply_start, apply_end: main.apply_end,
           primary_period: null, period: null };
@@ -144,6 +145,8 @@ export async function GET(request: Request) {
     return Response.json({
       // 시작일 변경만으로 마감 알림을 취소하지 않도록 공개 마감일을 따로 보냅니다.
       deadline: closed ? null : dates.apply_end || null,
+      // 일회성 알림과 공고 변경 비교값은 유지하고 반복 접수 정보만 별도로 제공합니다.
+      ...(!closed && quarterly ? { quarterly } : {}),
       ...(closed ? { closed: true } : {}),
       schedule: closed ? stamp("조기 마감") : stamp(dates.apply_start, dates.apply_end),
       amount: loan ? loanStamp(row) : stamp(row.benefits),
