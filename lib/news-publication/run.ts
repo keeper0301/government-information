@@ -15,8 +15,8 @@ interface Candidate {
   updated_at: string | null; ministry: string | null; benefit_tags: string[] | null; lease_token: string;
 }
 
-// 오전과 오후 예약 실행에 각각 세 번씩 배분합니다. 하루 공개 한도는 저장소에서 별도로 확인합니다.
-const candidatesPerRun = 3;
+// 오전과 오후 각 6건까지 검사합니다. 동시 실행을 포함한 하루 한도는 저장소에서도 확인합니다.
+const candidatesPerRun = 6;
 
 // 한 글이 실패해도 다음 후보를 처리합니다. 시간·한도·중복은 저장소와 함께 제한합니다.
 export async function runNewsPublication() {
@@ -38,14 +38,20 @@ export async function runNewsPublication() {
         if (officialNewsId(item.source_url) !== item.source_id) throw new Error('수집 번호와 원문 번호가 다릅니다.');
         const source = await readOfficialNews(item.source_url, item.title);
         if (source.publishedAt !== item.published_at.slice(0, 10)) throw new Error('수집 날짜와 공식 발표 날짜가 다릅니다.');
+        // 원문 기준으로 먼저 걸러내되 완성된 제목·요약과 사진은 공개 직전에 다시 확인합니다.
+        const slug = 'policy-brief-' + item.source_id;
+        const firstPhoto = await checkNewsPhoto({ slug, title: source.title, answer: source.body });
+        const preflight = { sourceHash: source.hash, photo: firstPhoto };
+        completedEvidence = { preflight };
+        if (firstPhoto.status !== 'passed') throw new Error(firstPhoto.reason ?? '사진 사전 검사 실패');
         const draft = await generateVerifiedNews(source);
-        completedEvidence = { body: source.body, sections: draft.sections, kind: draft.kind,
+        completedEvidence = { preflight, body: source.body, sections: draft.sections, kind: draft.kind,
           editorialReview: draft.editorialReview, contentDepth: draft.contentDepth, reviewAudit: draft.reviewAudit };
         const current = await readOfficialNews(item.source_url, item.title);
         if (current.hash !== source.hash) throw new Error('작성 중 공식 원문이 변경됐습니다.');
         const today = new Date().toISOString().slice(0, 10);
         const article: EditorialNews = {
-          slug: `policy-brief-${item.source_id}`, title: draft.title,
+          slug, title: draft.title,
           question: draft.question, answer: draft.answer, audience: draft.audience,
           sourceAgency: item.ministry || '대한민국 정책브리핑', sourceTitle: source.title,
           sourceUrl: source.url, sourcePublishedAt: source.publishedAt, checkedAt: today, updatedAt: today,
@@ -69,9 +75,15 @@ export async function runNewsPublication() {
         if (saved.error) throw new Error('뉴스 공개 저장에 실패했습니다.');
         if (saved.data !== true) { result.conflicts++; continue; }
         result.published++; result.slugs.push(article.slug);
+        if (result.published === 3) { result.stopReason = 'daily_limit'; break; }
       } catch (error) {
+        // 작성 단계의 보류 사유와 이미 마친 사전 검사를 함께 보존합니다.
+        const evidence = error instanceof NewsDraftError
+          ? (error.evidence && typeof error.evidence === 'object'
+            ? { ...error.evidence, ...completedEvidence } : error.evidence)
+          : completedEvidence;
         const held = await admin.rpc('finish_editorial_news', { p_source_id: item.source_id, p_token: item.lease_token,
-          p_article: null, p_hash: null, p_evidence: error instanceof NewsDraftError ? error.evidence : completedEvidence,
+          p_article: null, p_hash: null, p_evidence: evidence,
           p_reason: error instanceof Error && !/API|OpenAI|fetch/i.test(error.message) ? error.message.slice(0, 180) : '작성 도구 또는 원문 읽기 실패',
           p_title: item.title, p_url: item.source_url, p_updated_at: item.updated_at });
         if (held.error || held.data !== true) result.conflicts++;

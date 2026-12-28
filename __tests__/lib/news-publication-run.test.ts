@@ -5,11 +5,10 @@ vi.mock('@/lib/news-publication/source', () => ({ readOfficialNews: mock.read })
 vi.mock('@/lib/news-publication/generate', () => ({ generateVerifiedNews: mock.generate }));
 import { runNewsPublication } from '@/lib/news-publication/run';
 import { NewsDraftError } from '@/lib/news-publication/errors';
-
 const passedAudit = { version: '검사용', status: 'passed',
   events: ['generation', 'draft', 'sourceState', 'facts', 'quality', 'contentDepth']
     .flatMap(stage => ['started', 'passed'].map(status => ({ stage, status, attempt: 1 }))) };
-const row = { id: '후보', source_id: '148972915', title: '군 복무 청년 지원',
+const row = { id: '후보', source_id: '148972915', title: '군 복무 청년 보험 지원',
   source_url: 'https://www.korea.kr/news/customizedNewsView.do?newsId=148972915',
   published_at: '2026-10-06T00:00:00Z', updated_at: null, ministry: '담당 기관', benefit_tags: ['의료'], lease_token: '예약번호' };
 beforeEach(() => {
@@ -29,7 +28,8 @@ it.each(['credit_exhausted', 'insufficient_quota', 'authentication', 'permission
   mock.generate.mockRejectedValueOnce(new NewsDraftError('작성 서비스 공통 장애', evidence));
   expect(await runNewsPublication()).toMatchObject({ attempted: 1, held: 1, published: 0, stopReason: kind });
   expect(mock.rpc.mock.calls.filter(([name]) => name === 'claim_editorial_news_with_status')).toHaveLength(1);
-  expect(mock.rpc.mock.calls.find(([name]) => name === 'finish_editorial_news')?.[1].p_evidence).toEqual(evidence);
+  expect(mock.rpc.mock.calls.find(([name]) => name === 'finish_editorial_news')?.[1].p_evidence)
+    .toMatchObject({ ...evidence, preflight: { photo: { status: 'passed' } } });
 });
 it('공통 장애 보류 저장이 충돌해도 다음 후보를 소비하지 않는다', async () => {
   mock.generate.mockRejectedValueOnce(new NewsDraftError('잔액 소진', { toolFailure: { kind: 'credit_exhausted' } }));
@@ -38,7 +38,6 @@ it('공통 장애 보류 저장이 충돌해도 다음 후보를 소비하지 �
   expect(mock.rpc).toHaveBeenCalledTimes(2);
 });
 it('첫 글 공개 후 공통 장애가 발생하면 이미 공개한 주소와 건수를 유지한다', async () => {
-  // 첫 글은 공개하고 두 번째 호출에서만 공통 장애를 재현합니다.
   mock.generate.mockReset().mockResolvedValueOnce({ reviewAudit: passedAudit, title: '한복문화주간 행사', sections: [] })
     .mockRejectedValueOnce(new NewsDraftError('잔액 소진', { toolFailure: { kind: 'credit_exhausted' } }));
   mock.rpc.mockImplementation(async name => ({ data: name === 'claim_editorial_news_with_status' ? row : true }));
@@ -50,7 +49,8 @@ it('작성 서비스의 429 응답을 저장하고 다음 후보를 예약하지
   mock.generate.mockRejectedValueOnce(new NewsDraftError('요청 제한', evidence));
   expect(await runNewsPublication()).toMatchObject({ attempted: 1, published: 0, held: 1, stopReason: 'rate_or_quota' });
   expect(mock.rpc.mock.calls.filter(([name]) => name === 'claim_editorial_news_with_status')).toHaveLength(1);
-  expect(mock.rpc.mock.calls.find(([name]) => name === 'finish_editorial_news')?.[1].p_evidence).toEqual(evidence);
+  expect(mock.rpc.mock.calls[1][1].p_evidence).toEqual({ ...evidence, preflight: {
+    sourceHash: '같은본문', photo: expect.objectContaining({ status: 'passed' }) } });
 });
 it('후보가 없을 때 예약 잠금 안에서 반환된 종료 이유를 보존한다', async () => {
   mock.rpc.mockResolvedValueOnce({ data: { stopReason: 'daily_limit' }, error: null });
@@ -77,7 +77,7 @@ it('100초를 사용했으면 다음 후보를 예약하지 않고 현재 결과
   const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(100000);
   try {
     expect(await runNewsPublication()).toMatchObject({ attempted: 1, published: 1 });
-    expect(mock.rpc.mock.calls.filter(([name]) => name === 'claim_editorial_news_with_status')).toHaveLength(1);
+    expect(mock.rpc).toHaveBeenCalledTimes(2);
   } finally { clock.mockRestore(); }
 });
 it('작성 도구 설정이 없으면 후보 예약 전에 멈춰 하루 한도를 소비하지 않는다', async () => {
@@ -86,8 +86,6 @@ it('작성 도구 설정이 없으면 후보 예약 전에 멈춰 하루 한도�
   expect(mock.rpc).not.toHaveBeenCalled();
 });
 it('원문을 두 번 읽고 같은 경우에만 자동 확인 표시와 함께 공개한다', async () => {
-  const original = await mock.generate();
-  mock.generate.mockResolvedValue({ ...original, reviewAudit: passedAudit });
   expect(await runNewsPublication()).toMatchObject({ published: 1, held: 0 });
   expect(mock.read).toHaveBeenCalledTimes(2);
   const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
@@ -153,7 +151,6 @@ it('수집 태그와 전국 순위 표현을 공개 분류에 복사하지 않�
   const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
   expect(saved.p_article.classification).toEqual({ benefits: ['문화'], regions: ['busan'] });
 });
-
 it('검사에 걸린 실제 초안과 이유는 비공개 저장소에만 남긴다', async () => {
   mock.generate.mockRejectedValueOnce(new NewsDraftError('설명 분량이 기준 밖입니다: 400자.', { draft: { answer: '공개하면 안 되는 초안' } }));
   expect(await runNewsPublication()).toMatchObject({ published: 0, held: 1, slugs: [] });
@@ -162,18 +159,37 @@ it('검사에 걸린 실제 초안과 이유는 비공개 저장소에만 남긴
   expect(held.p_reason).toContain('400자');
   expect(held.p_evidence.draft.answer).toBe('공개하면 안 되는 초안');
 });
-
-it('오전 전부 보류 후에도 오후 세 후보를 검토할 수 있다', async () => {
+it('오전 전부 보류 후에도 오후 여섯 후보를 검토할 수 있다', async () => {
   mock.rpc.mockImplementation(async name => ({ data: name === 'claim_editorial_news_with_status' ? row : true }));
   mock.read.mockRejectedValue(new Error('원문 읽기 실패'));
-  for (let i = 0; i < 2; i++) {
-    expect(await runNewsPublication()).toMatchObject({
-      attempted: 3, held: 3, published: 0, stopReason: 'candidate_limit',
-    });
-  }
-  expect(mock.rpc.mock.calls.filter(([name]) => name === 'claim_editorial_news_with_status')).toHaveLength(6);
+  for (let i = 0; i < 2; i++)
+    expect(await runNewsPublication()).toMatchObject({ attempted: 6, held: 6, published: 0, stopReason: 'candidate_limit' });
+  expect(mock.rpc.mock.calls.filter(([name]) => name === 'claim_editorial_news_with_status')).toHaveLength(12);
+  expect(mock.generate).not.toHaveBeenCalled();
 });
-
+it('공식 제목에 맞는 사진이 없으면 작성 전에 보류한다', async () => {
+  mock.rpc.mockResolvedValueOnce({ data: { ...row, title: '행정 문서 정리' } });
+  mock.read.mockResolvedValue({ title: '행정 문서 정리', publishedAt: '2026-10-06', body: '공식 설명' });
+  mock.rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: null });
+  expect(await runNewsPublication()).toMatchObject({ held: 1, published: 0 });
+  expect(mock.generate).not.toHaveBeenCalled();
+  expect(mock.rpc.mock.calls[1][1].p_evidence.preflight.photo.status).toBe('held');
+});
+it('작은 사진 하나가 실패하면 작성 비용 없이 보류한다', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  expect(await runNewsPublication()).toMatchObject({ held: 1, published: 0 });
+  expect(mock.generate).not.toHaveBeenCalled();
+});
+it('사전 확인이 성공해도 최종 사진 오류는 보류하고 본문 근거를 남긴다', async () => {
+  let calls = 0;
+  vi.mocked(fetch).mockImplementation(async () => new Response(null, {
+    status: ++calls === 5 ? 404 : 200, headers: { 'content-type': 'image/webp' },
+  }));
+  expect(await runNewsPublication()).toMatchObject({ held: 1, published: 0 });
+  expect(mock.rpc.mock.calls[1][1].p_evidence).toMatchObject({
+    preflight: { photo: { status: 'passed' } }, photoReview: { status: 'held' }, reviewAudit: passedAudit,
+  });
+});
 it('검수 통과 기록이 비어 있으면 목록에서 누락되기 전에 보류한다', async () => {
   mock.generate.mockResolvedValueOnce({ title: '한복문화주간 행사', sections: [], reviewAudit: { status: 'passed', events: [] } });
   expect(await runNewsPublication()).toMatchObject({ published: 0, held: 1 });
