@@ -124,11 +124,17 @@ it('새 발행에서 저장한 근거가 홈·목록·상세에 같이 반영되
   } as Awaited<ReturnType<typeof generate.generateVerifiedNews>>);
   vi.stubEnv('GEMINI_API_KEY','시험');
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(null,{headers:{'content-type':'image/webp'}})));
-  rpc.mockReset().mockResolvedValueOnce({data:{source_id:'148999112',source_url:url,
-    title, published_at:'2026-12-28',lease_token:'시험'}}).mockResolvedValueOnce({data:true}).mockResolvedValue({data:null});
+  const candidate = {id:'후보',source_id:'148999112',source_url:url,title,published_at:'2026-12-28',updated_at:null};
+  rpc.mockReset().mockResolvedValueOnce({data:candidate})
+    .mockResolvedValueOnce({data:{...candidate,lease_token:'시험'}})
+    .mockResolvedValueOnce({data:true}).mockResolvedValue({data:{stopReason:'no_candidates'}});
   try {
-    expect(await runNewsPublication()).toMatchObject({published:1,held:0});
-    const saved = rpc.mock.calls[1][1];
+    expect(await runNewsPublication()).toMatchObject({attempted:1,published:1,held:0});
+    expect(rpc.mock.calls[0]).toEqual(['screen_editorial_news',{p_mode:'preview'}]);
+    expect(rpc.mock.calls[1]).toEqual(['screen_editorial_news',{p_mode:'claim',p_seen:candidate}]);
+    expect(rpc.mock.calls[2][0]).toBe('finish_editorial_news');
+    const saved = rpc.mock.calls[2][1];
+    expect(saved.p_token).toBe('시험');
     const row = {source_id:saved.p_source_id,article:saved.p_article,
       review:saved.p_evidence.publicReview,proof:saved.p_evidence.listProof};
     articleRows.mockResolvedValue({data:[row]});

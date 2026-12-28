@@ -21,12 +21,15 @@ function runQueue(scenario: string) {
   { encoding: 'utf8', timeout: 45000, input: `
     create role anon; create role authenticated; create role service_role;
     create table news_posts(id uuid primary key default gen_random_uuid(), source_id text,
-      source_url text, published_at timestamptz, is_hidden boolean, category text, body text);
+      source_url text, published_at timestamptz, is_hidden boolean, category text, body text,
+      title text default '제목', updated_at timestamptz);
     ${read('20261007002000_editorial_news_automation')}
     ${read('20261007004000_editorial_news_same_candidate_retry')}
     ${read('20261020000000_editorial_news_queue_status')}
     ${existsSync(path) ? readFileSync(path, 'utf8') : ''}
     ${readFileSync(priorityPath, 'utf8')}
+    ${read('20261228000000_news_short_source_retry')}
+    ${read('20261228030000_news_source_screen')}
     ${scenario}
   ` });
   expect(result.status, result.stderr).toBe(0);
@@ -85,7 +88,7 @@ it.runIf(process.env.KEEP_IO_SQL === '1')('만료 임박과 최신을 교대로 
 it.runIf(process.env.KEEP_IO_SQL === '1')('교정한 보류 건을 만료 임박 순서에서만 앞당기고 중복·재시도 대기·공개 한도를 지킨다', () => {
   const lines = runQueue(`
     begin;
-    insert into news_posts
+    insert into news_posts(id,source_id,source_url,published_at,is_hidden,category,body)
       select lpad(i::text,32,'0')::uuid,s,'https://www.korea.kr/news/policyNewsView.do?newsId='||s,
         now()-case when i<=11 then interval '6 days' else i*interval '1 minute' end,
         false,'news',repeat('가',700)
@@ -143,4 +146,38 @@ it.runIf(process.env.KEEP_IO_SQL === '1')('교정한 보류 건을 만료 임박
     '148977736,100000012,148978646,100000013,148977349,100000014,100000001,100000015,100000002,100000016,100000003,100000017',
     'attempt_limit',
   ]);
+}, 50000);
+
+it.runIf(process.env.KEEP_IO_SQL === '1')('본문 확인 전에는 자리를 쓰지 않고 짧은 글과 오래된 확인 결과는 제외한다', () => {
+  const lines = runQueue(`
+    insert into news_posts(source_id,source_url,published_at,is_hidden,category,body)
+      select i::text,'https://www.korea.kr/news/policyNewsView.do?newsId='||i,
+        now()-case when i=148978745 then interval '1 day' else interval '2 days' end,
+        false,'news',repeat('가',case when i=148978745 then 727 else 150 end)
+      from generate_series(148978745,148978746) i;
+    create temp table seen as select screen_editorial_news('preview') as item;
+    select item->>'source_id' from seen;
+    select editorial_news_queue_status()->>'attempted';
+    select screen_editorial_news('short',item)->>'skipped' from seen;
+    select editorial_news_queue_status()->>'eligible';
+    select screen_editorial_news('claim',item)->>'changed' from seen;
+    select count(*) from editorial_news_publications;
+    update seen set item=screen_editorial_news('preview');
+    select item->>'source_id' from seen;
+    update news_posts set title='수정 제목' where source_id='148978746';
+    select screen_editorial_news('short',item)->>'changed' from seen;
+    update seen set item=screen_editorial_news('preview');
+    select screen_editorial_news('claim',item)->>'source_id' from seen;
+    select editorial_news_queue_status()->>'attempted';
+    select count(*) from editorial_news_short_sources;
+    -- 같은 수집본은 다시 뽑지 않고 자료가 갱신된 경우에만 분량을 재확인합니다.
+    select screen_editorial_news('preview')->>'stopReason';
+    update news_posts set updated_at=now() where source_id='148978745';
+    select screen_editorial_news('preview')->>'source_id';
+    select editorial_news_queue_status()->>'attempted';
+    select has_function_privilege('authenticated','public.screen_editorial_news(text,jsonb)','execute');
+    select has_table_privilege('anon','public.editorial_news_short_sources','select');
+  `);
+  expect(lines).toEqual(['148978745','0','true','1','true','0','148978746','true','148978746','1','1',
+    'processing','148978745','1','f','f']);
 }, 50000);

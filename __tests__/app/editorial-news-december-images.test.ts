@@ -34,6 +34,7 @@ const additional = [
   ['148977736', "내가 본 방송이 수상작으로! '2026 방송미디어통신위원회 방송대상'", 'dec-148977736'],
   ['148978611', "'고교학점제로 몽골 문화 탐구'…특수외국어 학습 기회 넓힌다", 'dec-148978611'],
   ['148978646', "중소기업 취업 청년, 5년 간 소득세 90% 감면…연 200만 원 한도", 'calculator'],
+  ['148978745', '2027학년도 대학 등록금 인상 한도 2.84%…직전 대비 0.35%p ↓', 'busan-campus'],
 ];
 
 it.each([...cases, ...additional])('%s는 허가된 자료사진과 출처를 목록·상세에 제공한다', async (id, title, file) => {
@@ -77,6 +78,15 @@ it.each([
 it('22개 기사에 서로 다른 자료사진을 제공한다', () => {
   const urls = cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url);
   expect(new Set(urls).size).toBe(22);
+});
+it('대학 등록금 인상 한도 자료사진은 특정 대학의 인상을 뜻하지 않는다', () => {
+  const photo = (title: string) => getEditorialNewsPhoto({ slug: 'policy-brief-148978745', title });
+  const selected = photo('등록금 인상률 상한, 대학과 대학원은 어떻게 정하나');
+  expect(selected?.caption).toContain('실제 인상');
+  expect(selected?.author).toBe('Hansol Jeong');
+  expect(photo('대학 신입생 지원 사업')).toBeNull();
+  expect(photo('초등학교 등록금 인상 한도')).toBeNull();
+  expect(photo('유치원 등록금 인상 한도')).toBeNull();
 });
 
 it.each([

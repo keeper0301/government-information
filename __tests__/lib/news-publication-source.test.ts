@@ -43,3 +43,17 @@ it('본문이 같아도 시행 예정일이 바뀌면 원문 변경으로 판별
   const changed = await readOfficialNews(url, title);
   expect(first.hash).not.toBe(changed.hash);
 });
+it.each([120, 636, 699])('단독 사진 설명도 본문 %i자에 더하지 않는다', async length => {
+  const page = html().replace(body, '가'.repeat(length) + '<figcaption>' + '사진 설명'.repeat(150) + '</figcaption>');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(page)));
+  await expect(readOfficialNews(url, title)).rejects.toThrow(shortReason);
+});
+it('수집일과 다른 발표일을 짧은 글로 확정하지 않는다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(html().replace(body, '가'.repeat(636)))));
+  await expect(readOfficialNews(url, title, '2026-10-07')).rejects.toThrow('날짜');
+});
+it('강조 표시로 생긴 공백과 그림 문자의 저장 길이를 글자 수에 더하지 않는다', async () => {
+  const paragraph = '가'.repeat(350) + '<strong>' + '나'.repeat(348) + '</strong>🙂';
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(html().replace(body, paragraph))));
+  await expect(readOfficialNews(url, title)).rejects.toThrow(shortReason);
+});
