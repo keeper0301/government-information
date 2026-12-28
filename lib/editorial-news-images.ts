@@ -73,6 +73,12 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
     const alt = '스마트폰으로 대화하는 모습 · 2018년 자료사진';
     return { ...extraPhotos['mobile-chat'], alt, caption: alt + ' · 실제 행사 사진이 아닙니다 · 크기와 형식 변경' };
   }
+  if (article.slug === 'policy-brief-148977065' && /성수동.*소담상회/.test(article.title))
+    return { ...city, caption: city.caption + ' · 성수동 매장 사진이 아닙니다' };
+  if (article.slug === 'policy-brief-148975793' && /학교/.test(article.title) && /점자/.test(article.title)) {
+    const school = extraPhotos['school-gate'];
+    return { ...school, caption: school.caption + ' · 취재 학교와 무관합니다' };
+  }
   const community = communityPhoto(article.slug, article.title);
   if (community) return community;
   if (article.slug === 'policy-brief-148974407'

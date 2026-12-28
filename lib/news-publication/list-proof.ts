@@ -33,3 +33,14 @@ export function matchesProof(article: EditorialNews, proof: unknown) {
   const photo = getEditorialNewsPhoto(article);
   return !!photo && proof === fingerprint(article, photo.url);
 }
+
+// 과거 자동 검수만 받은 글이 소급 공개되지 않도록 별도의 판정 버전을 남깁니다.
+export const PUBLIC_REVIEW = '2026-12-28-reviewed-news-v1';
+
+export function publicationIssue(article: EditorialNews) {
+  const text = [article.title, article.answer, article.question, article.audience,
+    ...article.sections.flatMap(section => [section.heading, ...section.paragraphs])].join(' ');
+  if (/행사이니다|원단일/.test(text)) return '본문의 잘못된 표현을 확인하세요.';
+  if (/오는\s*\d{1,2}월\s*\d{1,2}일/.test(text)) return '행사 날짜를 상대 시점 대신 원문에 근거한 날짜로 작성하세요.';
+  return null;
+}

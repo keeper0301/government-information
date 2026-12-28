@@ -5,7 +5,7 @@ import reviews from '@/lib/news-publication/news-list-reviews-20261214.json';
 const snapshot = vi.hoisted(() => vi.fn());
 const articleRows = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc, from: () => ({select() {return this}, eq(){return this}, in: articleRows}) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc, from: () => ({select() {return this}, eq(){return this}, or(){return this}, order(){return this}, range: articleRows, maybeSingle: articleRows}) }) }));
 vi.mock('@/lib/news-publication/reviewed-list', () => ({
   loadReviewedListArticles: async () => { throw new Error('자동 발행 글을 공개 목록에 넣으면 안 됩니다'); },
 }));
@@ -83,4 +83,65 @@ it('같은 교정본만 목록과 상세에 허용하고 원본이나 잘못된 
   expect(matchesApprovedNews(article,article.slug)).toBe(false);
   snapshot.mockReturnValue('교정 이후 변경');
   expect((await searchPublishedNews({})).articles).toEqual([EDITORIAL_NEWS[0]]);
+});
+
+it('신규 검수 기록과 사진이 일치하는 글만 추가하고 중복과 변조를 차단한다', async () => {
+  const { listProof, PUBLIC_REVIEW } = await import('@/lib/news-publication/list-proof');
+  const events = ['generation','draft','sourceState','facts','quality','contentDepth']
+    .flatMap(stage => ['started','passed'].map(status => ({ stage, status, attempt: 1 })));
+  const url = '/images/news/calculator.webp';
+  const article = {...EDITORIAL_NEWS[0], slug:'policy-brief-148999111', title:'연금 지원 안내',
+    answer:'2027년 신청 안내', sourceUrl:'https://www.korea.kr/news/policyNewsView.do?newsId=148999111',
+    automaticPublication:{checkedAt:'2026-12-30T01:00:00Z',sourceHash:'a'.repeat(64)}};
+  const proof = listProof(article, {status:'passed',events}, {status:'passed',url,
+    checks:['','-480','-640'].map(size => ({path:url.replace('.webp',size+'.webp'),valid:true,status:200}))});
+  const row = {source_id:'148999111',article,proof,review:PUBLIC_REVIEW};
+  articleRows.mockResolvedValue({data:[row,row]});
+  expect((await searchPublishedNews({})).articles[0].slug).toEqual(article.slug);
+  for (const changed of [{review:null},{proof:null},{article:{...article,title:'다른 제목'}},{source_id:'148999112'}]) {
+    articleRows.mockResolvedValue({data:[{...row,...changed}]});
+    expect((await searchPublishedNews({})).allCount).toBe(1);
+  }
+});
+
+it('새 발행에서 저장한 근거가 홈·목록·상세에 같이 반영되고 사진 변경 시 제외된다', async () => {
+  const { runNewsPublication } = await import('@/lib/news-publication/run');
+  const { canShowNews } = await import('@/lib/news-publication/approved-list');
+  const { publicNewsArticles } = await import('@/lib/news-publication/search');
+  const url = 'https://www.korea.kr/news/policyNewsView.do?newsId=148999112';
+  const title = '청년 연금 지원';
+  const events = ['generation','draft','sourceState','facts','quality','contentDepth']
+    .flatMap(stage => ['started','passed'].map(status => ({ stage, status, attempt: 1 })));
+  const source = await import('@/lib/news-publication/source');
+  const generate = await import('@/lib/news-publication/generate');
+  vi.spyOn(source,'readOfficialNews').mockResolvedValue({
+    url, title, hash:'a'.repeat(64), body:'공식 원문', publishedAt:'2026-12-28',
+  });
+  vi.spyOn(generate,'generateVerifiedNews').mockResolvedValue({
+    kind:'change',title,question:'대상은 누구인가요?',answer:'청년 대상입니다.',audience:'청년',
+    sections:[{heading:'신청',paragraphs:['지원 내용입니다.'],quote:'공식 원문'}],
+    reviewAudit:{status:'passed',events},
+  } as Awaited<ReturnType<typeof generate.generateVerifiedNews>>);
+  vi.stubEnv('GEMINI_API_KEY','시험');
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(null,{headers:{'content-type':'image/webp'}})));
+  rpc.mockReset().mockResolvedValueOnce({data:{source_id:'148999112',source_url:url,
+    title, published_at:'2026-12-28',lease_token:'시험'}}).mockResolvedValueOnce({data:true}).mockResolvedValue({data:null});
+  try {
+    expect(await runNewsPublication()).toMatchObject({published:1,held:0});
+    const saved = rpc.mock.calls[1][1];
+    const row = {source_id:saved.p_source_id,article:saved.p_article,
+      review:saved.p_evidence.publicReview,proof:saved.p_evidence.listProof};
+    articleRows.mockResolvedValue({data:[row]});
+    expect((await publicNewsArticles())[0]).toEqual(row.article);
+    expect((await searchPublishedNews({})).articles[0]).toEqual(row.article);
+    articleRows.mockResolvedValue({data:row});
+    expect(await canShowNews(row.article,row.article.slug)).toBe(true);
+    expect(await canShowNews({...row.article,photoPolicy:'official-only'},row.article.slug)).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    articleRows.mockReset();
+    rpc.mockReset();
+  }
 });
