@@ -18,13 +18,14 @@ function deterministicSlug(title: string, sourceId: string): string {
 // 기존 기사와 중복 비교용 자료를 읽지 못한 경우 새 기사로 간주하지 않습니다.
 export async function saveTopicNews(
   items: Map<string, ParsedItem>, topics: Map<string, Set<string>>, started: string, categoryErrors: number,
+  failedPages: number[],
 ) {
   const db = createAdminClient();
   const ids = [...items.keys()];
   const result = {
     fetched: ids.length, inserted: 0, updated: 0, unchanged: 0,
     skippedDup: 0, skippedBatchDup: 0, skippedConflict: 0,
-    categoryErrors, storageErrors: 0, errors: categoryErrors, issues: [] as string[],
+    categoryErrors, storageErrors: 0, errors: categoryErrors + failedPages.length, issues: [] as string[],
   };
   // 원시 오류에는 인증 정보나 기사 내용이 포함될 수 있어 실패한 단계만 기록합니다.
   function fail(stage: string, count = 1) {
@@ -33,9 +34,11 @@ export async function saveTopicNews(
     result.issues.push(stage);
   }
   if (categoryErrors) result.issues.push(`topic category errors=${categoryErrors}`);
+  if (failedPages.length) result.issues.push(`정책뉴스 전체 목록 조회 실패: ${failedPages.join(", ")}쪽`);
   if (!ids.length && !categoryErrors) {
-    result.issues.push("parsed_zero_items");
-    result.errors++;
+    // 전체가 비었을 때 기존 점검 도구가 사용하는 오류 이름을 유지합니다.
+    result.issues = ["parsed_zero_items"];
+    if (!failedPages.length) result.errors++;
   }
 
   async function save() {
@@ -47,7 +50,9 @@ export async function saveTopicNews(
     // 수정 대상이 사라지거나 요청이 거부되면 갱신 건수에 포함하지 않습니다.
     const updates = await Promise.allSettled(existing.map(async row => {
       const before: string[] = Array.isArray(row.topic_categories) ? row.topic_categories : [];
-      const merged = [...new Set([...before, ...(topics.get(row.source_id) ?? [])])].sort();
+      const incoming = topics.get(row.source_id);
+      if (!incoming) { result.unchanged++; return true; }
+      const merged = [...new Set([...before, ...incoming])].sort();
       if (merged.length === before.length && merged.every(name => before.includes(name))) {
         result.unchanged++;
         return true;
