@@ -98,6 +98,14 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (EDITORIAL_NEWS_IMAGES[article.slug]) return EDITORIAL_NEWS_IMAGES[article.slug];
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
+  // 전국 공통 상한을 설명하는 기사입니다. 제목이 다른 주제로 바뀌면 일반 사진도 붙이지 않습니다.
+  if (article.slug === 'policy-brief-148978745') {
+    if (!/대학/u.test(article.title) || !/등록금/u.test(article.title)
+      || !/인상/u.test(article.title) || !/한도|상한/u.test(article.title)) return null;
+    const photo = extraPhotos['busan-campus'];
+    return { ...photo, alt: '부산대학교 옛 정문 무지개문 · 2008년 자료사진',
+      caption: photo.caption + ' · 부산대학교의 실제 인상 여부를 나타내지 않습니다' };
+  }
   const december = decemberPhotos.get(article.slug);
   if (december) return december.topic.test(article.title) ? december.photo : null;
   // 기존 자료사진의 원작자와 허가 정보는 유지하고 기사별 설명만 구분합니다.

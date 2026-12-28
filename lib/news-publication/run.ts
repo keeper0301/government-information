@@ -17,27 +17,49 @@ interface Candidate {
 
 // 오전과 오후 각 6건까지 검사합니다. 동시 실행을 포함한 하루 한도는 저장소에서도 확인합니다.
 const candidatesPerRun = 6;
+const publicationDate = (time: string) => new Date(time).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 
 // 한 글이 실패해도 다음 후보를 처리합니다. 시간·한도·중복은 저장소와 함께 제한합니다.
 export async function runNewsPublication() {
   if (!process.env.GEMINI_API_KEY?.trim()) throw new Error('뉴스 작성 도구 설정이 없습니다.');
   const admin = createAdminClient();
-  const result = { attempted: 0, published: 0, held: 0, conflicts: 0, slugs: [] as string[], stopReason: 'candidate_limit' };
+  const result = { shortSources: [] as string[], attempted: 0, published: 0, held: 0, conflicts: 0, slugs: [] as string[], stopReason: 'candidate_limit' };
   const started = Date.now();
   try {
     // 작성·재작성·검사 최대 90초와 원문 재확인 시간을 마지막 후보에도 남깁니다.
-    for (let index = 0; index < candidatesPerRun && Date.now() - started < 100000; index++) {
-      const claim = await admin.rpc('claim_editorial_news_with_status');
-      if (claim.error) throw new Error('뉴스 발행 후보를 예약하지 못했습니다.');
-      if (!claim.data) { result.stopReason = 'unknown'; break; }
-      if (typeof claim.data.stopReason === 'string') { result.stopReason = claim.data.stopReason; break; }
+    // 짧은 글이나 경합이 많아도 후보 한 자리당 평균 세 번까지만 조회합니다.
+    for (let scan = 0; scan < candidatesPerRun * 3 && result.attempted < candidatesPerRun && Date.now() - started < 100000; scan++) {
+      // 외부 원문을 읽을 때는 예약과 잠금을 잡지 않습니다. 짧은 글은 검수 한도에서 제외합니다.
+      const preview = await admin.rpc('screen_editorial_news', { p_mode: 'preview' });
+      if (preview.error) throw new Error('뉴스 후보를 읽지 못했습니다.');
+      if (!preview.data) { result.stopReason = 'unknown'; break; }
+      if (preview.data.stopReason) { result.stopReason = preview.data.stopReason; break; }
+      const candidate = preview.data;
+      let source, readFailure: unknown;
+      try {
+        if (officialNewsId(candidate.source_url) !== candidate.source_id) throw new Error('수집 번호와 원문 번호가 다릅니다.');
+        source = await readOfficialNews(candidate.source_url, candidate.title, publicationDate(candidate.published_at));
+      } catch (error) {
+        readFailure = error;
+      }
+      const short = readFailure instanceof Error && readFailure.message === '공식 기사 본문이 700자 미만입니다.';
+      const claim = await admin.rpc('screen_editorial_news', { p_mode: short ? 'short' : 'claim', p_seen: candidate });
+      if (claim.error || !claim.data) throw new Error('뉴스 후보 확인 결과를 저장하지 못했습니다.');
+      if (claim.data.stopReason) { result.stopReason = claim.data.stopReason; break; }
+      if (claim.data.changed) continue;
+      if (short) {
+        if (!claim.data.skipped) throw new Error('짧은 기사 제외를 확인하지 못했습니다.');
+        result.shortSources.push(candidate.source_id);
+        continue;
+      }
       const item = claim.data as Candidate;
+      if (!item.lease_token || item.id !== candidate.id || item.source_id !== candidate.source_id)
+        throw new Error('예약한 기사 정보가 다릅니다.');
       result.attempted++;
       let completedEvidence: Record<string, unknown> | null = null;
       try {
-        if (officialNewsId(item.source_url) !== item.source_id) throw new Error('수집 번호와 원문 번호가 다릅니다.');
-        const source = await readOfficialNews(item.source_url, item.title);
-        if (source.publishedAt !== item.published_at.slice(0, 10)) throw new Error('수집 날짜와 공식 발표 날짜가 다릅니다.');
+        if (!source) throw readFailure ?? new Error('기사 본문을 확인하지 못했습니다.');
+        if (source.publishedAt !== publicationDate(item.published_at)) throw new Error('수집 날짜와 공식 발표 날짜가 다릅니다.');
         // 원문 기준으로 먼저 걸러내되 완성된 제목·요약과 사진은 공개 직전에 다시 확인합니다.
         const slug = 'policy-brief-' + item.source_id;
         const firstPhoto = await checkNewsPhoto({ slug, title: source.title, answer: source.body });
@@ -97,6 +119,7 @@ export async function runNewsPublication() {
     // 다음 후보에서 실패해도 이미 공개한 건수와 화면 갱신 주소는 보존합니다.
     result.stopReason = 'failed';
   }
-  if (result.stopReason === 'candidate_limit' && result.attempted < candidatesPerRun) result.stopReason = 'time_budget';
+  if (result.stopReason === 'candidate_limit' && result.attempted < candidatesPerRun && Date.now() - started >= 100000)
+    result.stopReason = 'time_budget';
   return result;
 }
