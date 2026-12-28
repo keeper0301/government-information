@@ -1,0 +1,66 @@
+import { expect, it } from 'vitest';
+import sharp from 'sharp';
+import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
+import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
+
+// 운영에 저장된 제목을 그대로 사용해 기사 번호와 주제를 독립적으로 확인합니다.
+const cases = [
+  ['148977302', "돌봄, 주거, 먹거리, 지역 소멸…한 사람의 노력만으로 풀기 어려워요", 'dec-148977302'],
+  ['148978634', "'2027 코리아그랜드세일' 개막…숙박·쇼핑 등 할인권 35만 장 제공", 'dec-148978634'],
+  ['148978638', "이 대통령 \"장병 생명·안전 지키는 것, 국가의 가장 중요한 책무\"", 'dec-148978638'],
+  ['148978647', "내년 AI 신약 등 미래 바이오기술 선점에 8736억 원 투자", 'dec-148978647'],
+  ['148978652', "'안전일터 포상금' 내년 시행…고위·중대 위반 신고 500만 원", 'dec-148978652'],
+  ['148978729', "외국인 관광객 누적 2115만 명…비수도권 입국 전년비 28.5% ↑", 'dec-148978729'],
+  ['148978733', "대부업권, 새도약기금 참여 확대…연체채권 1조 매각 의사 표명", 'calculator'],
+  ['148978735', "아동·청소년 '잊힐 권리' 법제화…부모가 올린 자녀 사진도 삭제 지원", 'mobile-chat'],
+  ['148978740', "한미 외교장관, '철통같은 한미동맹' 재확인…내년 1월 후속 협의", 'dec-148978740'],
+  ['148978746', "\"성탄절 안전하게\"…명동 인파 대비 현장 안전관리 총력", 'dec-148978746'],
+  ['148978749', "내년 7월부터 철도작업 전 과정 실시간 공유…반복 사고 막는다", 'dec-148978749'],
+  ['148978753', "부탄 판매부과금 면제, 내년 2월까지 연장…\"물가부담 완화\"", 'dec-148978753'],
+  ['148978756', "이 대통령 \"공공기관 지방 이전, 국토 대전환 뒷받침하는 핵심 정책\"", 'dec-148978756'],
+  ['148978760', "서귀포 우박 피해 납세자, 국세 신고·납부기한 최대 2년 연장", 'dec-148978760'],
+  ['148978835', "전국 국도 42.1km 29일부터 개통…팔당~와부 등 상습 정체 해소", 'dec-148978835'],
+  ['148978839', "온라인 쇼핑몰 구매취소·회원탈퇴 방해 행위 판단기준 구체화", 'job-search'],
+  ['148978841', "내년부터 공동주택 종이팩 분리 배출…헹구고 바로 배출하면 끝!", 'dec-148978841'],
+  ['148978844', "비대면진료 본격 시행…거주지 내 의원서 초진·최대 7일분 약 처방", 'dec-148978844'],
+  ['148978847', "'주가 누르기' 방지 제도 우회 차단…적용 제외요건 엄격히 설정", 'dec-148978847'],
+  ['148978849', "내년 1월부터 복지용 쌀 '현미'도 선택 가능…전국 확대 시행", 'dec-148978849'],
+  ['148978850', "내년 중소기업 수출바우처 3137억 원 '역대 최대'…2배 이상 확대", 'dec-148978850'],
+  ['148978858', "중소조선사 경쟁력 강화…내년 선수금환급보증 1조 원 이상으로 확대", 'dec-148978858'],
+];
+
+it.each(cases)('%s는 허가된 자료사진과 출처를 목록·상세에 제공한다', async (id, title, file) => {
+  const article = { slug: 'policy-brief-' + id, title };
+  const photo = getEditorialNewsPhoto(article);
+  expect(photo?.url).toBe('/images/news/' + file + '.webp');
+  expect(safeNewsThumbnailUrl(photo!.url)).toBe(photo!.url);
+  expect(photo!.caption).toContain('자료사진');
+  expect(photo!.author.trim()).toBeTruthy();
+  expect(photo!.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+  expect(photo!.licenseUrl).toMatch(/^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//);
+  expect(getEditorialNewsPhoto({ ...article, photoPolicy: 'official-only' })).toBeNull();
+  expect(getEditorialNewsPhoto({ ...article, title: '문화 공연 일정' })).toBeNull();
+  expect(getEditorialNewsPhoto({ ...article, slug: 'policy-brief-000000000' })?.url).not.toBe(photo!.url);
+  for (const size of ['', '-480', '-640']) {
+    const meta = await sharp('public/images/news/' + file + size + '.webp').metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBe(size ? Number(size.slice(1)) : photo!.width);
+    if (!size) expect(meta.height).toBe(photo!.height);
+  }
+});
+
+it('22개 기사에 서로 다른 자료사진을 제공한다', () => {
+  const urls = cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url);
+  expect(new Set(urls).size).toBe(22);
+});
+
+it.each([
+  ['148978749', '작업 전 과정 공유하는 철도 안전 대책'],
+  ['148978760', '우박 피해로 서귀포 납세자 신고 기한 연장'],
+  ['148978835', '29일 개통하는 전국 국도 42.1km'],
+  ['148978841', '분리배출 방법이 달라지는 종이팩'],
+  ['148978839', '회원 탈퇴 방해하는 온라인 쇼핑몰 규제'],
+])('제목 어순이 바뀌어도 %s 원문의 주제가 유지되면 연결한다', (id, title) => {
+  const file = cases.find(row => row[0] === id)![2];
+  expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url).toBe('/images/news/' + file + '.webp');
+});
