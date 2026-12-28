@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/lib/llm/text', () => ({ callLLM: mock.call, parseJSONResponse: JSON.parse }));
+import { applyCopyRepair, makeCopyRepair } from '@/lib/news-publication/copy-repair';
 import { generateVerifiedNews } from '@/lib/news-publication/generate';
 afterEach(() => mock.call.mockReset());
 
@@ -30,4 +31,57 @@ it.each(['제목', '핵심 답변', '제목과 답변'])('본문 밖 복사가 �
     .rejects.toThrow('원문 문장을 길게 그대로 옮겼습니다.');
   expect(mock.call).toHaveBeenCalledTimes(2);
   expect(mock.call.mock.calls[0][0].responseSchema.name).toBe('policy_news_draft');
+});
+
+// 문단을 연결하는 공백도 최종 검사와 똑같이 한 글자로 셉니다.
+it.each([49, 50])('문단 경계에서 %i자 일치 여부를 구별한다', length => {
+  const left = '가'.repeat(24);
+  const right = '나'.repeat(length - 25);
+  const input = { sections: [{ paragraphs: [left, right] }] };
+  const plan = makeCopyRepair(input, left + ' ' + right);
+  if (length === 49) expect(plan).toBeNull();
+  else expect(plan?.targets.map(t => t.paragraphIndex)).toEqual([1]);
+});
+
+it('독립 복사와 경계 복사를 함께 찾고 어미만 겹친 정상 문단을 보존한다', () => {
+  const normal = '신청 후에는 개인별 검토를 거칩니다.';
+  const right = '나'.repeat(47);
+  const section = { ...draft.sections[1], paragraphs: [normal, right + ' 이후의 설명입니다.'] };
+  const input = { ...draft, sections: [{ ...draft.sections[0], paragraphs: [copied] }, section] };
+  const plan = makeCopyRepair(input, copied + ' 별개의 구절입니다. ' + right)!;
+  expect(plan.targets.map(t => [t.sectionIndex, t.paragraphIndex])).toEqual([[0, 0], [1, 1]]);
+  const edits = { paragraph_0: '첫 해설을 다시 씁니다.', paragraph_1: '둘째 해설을 다시 씁니다.' };
+  expect(applyCopyRepair(input, { edits }, plan)).toEqual({ ...input, sections: [
+    { ...input.sections[0], paragraphs: [edits.paragraph_0] },
+    { ...section, paragraphs: [normal, edits.paragraph_1] },
+  ] });
+  expect(section.paragraphs[0]).toBe(normal);
+});
+
+it('앞 문단 어미부터 이어지는 복사 구절과 그 안에 포함된 구절을 중복 요청하지 않는다', () => {
+  const text = '나'.repeat(51);
+  const input = { sections: [{ paragraphs: ['정상적인 문장입니다.', text] }] };
+  const plan = makeCopyRepair(input, '다. ' + text);
+  expect(plan?.targets.map(t => t.copied)).toEqual([['다. ' + text]]);
+});
+
+it('세 문단에 걸친 50자도 확인하되 중간 소제목을 생략해 연결하지 않는다', () => {
+  const parts = ['가'.repeat(14), '나'.repeat(20), '다'.repeat(14)];
+  const source = parts.join(' ');
+  expect(makeCopyRepair({ sections: [{ paragraphs: parts }] }, source)?.targets.map(t => t.paragraphIndex)).toEqual([1]);
+  const sections = parts.map(text => ({ heading: '서로 다른 안내', paragraphs: [text] }));
+  expect(makeCopyRepair({ sections }, source)).toBeNull();
+});
+
+it('경계 복사가 재작성 뒤에도 남으면 추가 요청 없이 보류한다', async () => {
+  const right = copied.slice(0, 47) + ' 이어지는 안내입니다.';
+  const section = { ...draft.sections[0], paragraphs: [...draft.sections[0].paragraphs, right] };
+  mock.call.mockResolvedValueOnce(JSON.stringify({ ...draft, sections: [section, ...draft.sections.slice(1)] }))
+    .mockResolvedValueOnce(JSON.stringify({ edits: { paragraph_0: right } }));
+  await expect(generateVerifiedNews({ title: '청년 상담 공식 안내',
+    url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148972915',
+    body: quote + ' 다른 설명입니다. ' + copied.slice(0, 47), hash: '합성 원문', publishedAt: '2026-10-06' }))
+    .rejects.toThrow('원문 문장을 길게 그대로 옮겼습니다.');
+  expect(mock.call.mock.calls[1][0].responseSchema.name).toBe('policy_news_copy_repair');
+  expect(mock.call).toHaveBeenCalledTimes(2);
 });
