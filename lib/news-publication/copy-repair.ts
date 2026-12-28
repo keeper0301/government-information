@@ -1,4 +1,4 @@
-import { normalizeSourceText, newsNumberPattern } from './validation';
+import { normalizeSourceText, newsNumbersOf } from './validation';
 import { comparableSourceDates } from './date-notation';
 
 interface CopyTarget { sectionIndex: number; paragraphIndex: number; text: string; copied: string[] }
@@ -24,19 +24,17 @@ export function makeCopyRepair(value: unknown, body: string, issue = '', publish
     ? [...issue.matchAll(/(\d[\d,.]*(?:%|천만원|만원|억원|원|년|월|일|명|세|개월)?)\s*→\s*\d/gu)].map(match => match[1]) : [];
   // 원문 표기를 특정하지 못한 숫자는 본문 일부 수정으로 해결했다고 처리하지 않습니다.
   if (issue.startsWith('원문에서 확인하지 못한 숫자:')) {
-    const numbersOf = (text: string): string[] => text.replace(/\s/g, '').replace(/\d{1,3}(?:,\d{3})+/g,
-      digits => digits.replace(/,/g, '')).match(newsNumberPattern) ?? [];
-    const sourceNumbers = new Set(numbersOf(body));
+    const sourceNumbers = new Set(newsNumbersOf(body));
     if (publishedAt && /^\d{4}-\d{2}-\d{2}$/.test(publishedAt) && Number.isFinite(Date.parse(publishedAt))
       && new Date(publishedAt).toISOString().slice(0, 10) === publishedAt) sourceNumbers.add(`${publishedAt.slice(0, 4)}년`);
-    const labels = [value.title, value.question, value.answer, value.audience,
+    const labelNumbers = [value.title, value.question, value.answer, value.audience,
       ...value.sections.map(section => section.heading)].filter(text => typeof text === 'string')
-      .map(text => comparableSourceDates(text, body)).join(' ');
-    const labelNumbers = numbersOf(labels);
+      .flatMap(text => newsNumbersOf(comparableSourceDates(text, body)));
     // 오류 안내의 앞 세 개 요약을 쓰지 않고 공개 문장 전체의 숫자를 대조합니다.
     // 최종 검사와 같은 날짜 비교를 각 필드에 적용하며 원래 글과 수정 위치는 바꾸지 않습니다.
-    const unsupported = numbersOf(`${labels} ${value.sections.flatMap(section => section.paragraphs)
-      .map(text => comparableSourceDates(text, body)).join(' ')}`)
+    const paragraphNumbers = value.sections.flatMap(section => section.paragraphs)
+      .flatMap(text => newsNumbersOf(comparableSourceDates(text, body)));
+    const unsupported = [...labelNumbers, ...paragraphNumbers]
       .filter(number => !sourceNumbers.has(number));
     if (!unsupported.length || unsupported.some(number => !wrongNumbers.includes(number))
       || wrongNumbers.some(number => labelNumbers.includes(number))) return null;
@@ -55,8 +53,7 @@ export function makeCopyRepair(value: unknown, body: string, issue = '', publish
         coveredEnd = Math.max(coveredEnd, end);
       }
       if (copied.length) return [{ sectionIndex, paragraphIndex, text, copied }];
-      const numbers: string[] = (text.replace(/\s/g, '').match(newsNumberPattern) ?? [])
-        .map(number => number.replace(/\d{1,3}(?:,\d{3})+/g, digits => digits.replace(/,/g, '')));
+      const numbers = newsNumbersOf(text);
       if (wrongNumbers.some(number => numbers.includes(number))
         || issue === '한 문단이 너무 깁니다. 짧은 문단으로 나눠주세요.' && text.length > 240)
         return [{ sectionIndex, paragraphIndex, text, copied: [] }];

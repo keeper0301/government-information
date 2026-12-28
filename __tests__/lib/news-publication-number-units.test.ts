@@ -78,3 +78,25 @@ it.each([
     expect(makeCopyRepair(value, body, issue)).toBeNull();
   }
 });
+
+// 나이 범위는 양 끝이 같은 한 쌍이어야 합니다. 다른 조건의 숫자를 빌리지 않습니다.
+const ageSource = source + ' 신청 대상은 15~69세입니다. 별도 교육 대상은 18세부터 34세까지입니다.';
+it.each(['15~69세', '15세 ~ 69세', '15세부터 69세까지', '15~69세 대상', '15세부터 69세까지 대상', '18~34세'])('같은 연령 범위의 표기를 인정한다: %s', age => {
+  const value = { ...draft(), audience: `신청 대상은 ${age}입니다.` };
+  expect(newsDraftIssue(value, ageSource)).toBeNull();
+});
+
+it.each(['15~34세', '18세부터 69세까지', '69세부터 18세까지', '15세 이상', '15세부터 68세까지', '15~69세대', '15~69세 미만', '15세 이상 69세 미만'])(
+  '다른 조건의 나이 조합이나 잘못된 단위를 보류한다: %s', age => {
+    expect(newsDraftIssue({ ...draft(), audience: `대상은 ${age}입니다.` }, ageSource)).toContain('확인하지 못한 숫자');
+  });
+
+it('연령 범위가 같으면 금액만 고치고, 범위가 다르면 부분 수정을 중단한다', () => {
+  const value = { ...draft('5천만 원'), audience: '대상은 15세부터 69세까지입니다.' };
+  value.sections[1].paragraphs.push('별도 교육은 18~34세를 대상으로 합니다.');
+  const issue = newsDraftIssue(value, ageSource)!;
+  expect(issue).toContain('5천만원 → 5000만원');
+  expect(makeCopyRepair(value, ageSource, issue)?.targets.map(target => target.sectionIndex)).toEqual([0]);
+  value.sections[1].paragraphs[1] = '별도 교육은 15~34세를 대상으로 합니다.';
+  expect(makeCopyRepair(value, ageSource, issue)).toBeNull();
+});

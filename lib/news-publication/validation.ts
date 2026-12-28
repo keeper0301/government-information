@@ -33,7 +33,21 @@ export const validSourceQuote = (text: unknown): text is string => typeof text =
   && text.trim().length >= 5 && text.length <= 300 && /[가-힣]/.test(text) && !/[<>]/.test(text);
 
 // 긴 단위를 먼저 읽어 보험 세대와 천만 원 금액을 나이·단위 없는 숫자로 자르지 않습니다.
-export const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%|천만원|만원|억원|원|년|월|일|명|세대|세|개월)?/g;
+const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%|천만원|만원|억원|원|년|월|일|명|세대|세|개월)?/g;
+
+// 같은 숫자의 천 단위 쉼표만 지웁니다. 금액이나 단위 변환은 하지 않습니다.
+const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1,3}(?:,\d{3})+/g, value => value.replace(/,/g, ''));
+
+// 나이 범위 전체를 하나로 대조합니다. 다른 조건에서 가져온 두 숫자를 합치지 않습니다.
+export function newsNumbersOf(text: string): string[] {
+  const ranges: string[] = [];
+  const ageRange = /(?<![\d.,])(\d{1,3})\s*(?:세\s*부터\s*(\d{1,3})\s*세\s*까지|(?:세\s*)?~\s*(\d{1,3})\s*세(?!대))(?!\s*(?:미만|초과|이상|이하))/gu;
+  const remaining = text.replace(ageRange, (_, start: string, through: string | undefined, end: string) => {
+    ranges.push(start + '~' + (through ?? end) + '세');
+    return '|';
+  });
+  return [...(comparableNumber(remaining).match(newsNumberPattern) ?? []), ...ranges];
+}
 
 // 정확한 인용·숫자·분량을 먼저 검사하고 별도 사실 대조 결과도 요구합니다.
 export function newsDraftIssue(value: unknown, body: string, publishedAt?: string, recordSourceState?: (issue: string | null) => void,
@@ -124,17 +138,14 @@ export function newsDraftIssue(value: unknown, body: string, publishedAt?: strin
   if (prose.length < 300 || prose.length > 2600) return `설명 분량이 기준 밖입니다: ${prose.length}자.`;
   const countIssue = countNotationIssue(prose, source);
   if (countIssue) return countIssue;
-  // 같은 숫자의 천 단위 쉼표만 지웁니다. 금액이나 단위 변환은 하지 않습니다.
-  const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1,3}(?:,\d{3})+/g, value => value.replace(/,/g, ''));
-  const sourceNumbers = new Set(comparableNumber(source).match(newsNumberPattern) ?? []);
+  const sourceNumbers = new Set(newsNumbersOf(source));
   // 본문에 연도가 없어도 공식 기사 머리말에서 확인한 발표 연도는 근거입니다.
   // 다른 연도·금액·날짜를 함께 허용하지 않고 검증된 날짜의 연도만 추가합니다.
   if (publishedAt && /^\d{4}-\d{2}-\d{2}$/.test(publishedAt)
     && Number.isFinite(Date.parse(publishedAt)) && new Date(publishedAt).toISOString().slice(0, 10) === publishedAt)
     sourceNumbers.add(`${publishedAt.slice(0, 4)}년`);
   // 날짜 전체가 원문과 같을 때만 비교 표기를 맞추며, 월·일을 개별 허용하지 않습니다.
-  const numberProse = proseParts.map(text => comparableSourceDates(text, body)).join(' ');
-  const numbers = comparableNumber(numberProse).match(newsNumberPattern) ?? [];
+  const numbers = proseParts.flatMap(text => newsNumbersOf(comparableSourceDates(text, body)));
   const unsupported = numbers.filter(number => !sourceNumbers.has(number));
   if (unsupported.length) {
     // 단위가 빠졌거나 같은 금액의 원문 표기가 하나일 때만 수정 안내를 줍니다. 초안은 계속 보류합니다.
