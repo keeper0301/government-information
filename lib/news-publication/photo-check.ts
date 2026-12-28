@@ -2,11 +2,12 @@ import type { EditorialNews } from '@/lib/editorial-news-data';
 import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
 
 // 고정된 운영 호스트의 등록 자료사진만 확인합니다. 외부 주소나 리디렉션은 따라가지 않습니다.
-export async function checkNewsPhoto(article: EditorialNews) {
+type PhotoInput = Pick<EditorialNews, 'slug' | 'title' | 'photoPolicy'> & Partial<Pick<EditorialNews, 'answer'>>;
+export async function checkNewsPhoto(article: PhotoInput) {
   const photo = getEditorialNewsPhoto(article);
   if (!photo) return { status: 'held' as const, reason: '주제에 맞는 허가된 자료사진이 없습니다.' };
   const base = { url: photo.url, sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl };
-  const listArticle: EditorialNews = { ...article, sections: [] };
+  const listArticle = { ...article, sections: [] };
   if (!/^\/images\/news\/[a-z0-9-]+\.webp$/.test(photo.url)
     || getEditorialNewsPhoto(listArticle)?.url !== photo.url)
     return { ...base, status: 'held' as const, reason: '목록과 상세의 사진 경로가 일치하지 않습니다.' };
