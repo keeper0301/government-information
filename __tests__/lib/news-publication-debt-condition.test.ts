@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { debtConditionIssue } from '@/lib/news-publication/debt-condition';
 import { newsDraftIssue, type NewsDraft } from '@/lib/news-publication/validation';
 import { CONTENT_REVIEW_GUIDANCE, contentDepthIssue } from '@/lib/news-publication/content-depth';
 
@@ -93,6 +94,26 @@ it.each([
   '학자금 대출의 3개월 연체는 채무조정 기준이고 무료 상담의 전제는 아닙니다.',
 ])('조건을 부정하거나 상담만 신청하는 문장을 보존한다: %s', answer => {
   expect(newsDraftIssue({ ...draft, answer }, body)).toBeNull();
+});
+
+it.each([
+  '학자금 대출이 3개월 이상 연체되면 채무조정 대상이 되며, 한국장학재단과 연계한 일대일 신용 재무 상담을 받을 수 있다.',
+  '학자금 대출을 3개월 이상 연체하면 채무조정 대상입니다.',
+  '학자금 대출 3개월 연체 시 채무조정 대상이 됩니다.',
+  '학자금 대출 3개월 연체 시 채무조정 대상으로 확정됩니다.',
+  '학자금 대출 3개월 연체 시 채무조정 대상이 된다며 상담을 권했다.',
+  '학자금 대출 3개월 연체 시 채무조정 대상이 된다. 이후 별도로 신청한다.',
+])('원문의 가능성을 확정으로 바꾼 문장을 보류한다: %s', answer => {
+  expect(newsDraftIssue({ ...draft, answer }, body)).toContain('될 수');
+});
+
+it('원문이 확정한 경우와 확정을 부정하는 경우에는 보류하지 않는다', () => {
+  const claim = '학자금 대출을 3개월 이상 연체하면 채무조정 대상이 됩니다.';
+  expect(debtConditionIssue([claim], claim)).toBeNull();
+  expect(debtConditionIssue([claim], student)).toContain('될 수');
+  expect(debtConditionIssue(['학자금 대출을 3개월 연체하면 채무조정 대상으로 확정되는 것은 아닙니다.'], student)).toBeNull();
+  expect(debtConditionIssue(['학자금 대출을 3개월 연체해도 채무조정 대상이 된다는 뜻은 아닙니다.'], student)).toBeNull();
+  expect(debtConditionIssue(['학자금 대출을 3개월 연체하면 채무조정 대상이 될 수 있습니다.'], student)).toBeNull();
 });
 
 it('제목에 적힌 잘못된 조건도 보류한다', () => {

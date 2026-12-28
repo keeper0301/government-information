@@ -4,6 +4,8 @@ import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
 import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 const cases = [
+  ['148977310', "'국민취업지원제도'와 함께라면 든든한 취업 준비가 가능해요!", 'job-search'],
+  ['148977837', "'빚', 혼자 고민하지 마세요…'1375'로 전화하면 '빛'을 드려요", 'calculator'],
   ['148978630', '3개월 이상 빈 공적임대, 소득·자산 상관없이 무주택자도 입주 가능', 'housing-apartments'],
   ['148977958', '전국 26곳으로 넓어진 노동자 건강 안전망, 김포 현장에서 확인한 희망', 'blood-pressure'],
   ['148977959', '김포체력인증센터, 첨단 장비와 맞춤 처방으로 주민 건강 챙겨', 'hand-dynamometer'],
@@ -17,6 +19,23 @@ const cases = [
 ];
 
 describe('사진 부족으로 보류된 기사', () => {
+  it.each(['전통 장인이 빚어낸 도자기', '1375년의 기록'])('채무와 무관한 제목을 구분한다: %s', title => {
+    const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977837', title });
+    expect(photo?.url).not.toBe('/images/news/calculator.webp');
+  });
+  it.each([
+    ['148977310', '국민 취업 지원 제도와 구직촉진수당', 'Shixart1985', 'by/2.0'],
+    ['148977837', '1375 채무 상담 전화', 'Smorgasbord', 'by-sa/3.0'],
+  ])('%s의 출처를 밝히고 공식 사진 전용 조건을 지킨다', (id, title, author, license) => {
+    const article = { slug: 'policy-brief-' + id, title };
+    const photo = getEditorialNewsPhoto(article);
+    expect(photo?.author).toBe(author);
+    expect(photo?.licenseUrl).toContain('/licenses/' + license + '/');
+    expect(photo?.sourceUrl).toContain('commons.wikimedia.org/wiki/File:');
+    expect(getEditorialNewsPhoto({ ...article, photoPolicy: 'official-only' })).toBeNull();
+    expect(getEditorialNewsPhoto({ ...article, title: '가을 공연 일정' })).toBeNull();
+    expect(getEditorialNewsPhoto({ ...article, slug: 'other' })).toBeNull();
+  });
   it.each(cases)('%s에 허가된 주제 사진과 실제 파일을 연결한다', async (id, title, file) => {
     const photo = getEditorialNewsPhoto({ slug: `policy-brief-${id}`, title });
     expect(photo?.url).toBe(`/images/news/${file}.webp`);

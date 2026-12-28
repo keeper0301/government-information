@@ -9,6 +9,13 @@ const combined = /통합(?:채무)?조정|통합해조정|(?:한번에|함께|�
 const alone = /통신(?:비|요금|채무|료)(?:만|단독)/u;
 const denied = /(?:신청|조정).{0,12}(?:할수없|불가능|할수는없|되지않|안됩|불가|어렵|제외)/u;
 
+// 조정 가능성을 설명한 원문에만 적용하고 상담을 언급하지 않은 문장도 검사합니다.
+function assertsEligibility(sentence: string) {
+  if (!sentence.includes('학자금') || !overdue.test(sentence)) return false;
+  const definite = /채무조정대상(?:자)?(?:이|가|에|으로)?(?:확정)?(?:된다(?:며|고밝|$)|됩니다(?:만|$)|되며|되고|돼요$|이다$|입니다$|해당합니다$|해당한다$|확정$)/u;
+  return definite.test(sentence);
+}
+
 function confusesStudentCounseling(sentence: string) {
   if (!sentence.includes('학자금') || !overdue.test(sentence) || !sentence.includes('상담')) return false;
   // 연체 기간이 조정 절차에 붙어 있거나, 상담 전제라는 주장을 직접 부정하면 보존합니다.
@@ -45,13 +52,16 @@ function telecomIssue(parts: string[]) {
 
 export function debtConditionIssue(texts: string[], body: string): string | null {
   const source = sentences(body);
-  const student = source.some(part => /학자금대출.{0,12}(?<!\d)3개월이상연체.{0,12}채무조정대상/u.test(part))
-    && source.some(part => /학자금.{0,80}상담/u.test(part));
+  const adjustment = source.filter(part => /학자금대출.{0,12}(?<!\d)3개월이상연체.{0,12}채무조정대상/u.test(part));
+  const conditional = adjustment.some(part => /채무조정대상(?:자)?(?:이|가)?될수있/u.test(part));
+  const student = adjustment.length > 0 && source.some(part => /학자금.{0,80}상담/u.test(part));
   const telecom = source.some(part => /통신(?:비|요금|채무)만.{0,15}연체.{0,15}신청할수없/u.test(part))
     && source.some(part => /금융(?:기관)?채무와함께연체.{0,12}한해통합조정/u.test(part));
-  if (!student && !telecom) return null;
+  if (!conditional && !student && !telecom) return null;
   for (const text of texts) {
     const parts = sentences(text);
+    if (conditional && parts.some(assertsEligibility))
+      return '학자금 대출을 3개월 이상 연체하면 채무조정 대상이 될 수 있다고 설명하세요. 자격이 확정된 것으로 단정하지 마세요.';
     if (student && parts.some(confusesStudentCounseling))
       return '학자금 대출의 3개월 이상 연체는 채무조정 대상과 관련된 조건입니다. 무료 상담의 필수 조건처럼 쓰지 마세요.';
     const issue = telecom && telecomIssue(parts);
