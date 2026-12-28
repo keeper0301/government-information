@@ -47,27 +47,22 @@ async function run(jobLabel: string) {
       );
     }
 
-    // 키워드 뉴스 주제 분류 — RSS 수집 후 순차 실행. 실패해도 RSS 결과는 보존.
-    let topics: Awaited<ReturnType<typeof collectKoreaKrTopics>> | { error: string } = {
-      error: "not-run",
-    };
-    try {
-      topics = await collectKoreaKrTopics();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      topics = { error: msg };
-      await notifyCronFailure(`${jobLabel} - topic 분류 수집 실패`, msg);
+    // 일부 주제만 실패하면 확인한 기사 수를 유지하고 저장 장애와 구분합니다.
+    const topics = await collectKoreaKrTopics();
+    // 예약 호출의 응답을 따로 보관하지 않아도 건수를 대조할 수 있게 집계만 남깁니다.
+    const { breakdown, ...counts } = topics;
+    console.info("정책뉴스 수집 결과", { ...counts, parsedCategories: Object.keys(breakdown).length });
+    const status = topics.storageErrors ? 500 : !topics.fetched ? 502 : 200;
+    if (status !== 200) {
+      await notifyCronFailure(jobLabel, topics.issues.join(" / ")).catch(() => undefined);
     }
-
     return NextResponse.json({
-      timestamp: new Date().toISOString(),
-      rss,
-      topics,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "알 수 없는 오류";
-    await notifyCronFailure(jobLabel, msg);
-    return NextResponse.json({ error: "수집 실패", detail: msg }, { status: 500 });
+      timestamp: new Date().toISOString(), rss, topics,
+      status: status !== 200 ? "failed" : topics.errors ? "partial" : "success",
+    }, { status });
+  } catch {
+    await notifyCronFailure(jobLabel, "정책뉴스 수집 실행 실패").catch(() => undefined);
+    return NextResponse.json({ error: "수집 실패" }, { status: 500 });
   }
 }
 
