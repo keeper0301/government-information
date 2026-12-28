@@ -2,6 +2,15 @@ import type { EditorialNewsPhoto } from './editorial-news-images';
 
 // 원문 번호, 제목 조건, 설명, 크기, 촬영자, 허가 조건, 공용 저장소 원본 파일명 순서입니다.
 const sources: [string, RegExp, string, number, number, string, string, string][] = [
+  ['148977349', /자선\s*냄비|^(?=.*기부)(?=.*(?:연말|크리스마스|구세군))/, '미국 미시간주 구세군 자선냄비 · 2011년', 1200, 763,
+    'Dwight Burdette', 'by/3.0',
+    'Salvation_Army_red_kettle_at_supermarket_entrance_Ypsilanti_Michigan.JPG'],
+  ['148977736', /방송\s*대상|(?:방미통위|방송미디어통신위원회).*수상작/, '프랑스 방송용 카메라 · 2012년', 1200, 900,
+    'Nabukodinosaure', 'by-sa/4.0',
+    'Sony_HDC-1550_HDVS.JPG'],
+  ['148978611', /특수\s*외국어|몽골\s*문화\s*탐구/, '미국 매사추세츠주 학교의 스페인어 수업 · 2014년', 1200, 896,
+    'Neddy1234', 'by-sa/3.0',
+    'Spanish_class.jpg'],
   ['148977302', /사회연대경제|지역\s*소멸/, '고양 킨텍스 외관 · 2017년', 1200, 796,
     '뭘로할까', 'by-sa/4.0',
     '킨텍스.jpg'],

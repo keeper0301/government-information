@@ -101,6 +101,9 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   const december = decemberPhotos.get(article.slug);
   if (december) return december.topic.test(article.title) ? december.photo : null;
   // 기존 자료사진의 원작자와 허가 정보는 유지하고 기사별 설명만 구분합니다.
+  if (article.slug === 'policy-brief-148978646' && /중소기업/.test(article.title)
+    && /소득세/.test(article.title) && /감면/.test(article.title))
+    return { ...calculator, caption: calculator.caption + ' · 실제 세금 계산 내역이 아닙니다 · 크기·형식 변경' };
   if (article.slug === 'policy-brief-148978733' && /새도약\s*기금|연체\s*채권/.test(article.title))
     return { ...calculator, caption: calculator.caption + ' · 실제 채무자의 기록이 아닙니다 · 크기·형식 변경' };
   if (article.slug === 'policy-brief-148978735' && /잊힐\s*권리|자녀\s*사진/.test(article.title)) {
@@ -170,7 +173,8 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (/공산성/.test(article.title)) return NEWS_PLACE_PHOTOS.gongsanseong;
   if (/하이패스|고속도로.*할인|통행료/.test(article.title)) return NEWS_PLACE_PHOTOS.hipass;
   if (/백신|예방접종/.test(article.title)) return NEWS_TOPIC_PHOTOS.vaccination;
-  if (/우리말|한글|외래어|다듬은 말|국어/.test(article.title)) return NEWS_TOPIC_PHOTOS.language;
+  // 외국어·중국어·다국어 안의 '국어'는 한국어를 뜻하지 않습니다.
+  if (/우리말|한글|외래어|다듬은 말|한국어|(?:^|[^가-힣])국어/.test(article.title)) return NEWS_TOPIC_PHOTOS.language;
   if (/반려동물|반려견|유기견|동물보호|동물사랑/.test(article.title)) return NEWS_TOPIC_PHOTOS.animal;
   if (/청와대\s*사랑채/.test(article.title)) return NEWS_TOPIC_PHOTOS.exhibition;
   if (/농촌|농가|농업/.test(article.title)) return NEWS_TOPIC_PHOTOS.rural;
