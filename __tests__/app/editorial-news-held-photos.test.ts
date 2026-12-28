@@ -4,6 +4,9 @@ import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
 import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 const cases = [
+  ['148978630', '3개월 이상 빈 공적임대, 소득·자산 상관없이 무주택자도 입주 가능', 'housing-apartments'],
+  ['148977958', '전국 26곳으로 넓어진 노동자 건강 안전망, 김포 현장에서 확인한 희망', 'blood-pressure'],
+  ['148977959', '김포체력인증센터, 첨단 장비와 맞춤 처방으로 주민 건강 챙겨', 'hand-dynamometer'],
   ['148977311', "'우리 삶의 기록, 미래의 유산으로'展에서 만난 예비문화유산", 'palace-museum'],
   ['148977850', "생활공간에서 받는 의료서비스 전국 최초 의료집중형 장애인거주시설 '로뎀'", 'blood-pressure'],
   ['148974407', '창덕궁 성정각에서 만나는 왕세자의 하루', 'seongjeonggak'],
@@ -39,7 +42,22 @@ describe('사진 부족으로 보류된 기사', () => {
     expect(photo?.sourceUrl).toContain('Aneroid_Sphygmomanometer.jpg');
     expect(photo?.licenseUrl).toContain('/by-sa/4.0/');
   });
+  it('근로자 건강 자료사진에 다른 시설의 설명을 붙이지 않는다', () => {
+    const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977958', title: '김포 근로자 건강센터 개소' });
+    expect(photo?.caption).toContain('근로자건강센터');
+    expect(photo?.caption).not.toContain('로뎀');
+    expect(photo?.author).toBe('Confidence24');
+  });
+  it('악력계 사진의 출처와 사용 조건을 표시하고 실제 현장과 구분한다', () => {
+    const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977959', title: '체력 인증 센터에서 악력 측정' });
+    expect(photo?.author).toBe('Ashashyou');
+    expect(photo?.sourceUrl).toContain('File:Hand_dynamometer.jpg');
+    expect(photo?.licenseUrl).toContain('/publicdomain/zero/1.0/');
+    expect(photo?.caption).toContain('실제 장비가 아닙니다');
+  });
   it.each([
+    ['148978630', '자동차 임대 조건'], ['148977958', '김포 산책길'], ['148977959', '주민 건강 상담'],
+    ['148999995', '공적임대 입주'], ['148999996', '근로자건강센터'], ['148999997', '체력인증센터'],
     ['148977311','다른 지역 공예 전시'], ['148977850','로뎀 나무 이야기'],
     ['148999991','예비문화유산 사진전'], ['148999992','의료집중형 장애인거주시설 로뎀'],
   ])('기사 번호와 주제가 함께 일치해야 한다: %s', (id, title) => {
