@@ -29,7 +29,14 @@ const cases = [
   ['148978858', "중소조선사 경쟁력 강화…내년 선수금환급보증 1조 원 이상으로 확대", 'dec-148978858'],
 ];
 
-it.each(cases)('%s는 허가된 자료사진과 출처를 목록·상세에 제공한다', async (id, title, file) => {
+const additional = [
+  ['148977349', "딸랑딸랑, 연말을 알리는 종소리…기부로 따뜻한 크리스마스 보내요", 'dec-148977349'],
+  ['148977736', "내가 본 방송이 수상작으로! '2026 방송미디어통신위원회 방송대상'", 'dec-148977736'],
+  ['148978611', "'고교학점제로 몽골 문화 탐구'…특수외국어 학습 기회 넓힌다", 'dec-148978611'],
+  ['148978646', "중소기업 취업 청년, 5년 간 소득세 90% 감면…연 200만 원 한도", 'calculator'],
+];
+
+it.each([...cases, ...additional])('%s는 허가된 자료사진과 출처를 목록·상세에 제공한다', async (id, title, file) => {
   const article = { slug: 'policy-brief-' + id, title };
   const photo = getEditorialNewsPhoto(article);
   expect(photo?.url).toBe('/images/news/' + file + '.webp');
@@ -47,6 +54,24 @@ it.each(cases)('%s는 허가된 자료사진과 출처를 목록·상세에 제�
     expect(meta.width).toBe(size ? Number(size.slice(1)) : photo!.width);
     if (!size) expect(meta.height).toBe(photo!.height);
   }
+});
+
+it.each(['외국어 수업', '특수외국어 교육', '중국어 학습', '다국어 안내', '외국어와 영어'])('%s에 훈민정음을 붙이지 않는다', title => {
+  expect(getEditorialNewsPhoto({ slug: 'other', title })?.url).not.toBe('/images/news/hangul.webp');
+});
+
+it.each(['모두의 한국어 시스템 개편', '국어 교과 과정', '새 국어사전', '한글날 행사'])('%s의 한국어 자료사진을 유지한다', title => {
+  expect(getEditorialNewsPhoto({ slug: 'other', title })?.url).toBe('/images/news/hangul.webp');
+});
+
+it.each([
+  ['148977349', '구세군 자선냄비로 연말 나눔'],
+  ['148977736', '방미통위 방송 대상 수상작 발표'],
+  ['148978611', '몽골 문화 탐구 등 특수 외국어 교육'],
+  ['148978646', '소득세 감면받는 청년, 중소기업 취업 요건은'],
+])('%s의 제목이 바뀌어도 핵심 주제를 확인한다', (id, title) => {
+  const file = additional.find(item => item[0] === id)![2];
+  expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url).toBe('/images/news/' + file + '.webp');
 });
 
 it('22개 기사에 서로 다른 자료사진을 제공한다', () => {
