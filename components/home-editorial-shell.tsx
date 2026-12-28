@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { HomeMemberLocal } from "@/components/home-member-local";
 import Link from "next/link";
 import { HomeTargetCards } from "@/components/home-target-cards";
 import { getGuides } from "@/lib/policy-guides";
@@ -22,6 +25,12 @@ export async function HomeEditorialShell() {
       </div>
     </section>
     <HomeLocalNoticeGuide />
+    {/* 일반 모드에서는 기존 맞춤 홈이 지역 추천을 담당합니다. */}
+    {ADSENSE_REVIEW_MODE && (
+      <Suspense fallback={null}>
+        <HomeMemberLocal />
+      </Suspense>
+    )}
     {guides}
     <HomePublishedNews />
     <section className="max-w-content mx-auto px-6 lg:px-10 py-12">
