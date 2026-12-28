@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readOfficialNews } from '@/lib/news-publication/source';
 
 afterEach(() => vi.unstubAllGlobals());
+const shortReason = '공식 기사 본문이 700자 미만입니다.';
 const title = '군 복무 청년 지원 개선방안';
 const url = 'https://www.korea.kr/news/policyNewsView.do?newsId=148972915';
 const body = '군 복무 청년의 의료비 부담을 완화하기 위한 개선방안이 발표됐습니다. '.repeat(30);
@@ -19,6 +20,22 @@ it('본문 정리에서 빠지던 부제와 사진 설명의 시행 예정일을
   expect(source.body).not.toContain('관련 없는 배너 설명');
   expect(source.body).not.toContain('사진주소');
 });
+it.each([636, 699, 700])('사진 설명과 부제를 제외한 본문 %i자로 판단한다', async length => {
+  const page = html('긴 사진 설명'.repeat(40)).replace(body, '가'.repeat(length));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(page)));
+  if (length < 700) await expect(readOfficialNews(url, title)).rejects.toThrow(shortReason);
+  else expect((await readOfficialNews(url, title)).body).toContain('긴 사진 설명');
+});
+
+it('접속 실패, 본문 누락, 제목과 날짜 오류는 분량 부족으로 처리하지 않는다', async () => {
+  const short = html().replace(body, '가'.repeat(636));
+  for (const response of [new Response('', { status: 503 }), new Response(html().replace(body, '')),
+    new Response(short.replace(title, '다른 기사')), new Response(short.replace('2026.10.06', '2026.02.30'))]) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+    await expect(readOfficialNews(url, title)).rejects.toThrow(/접속|제목|날짜|확인하지 못/);
+  }
+});
+
 it('본문이 같아도 시행 예정일이 바뀌면 원문 변경으로 판별한다', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(html()))
     .mockResolvedValueOnce(new Response(html('정부는 2027년 8월부터 도입할 예정이라고 발표했습니다.'))));
