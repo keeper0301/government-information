@@ -25,3 +25,11 @@ it('재작성 전 통과, 단계 누락, 사진 누락을 허용하지 않는다
   expect(listProof(article, audit, { ...photo, checks: photo.checks.slice(1) })).toBeNull();
   expect(matchesProof(article, null)).toBe(false);
 });
+
+it('기존 검수 기록만으로 소급 공개하지 않고 오탈자와 날짜 과장을 보류한다', async () => {
+  const { publicationIssue } = await import('@/lib/news-publication/list-proof');
+  for (const answer of ['행사이니다.', '원단일부터 지급합니다.', '오는 12월 23일 시작합니다.']) {
+    expect(publicationIssue({ ...article, sections: [], answer })).toBeTruthy();
+  }
+  expect(publicationIssue({ ...article, sections: [], answer: '2027년 1월부터 신청할 예정입니다.' })).toBeNull();
+});

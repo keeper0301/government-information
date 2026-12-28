@@ -198,3 +198,10 @@ it("공유 주소를 복구해도 자동 작성 기사는 검색에 제출하지
     expect(renderToStaticMarkup(await page.default(props))).toContain("검수 중");
   } finally { spy.mockRestore(); }
 });
+
+it('신규 발행 근거 조회 실패 시 상세 본문을 노출하지 않는다', async () => {
+  const slug = 'policy-brief-148999111';
+  const { canShowNews } = await import('@/lib/news-publication/approved-list');
+  const article = {...EDITORIAL_NEWS[0],slug,automaticPublication:{checkedAt:'2026-12-30',sourceHash:'검사'}};
+  expect(await canShowNews(article,slug)).toBe(false);
+});

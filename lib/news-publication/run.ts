@@ -1,4 +1,4 @@
-import { listProof } from './list-proof';
+import { listProof, publicationIssue, PUBLIC_REVIEW } from './list-proof';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { EditorialNews } from '@/lib/editorial-news-data';
 import { generateVerifiedNews } from './generate';
@@ -55,11 +55,14 @@ export async function runNewsPublication() {
           classification: classifyEditorialNews(draft.title, source.body),
         };
         // 관련 자료사진과 이용 조건을 확인하지 못하면 사진 없는 글을 공개하지 않습니다.
+        const issue = publicationIssue(article);
+        if (issue) throw new Error(issue);
         const photo = await checkNewsPhoto(article);
         completedEvidence.photoReview = photo;
         if (photo.status !== 'passed') throw new Error(photo.reason ?? '자료사진 검사에서 보류했습니다.');
         completedEvidence.listProof = listProof(article, draft.reviewAudit, photo);
         if (!completedEvidence.listProof) throw new Error('목록 반영에 필요한 본문 또는 사진 검수 기록이 부족합니다.');
+        completedEvidence.publicReview = PUBLIC_REVIEW;
         const saved = await admin.rpc('finish_editorial_news', { p_source_id: item.source_id, p_token: item.lease_token,
           p_article: article, p_hash: source.hash, p_evidence: completedEvidence, p_reason: null,
           p_title: item.title, p_url: item.source_url, p_updated_at: item.updated_at });

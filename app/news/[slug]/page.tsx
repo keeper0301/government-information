@@ -17,7 +17,7 @@ import { HiddenNewsNotice } from "./HiddenNewsNotice";
 import { AdminRestoreBanner } from "./AdminRestoreBanner";
 import { SEARCH_REVIEW_MODE } from "@/lib/search-review-mode";
 import { safeNewsThumbnailUrl } from "@/lib/news-thumbnail";
-import { matchesApprovedNews } from "@/lib/news-publication/approved-list";
+import { canShowNews } from "@/lib/news-publication/approved-list";
 import { loadPublishedNewsBySlug } from "@/lib/news-publication/feed";
 import { EDITORIAL_NEWS } from "@/lib/editorial-news-data";
 import { EditorialNewsDetail, UnreviewedNewsNotice } from "@/components/news/editorial-news-pages";
@@ -40,7 +40,7 @@ export default async function NewsDetailPage({ params }: Props) {
   if (!slug) notFound();
   const editorial = await loadPublishedNewsBySlug(slug);
   // 기존 공유 주소에서도 목록과 같은 원문 검수값을 확인합니다.
-  if (editorial?.automaticPublication && SEARCH_REVIEW_MODE && !matchesApprovedNews(editorial, slug))
+  if (editorial?.automaticPublication && SEARCH_REVIEW_MODE && !(await canShowNews(editorial, slug)))
     return <UnreviewedNewsNotice />;
   if (editorial) return <EditorialNewsDetail article={editorial} />;
   // 초안 본문은 숨기고, 기존 기사는 주소 존재 여부만 확인합니다.
