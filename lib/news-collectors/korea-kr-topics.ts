@@ -1,28 +1,7 @@
-// ============================================================
-// korea.kr "키워드 뉴스" 카테고리 수집 — 15개 주제 분류
-// ============================================================
-// customizedNewsList.do 페이지가 대상별(6) + 주제별(6) + 핫이슈(3) 총 15개
-// 카테고리로 뉴스를 분류해 제공. RSS 수집기 (korea-kr.ts) 와는 별개 경로 —
-// RSS 는 부처별(보건복지부·고용노동부 등) 분류라 사용자 관점의 "청년·대학생",
-// "소상공인 지원" 같은 주제 분류는 이 수집기에서 채워 넣음.
-//
-// 동작
-//   1) 15개 카테고리마다 `customizedNewsList.do?subPkgId={id}&keyType={KW}&pageIndex=1`
-//      GET 요청 → 서버 렌더링 HTML 응답 (카테고리당 약 30~127건, 페이지당 30건)
-//   2) HTML 에서 newsId·title·summary·thumbnail·published_at 파싱
-//   3) 기존 news_posts 에 upsert — slug 충돌 시 topic_categories 만 병합
-//      (같은 뉴스가 "청년·대학생" + "일자리" 에 동시 속하면 둘 다 배열에 추가)
-//
-// 공공누리 제1유형 라이선스 — korea.kr 자료는 출처표시 후 재배포 가능.
-// 썸네일은 재호스팅 금지라 URL 그대로 보존.
-// ============================================================
-
-import { createAdminClient } from "@/lib/supabase/admin";
+// 정책브리핑 목록에서 읽은 기사를 원문 번호별로 묶어 저장 단계에 넘깁니다.
 import { fetchWithTimeout } from "@/lib/collectors";
 import { cleanDescription } from "@/lib/utils";
-import { extractNewsKeywords } from "@/lib/news-keywords";
-import { extractBenefitTags } from "@/lib/tags/taxonomy";
-import { computeDedupeHash, loadRecentDedupeHashes, hasJaccardMatch } from "@/lib/news-dedupe";
+import { saveTopicNews } from "./korea-kr-topic-storage";
 
 type CategoryAxis = "target" | "topic" | "hot";
 
@@ -61,7 +40,7 @@ export const TOPIC_CATEGORIES: Category[] = [
 
 const BASE_URL = "https://www.korea.kr/news/customizedNewsList.do";
 
-type ParsedItem = {
+export type ParsedItem = {
   newsId: string;
   sourceUrl: string;
   title: string;
@@ -71,20 +50,6 @@ type ParsedItem = {
   publishedAt: string | null;
   ministry: string | null;
 };
-
-// 신규 뉴스 insert 시 title + source_id 를 합친 결정론적 slug 생성.
-// korea-kr.ts 의 deterministicSlug 과 동일 규칙 — 동일 뉴스가 두 수집기에
-// 의해 들어와도 같은 slug 생성 → upsert onConflict 로 병합.
-function deterministicSlug(title: string, sourceId: string): string {
-  const base = title
-    .toLowerCase()
-    .trim()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, 60);
-  return `${base}-${sourceId}`.slice(0, 120);
-}
 
 function absolutizeKoreaUrl(path: string): string {
   return new URL(path.replace(/&amp;/g, "&"), "https://www.korea.kr").href;
@@ -180,22 +145,7 @@ async function fetchCategory(cat: Category): Promise<ParsedItem[]> {
   return parseNewsList(html);
 }
 
-// 15개 카테고리 병렬 수집 → news_posts 에 신규 upsert + 기존 뉴스에 카테고리 병합.
-// 같은 newsId 가 여러 카테고리에 속하면 topic_categories 배열에 모두 추가.
-// slug 매칭은 source_id 기준 — RSS 수집기(korea-kr.ts)와 같은 newsId 체계.
-// slug 는 deterministicSlug 공통 규칙으로 생성해 RSS·topics 두 경로가 같은
-// 뉴스에 들어와도 중복 row 안 생김 (onConflict: slug).
-export async function collectKoreaKrTopics(): Promise<{
-  categories: number;
-  fetched: number;
-  inserted: number;
-  updated: number;
-  skippedDup: number;
-  skippedBatchDup: number;
-  errors: number;
-  breakdown: Record<string, number>;
-}> {
-  const supabase = createAdminClient();
+export async function collectKoreaKrTopics() {
   const runStartedAt = new Date().toISOString();
 
   const results = await Promise.allSettled(
@@ -227,153 +177,6 @@ export async function collectKoreaKrTopics(): Promise<{
       if (!newsIdToItem.has(it.newsId)) newsIdToItem.set(it.newsId, it);
     }
   }
-
-  const allIds = Array.from(newsIdToTopics.keys());
-  if (allIds.length === 0) {
-    await supabase.from("source_fetch_log").upsert(
-      {
-        source_code: "korea-kr-topics",
-        last_fetched_at: runStartedAt,
-        last_source_id: null,
-        last_published_at: null,
-        last_collected_count: 0,
-        last_error: errors > 0 ? `topic category errors=${errors}` : "parsed_zero_items",
-        updated_at: runStartedAt,
-      },
-      { onConflict: "source_code" },
-    );
-    return {
-      categories: TOPIC_CATEGORIES.length,
-      fetched: 0,
-      inserted: 0,
-      updated: 0,
-      skippedDup: 0,
-      skippedBatchDup: 0,
-      errors,
-      breakdown,
-    };
-  }
-
-  // 기존 row 조회 — 어떤 newsId 가 이미 DB 에 있는지 파악
-  const { data: existing } = await supabase
-    .from("news_posts")
-    .select("id, source_id, topic_categories")
-    .in("source_id", allIds);
-
-  const existingIds = new Set((existing ?? []).map((r) => r.source_id));
-  const newIds = allIds.filter((id) => !existingIds.has(id));
-
-  // 1) 기존 뉴스 — topic_categories 배열만 병합 업데이트
-  let updated = 0;
-  await Promise.all(
-    (existing ?? []).map(async (row) => {
-      const newSet = newsIdToTopics.get(row.source_id);
-      if (!newSet || newSet.size === 0) return;
-
-      const existingArr: string[] = Array.isArray(row.topic_categories)
-        ? row.topic_categories
-        : [];
-      const merged = Array.from(new Set([...existingArr, ...newSet])).sort();
-      const existingSorted = [...existingArr].sort();
-
-      if (
-        merged.length === existingSorted.length &&
-        merged.every((t, i) => t === existingSorted[i])
-      ) {
-        return; // 변경 없음 — updated_at 오염 방지
-      }
-
-      const { error } = await supabase
-        .from("news_posts")
-        .update({ topic_categories: merged })
-        .eq("id", row.id);
-
-      if (!error) updated++;
-    }),
-  );
-
-  // 2) 신규 뉴스 — news_posts 에 upsert. 주제 분류 수집기가 유일한 소스.
-  //    published_at 은 HTML 에 없어 now() fallback — 이후 RSS 가 같은 newsId 를
-  //    수집하면 slug 충돌로 ignoreDuplicates 되지만 RSS 가 더 정확한 published_at
-  //    을 가지므로 신규 수집 뉴스의 날짜 정확도는 아쉬운 면이 있음.
-  //    (korea.kr 키워드 뉴스 페이지는 카드 HTML 에 날짜 노출이 없음)
-  const nowIso = new Date().toISOString();
-  // Phase 5 — 7일 window dedupe_hash 1회 fetch (신규 row 후보 비교용)
-  const recentHashes = await loadRecentDedupeHashes(supabase);
-  const seenInBatch = new Set<string>();
-  let skippedDup = 0;
-  let skippedBatchDup = 0;
-
-  const payload = newIds
-    .map((id) => {
-      const item = newsIdToItem.get(id);
-      if (!item) return null;
-      const topics = Array.from(newsIdToTopics.get(id) ?? []).sort();
-      const textBlob = [item.title, item.body ?? ""].join(" ");
-      return {
-        source_code: "korea-kr-topics",
-        source_id: id,
-        source_url: item.sourceUrl,
-        category: "news",
-        ministry: item.ministry,
-        title: item.title,
-        summary: item.summary,
-        body: item.body,
-        thumbnail_url: item.thumbnailUrl,
-        slug: deterministicSlug(item.title, id),
-        benefit_tags: extractBenefitTags(textBlob),
-        keywords: extractNewsKeywords([item.title, item.body ?? ""]),
-        topic_categories: topics,
-        published_at: item.publishedAt ?? nowIso,
-        updated_at: nowIso,
-        dedupe_hash: computeDedupeHash(item.title),
-      };
-    })
-    .filter((v): v is NonNullable<typeof v> => v !== null)
-    .filter((p) => {
-      if (!p.dedupe_hash) return true;
-      if (seenInBatch.has(p.dedupe_hash)) {
-        skippedBatchDup++;
-        return false;
-      }
-      if (hasJaccardMatch(p.dedupe_hash, recentHashes)) {
-        skippedDup++;
-        return false;
-      }
-      seenInBatch.add(p.dedupe_hash);
-      return true;
-    });
-
-  let inserted = 0;
-  if (payload.length > 0) {
-    const { data: insertedRows, error } = await supabase
-      .from("news_posts")
-      .upsert(payload, { onConflict: "slug", ignoreDuplicates: true })
-      .select("id");
-    if (!error) inserted = insertedRows?.length ?? 0;
-  }
-
-  await supabase.from("source_fetch_log").upsert(
-    {
-      source_code: "korea-kr-topics",
-      last_fetched_at: runStartedAt,
-      last_source_id: allIds[0] ?? null,
-      last_published_at: null,
-      last_collected_count: allIds.length,
-      last_error: errors > 0 ? `topic category errors=${errors}` : null,
-      updated_at: runStartedAt,
-    },
-    { onConflict: "source_code" },
-  );
-
-  return {
-    categories: TOPIC_CATEGORIES.length,
-    fetched: allIds.length,
-    inserted,
-    updated,
-    skippedDup,
-    skippedBatchDup,
-    errors,
-    breakdown,
-  };
+  const saved = await saveTopicNews(newsIdToItem, newsIdToTopics, runStartedAt, errors);
+  return { categories: TOPIC_CATEGORIES.length, breakdown, ...saved };
 }
