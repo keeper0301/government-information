@@ -26,8 +26,10 @@ export async function readOfficialNews(url: string, expectedTitle: string): Prom
   const captions = $('.article_body figure figcaption, .view_cont figure figcaption')
     .map((_, element) => $(element).text().trim()).get();
   const body = [subtitle.text().trim(), mainBody, ...captions].filter(Boolean).join('\n');
-  if (!title || titleKey(title) !== titleKey(expectedTitle) || !mainBody || mainBody.length < 700 || !publishedAt
+  if (!title || titleKey(title) !== titleKey(expectedTitle) || !mainBody || !publishedAt
     || new Date(`${publishedAt}T00:00:00Z`).toISOString().slice(0, 10) !== publishedAt)
-    throw new Error('기사 제목이나 원문 분량을 확인하지 못했습니다.');
+    throw new Error('기사 제목, 날짜 또는 본문을 확인하지 못했습니다.');
+  // 제목과 날짜를 확인하고 본문을 읽은 경우에만 분량 보류를 구분합니다.
+  if (mainBody.length < 700) throw new Error('공식 기사 본문이 700자 미만입니다.');
   return { title, url, body, publishedAt, hash: createHash('sha256').update(normalizeSourceText(`${title}\n${publishedAt}\n${body}`)).digest('hex') };
 }
