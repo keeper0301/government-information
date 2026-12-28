@@ -1,3 +1,4 @@
+import { decemberPhotos } from './editorial-news-december-images';
 import { extraPhotos, communityPhoto } from './editorial-news-community-images';
 import type { EditorialNews } from "@/lib/editorial-news-data";
 import { NEWS_TOPIC_PHOTOS } from './editorial-news-topic-images';
@@ -86,6 +87,7 @@ export const EDITORIAL_NEWS_IMAGES: Record<string, EditorialNewsPhoto> = {
   'policy-brief-148973020': NEWS_TOPIC_PHOTOS.gyeongju,
 };
 export const EDITORIAL_PHOTO_URLS = [market.url, city.url, calculator.url, jobSearch.url, bloodPressure.url, handDynamometer.url,
+  ...Array.from(decemberPhotos.values(), entry => entry.photo.url),
   ...Object.values(extraPhotos).map(photo => photo.url),
   ...Object.values(NEWS_ADDITIONAL_PHOTOS).map(photo => photo.url),
   ...Object.values(NEWS_FAMILY_PHOTOS).map(photo => photo.url),
@@ -96,6 +98,17 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (EDITORIAL_NEWS_IMAGES[article.slug]) return EDITORIAL_NEWS_IMAGES[article.slug];
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
+  const december = decemberPhotos.get(article.slug);
+  if (december) return december.topic.test(article.title) ? december.photo : null;
+  // 기존 자료사진의 원작자와 허가 정보는 유지하고 기사별 설명만 구분합니다.
+  if (article.slug === 'policy-brief-148978733' && /새도약\s*기금|연체\s*채권/.test(article.title))
+    return { ...calculator, caption: calculator.caption + ' · 실제 채무자의 기록이 아닙니다 · 크기·형식 변경' };
+  if (article.slug === 'policy-brief-148978735' && /잊힐\s*권리|자녀\s*사진/.test(article.title)) {
+    const alt = '스마트폰 사용 모습 · 2018년 자료사진';
+    return { ...extraPhotos['mobile-chat'], alt, caption: alt + ' · 실제 삭제 요청 화면이 아닙니다 · 크기·형식 변경' };
+  }
+  if (article.slug === 'policy-brief-148978839' && /쇼핑몰/.test(article.title) && /취소|탈퇴/.test(article.title))
+    return { ...jobSearch, caption: '노트북 사용 모습 · 2026년 자료사진 · 실제 구매자가 아닙니다 · 크기·형식 변경' };
   // 재작성으로 제목이 달라져도 검토한 원문 번호와 주제가 함께 맞아야 합니다.
   if (article.slug === 'policy-brief-148978843' && /내일\s*배움\s*카드/.test(article.title)
     && /직업\s*훈련|(?:AI|인공지능)\s*훈련/i.test(article.title)) return jobSearch;
