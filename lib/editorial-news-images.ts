@@ -29,6 +29,15 @@ const city: EditorialNewsPhoto = {
   licenseName: "저작자 표시·동일조건 변경 허락 4.0",
   licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/deed.ko",
 };
+const bloodPressure: EditorialNewsPhoto = {
+  url: '/images/news/blood-pressure.webp', width: 1200, height: 1222,
+  alt: '팔에 감는 띠와 압력계가 달린 수동 혈압계 자료사진',
+  caption: '수동 혈압계 · 2026년 자료사진 · 로뎀에서 사용하는 장비를 촬영한 사진이 아닙니다 · 크기와 형식 변경',
+  author: 'Confidence24',
+  sourceUrl: 'https://commons.wikimedia.org/wiki/File:Aneroid_Sphygmomanometer.jpg',
+  licenseName: '저작자 표시·동일조건 변경 허락 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko',
+};
 const calculator: EditorialNewsPhoto = {
   url: "/images/news/calculator.webp", width: 1024, height: 765,
   alt: "계산기와 펜, 수학 메모 — 2011년 자료사진",
@@ -58,7 +67,7 @@ export const EDITORIAL_NEWS_IMAGES: Record<string, EditorialNewsPhoto> = {
   'policy-brief-148973216': NEWS_TOPIC_PHOTOS.education,
   'policy-brief-148973020': NEWS_TOPIC_PHOTOS.gyeongju,
 };
-export const EDITORIAL_PHOTO_URLS = [market.url, city.url, calculator.url,
+export const EDITORIAL_PHOTO_URLS = [market.url, city.url, calculator.url, bloodPressure.url,
   ...Object.values(extraPhotos).map(photo => photo.url),
   ...Object.values(NEWS_ADDITIONAL_PHOTOS).map(photo => photo.url),
   ...Object.values(NEWS_FAMILY_PHOTOS).map(photo => photo.url),
@@ -79,6 +88,12 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
     const school = extraPhotos['school-gate'];
     return { ...school, caption: school.caption + ' · 취재 학교와 무관합니다' };
   }
+  // 원문에서 확인한 전시 장소와 일상 건강 점검을 해당 두 기사에만 연결합니다.
+  if (article.slug === 'policy-brief-148977311' && /예비\s*문화\s*유산/.test(article.title))
+    return { ...NEWS_ADDITIONAL_PHOTOS.museum,
+      caption: '국립고궁박물관 입구 · 2024년 자료사진 · 전시 현장을 촬영한 사진이 아닙니다 · 크기와 형식 변경' };
+  if (article.slug === 'policy-brief-148977850' && /로뎀/.test(article.title)
+    && /의료|건강\s*관리|혈압|활력\s*징후/.test(article.title)) return bloodPressure;
   const community = communityPhoto(article.slug, article.title);
   if (community) return community;
   if (article.slug === 'policy-brief-148974407'

@@ -4,6 +4,8 @@ import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
 import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 const cases = [
+  ['148977311', "'우리 삶의 기록, 미래의 유산으로'展에서 만난 예비문화유산", 'palace-museum'],
+  ['148977850', "생활공간에서 받는 의료서비스 전국 최초 의료집중형 장애인거주시설 '로뎀'", 'blood-pressure'],
   ['148974407', '창덕궁 성정각에서 만나는 왕세자의 하루', 'seongjeonggak'],
   ['148974379', "전통공예품을 우리 집에! 'K-CRAFT, 일상이 되다'", 'korean-pottery'],
   ['148974473', "에스토니아의 신부 마이, '고결' 제1호 부부 됐다!", 'palace-museum'],
@@ -22,6 +24,26 @@ describe('사진 부족으로 보류된 기사', () => {
     for (const width of [480, 640]) {
       expect((await sharp(`public/images/news/${file}-${width}.webp`).metadata()).width).toBe(width);
     }
+  });
+  it('전시와 결혼식에 같은 박물관 사진을 쓰되 설명은 구분한다', () => {
+    const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977311', title: '예비 문화유산 사진전' });
+    expect(photo?.caption).toContain('국립고궁박물관');
+    expect(photo?.caption).not.toContain('결혼식');
+    expect(photo?.sourceUrl).toContain('National_Palace_Museum_of_Korea');
+    expect(getEditorialNewsPhoto({ slug: 'policy-brief-148974473', title: '고결' })?.caption).toContain('결혼식');
+  });
+  it('혈압계의 촬영자와 사용 조건을 밝히고 실제 시설 장비와 구분한다', () => {
+    const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977850', title: '로뎀의 의료 지원' });
+    expect(photo?.author).toBe('Confidence24');
+    expect(photo?.caption).toContain('로뎀');
+    expect(photo?.sourceUrl).toContain('Aneroid_Sphygmomanometer.jpg');
+    expect(photo?.licenseUrl).toContain('/by-sa/4.0/');
+  });
+  it.each([
+    ['148977311','다른 지역 공예 전시'], ['148977850','로뎀 나무 이야기'],
+    ['148999991','예비문화유산 사진전'], ['148999992','의료집중형 장애인거주시설 로뎀'],
+  ])('기사 번호와 주제가 함께 일치해야 한다: %s', (id, title) => {
+    expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })).toBeNull();
   });
   it.each(cases)('%s의 공식 사진 전용 조건을 유지한다', (id, title) => {
     expect(getEditorialNewsPhoto({ slug: `policy-brief-${id}`, title, photoPolicy: 'official-only' })).toBeNull();
