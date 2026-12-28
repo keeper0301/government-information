@@ -2,6 +2,7 @@
 import { fetchWithTimeout } from "@/lib/collectors";
 import { cleanDescription } from "@/lib/utils";
 import { saveTopicNews } from "./korea-kr-topic-storage";
+import { appendPolicyList } from "./korea-kr-policy-list";
 
 type CategoryAxis = "target" | "topic" | "hot";
 
@@ -59,9 +60,10 @@ function parseKoreaDate(text: string | null): string | null {
   if (!text) return null;
   const m = text.match(/(20\d{2})[.\/-](\d{1,2})[.\/-](\d{1,2})/);
   if (!m) return null;
-  return new Date(
-    Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0),
-  ).toISOString();
+  // 없는 날짜가 다음 달의 정상 기사로 바뀌는 것을 막습니다.
+  const day = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  const date = new Date(day + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(day) ? date.toISOString() : null;
 }
 
 // HTML 에서 뉴스 카드 리스트 파싱.
@@ -177,6 +179,8 @@ export async function collectKoreaKrTopics() {
       if (!newsIdToItem.has(it.newsId)) newsIdToItem.set(it.newsId, it);
     }
   }
-  const saved = await saveTopicNews(newsIdToItem, newsIdToTopics, runStartedAt, errors);
-  return { categories: TOPIC_CATEGORIES.length, breakdown, ...saved };
+  // 먼저 수집한 주제별 기사와 분류를 우선하고 전체 목록에서 빠진 번호만 보충합니다.
+  const policyList = await appendPolicyList(newsIdToItem, parseNewsList, runStartedAt);
+  const saved = await saveTopicNews(newsIdToItem, newsIdToTopics, runStartedAt, errors, policyList.failedPages);
+  return { categories: TOPIC_CATEGORIES.length, breakdown, policyList, ...saved };
 }

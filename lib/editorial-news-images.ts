@@ -97,6 +97,14 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
   // 재작성으로 제목이 달라져도 검토한 원문 번호와 주제가 함께 맞아야 합니다.
+  if (article.slug === 'policy-brief-148978843' && /내일\s*배움\s*카드/.test(article.title)
+    && /직업\s*훈련|(?:AI|인공지능)\s*훈련/i.test(article.title)) return jobSearch;
+  if (article.slug === 'policy-brief-148978853' && /공무원\s*(?:채용\s*)?시험/.test(article.title)
+    && /금속\s*탐지|부정\s*행위|통신\s*기기/.test(article.title)) {
+    const alt = '통신기기의 예시인 스마트폰 · 2018년 자료사진';
+    return { ...extraPhotos['mobile-chat'], alt,
+      caption: alt + ' · 실제 시험장이나 부정행위 장면이 아닙니다 · 크기와 형식 변경' };
+  }
   if (article.slug === 'policy-brief-148977310' && /국민\s*취업\s*지원\s*제도|구직\s*촉진\s*수당/.test(article.title))
     return jobSearch;
   if (article.slug === 'policy-brief-148977837'
