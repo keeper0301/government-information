@@ -4,13 +4,14 @@ import { HomeMemberLocal } from "@/components/home-member-local";
 import Link from "next/link";
 import { HomeTargetCards } from "@/components/home-target-cards";
 import { getGuides } from "@/lib/policy-guides";
-import { getPublishedNews } from "@/lib/editorial-news";
+import { publicNewsArticles } from "@/lib/news-publication/search";
+import type { EditorialNews } from "@/lib/editorial-news-data";
 import { EditorialNewsCards } from "@/components/news/editorial-news-pages";
 import { HomePolicyFinder } from "@/components/home-policy-finder";
 
 /** 로그인 없이 읽을 수 있는 홈에 실제 공개 판정을 통과한 안내만 추천합니다. */
 export async function HomeEditorialShell() {
-  const guides = await HomePublishedGuides();
+  const [guides, articles] = await Promise.all([HomePublishedGuides(), publicNewsArticles()]);
   return <>
     <section className="bg-blue-50 px-6 pt-[112px] pb-12 lg:px-10 lg:pt-36 lg:pb-16">
       <div className="max-w-content mx-auto">
@@ -32,7 +33,7 @@ export async function HomeEditorialShell() {
       </Suspense>
     )}
     {guides}
-    <HomePublishedNews />
+    <HomePublishedNews articles={articles} />
     <section className="max-w-content mx-auto px-6 lg:px-10 py-12">
       <h2 className="text-2xl font-bold mb-5">공식 기관에서 신청하는 순서</h2>
       <ol className="list-decimal pl-6 space-y-3 text-grey-700 leading-relaxed"><li>가이드로 준비할 질문과 자료를 정리합니다.</li><li>공식 공고에서 지역·회차·제외 대상·접수 상태를 확인합니다.</li><li>공고가 안내하는 신청처에서 제출하고 접수 결과를 보관합니다.</li></ol>
@@ -76,13 +77,12 @@ export async function HomePublishedGuides() {
   </>;
 }
 
-// 홈에는 운영자 검수를 통과한 뉴스만 올립니다. 자동 발행 글 목록으로 보내지 않습니다.
-function HomePublishedNews() {
-  const articles = getPublishedNews().filter((article) => !article.automaticPublication);
+// 전체 목록과 같은 순서로 검수된 기사만 소개합니다.
+function HomePublishedNews({ articles }: { articles: EditorialNews[] }) {
   if (!articles.length) return null;
   return <section className="max-w-content mx-auto px-6 lg:px-10 py-12" aria-labelledby="reviewed-news">
     <h2 id="reviewed-news" className="text-2xl font-bold mb-6">정책 변화, 무엇을 확인할까요?</h2>
     <EditorialNewsCards articles={articles.slice(0, 3)} />
-    {articles.length >= 3 && <Link href="/news" className="inline-block mt-6 text-blue-600 underline">정책뉴스 모두 보기 →</Link>}
+    <Link href="/news" className="inline-block mt-6 text-blue-600 underline">정책뉴스 모두 보기 →</Link>
   </section>;
 }

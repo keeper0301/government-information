@@ -1,3 +1,4 @@
+import { decemberCopy } from './december-corrections';
 import { getNewsSnapshot } from '@/lib/editorial-news';
 import type { EditorialNews } from '@/lib/editorial-news-data';
 
@@ -8,7 +9,9 @@ const reviewed: Record<string, string> = {
 };
 
 export function reviewedCopy(article: EditorialNews): EditorialNews | null {
-  if (!article || !Object.hasOwn(reviewed, article.slug) || getNewsSnapshot(article) !== reviewed[article.slug]) return null;
+  if (!article) return null;
+  if (!Object.hasOwn(reviewed, article.slug)) return decemberCopy(article);
+  if (getNewsSnapshot(article) !== reviewed[article.slug]) return null;
   if (article.slug === 'policy-brief-148977065') {
     return { ...article, sections: [...article.sections.slice(0, 2), {
       heading: '방문 시간과 현장 구매 전 확인할 점',
