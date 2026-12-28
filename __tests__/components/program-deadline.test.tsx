@@ -14,9 +14,9 @@ import { AlertStrip } from "@/components/alert-strip";
 function from(table: string) {
   const later = { ...row, id: "later", title: "다음 정책", apply_method: null };
   return {
-    count: 2,
+    count: table === "loan_programs" ? 2 : 0,
     data: table === "loan_programs" ? [row, later].map(item => ({
-      ...item, view_count: 10, created_at: "2026-12-12", benefit_tags: [],
+      ...item, region: "경상남도 밀양시", district: "밀양시", view_count: 10, created_at: "2026-12-12", benefit_tags: [],
     })) : [],
     select(fields: string) {
       if (fields !== "*" && fields !== "id") expect(fields).toContain("apply_method");
@@ -117,5 +117,6 @@ it("홈 지역 추천은 마감된 행을 제외한다", async () => {
     signals: { district: "밀양시", region: "경남" } as never,
   }));
   expect(html).toContain("다음 정책");
+  expect(html).toContain("1건");
   expect(html).not.toContain(row.title);
 });
