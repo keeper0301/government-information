@@ -11,7 +11,7 @@ vi.mock('@/lib/news-publication/reviewed-list', () => ({
 }));
 vi.mock('@/lib/editorial-news', async () => {
   const { EDITORIAL_NEWS } = await import('@/lib/editorial-news-data');
-  return { getNewsSnapshot: snapshot, getPublishedNews: () => [EDITORIAL_NEWS[0]] };
+  return { getNewsSnapshot: snapshot, getPublishedNewsReview: () => undefined, getPublishedNews: () => [EDITORIAL_NEWS[0]] };
 });
 
 describe('공개 뉴스 검색', () => {
@@ -48,4 +48,39 @@ it('원문 검수값이 일치하는 네 편만 목록에 추가하고 변조·�
   expect((await searchPublishedNews({})).allCount).toBe(1);
   articleRows.mockResolvedValue({error:true});
   expect((await searchPublishedNews({})).allCount).toBe(1);
+});
+
+it('12월 원본이 바뀌면 교정본을 사용하지 않는다', async () => {
+  const { reviewedCopy } = await import('@/lib/news-publication/reviewed-copy');
+  const article = {...EDITORIAL_NEWS[0], editorialCorrection: undefined, slug:'policy-brief-148976913', automaticPublication:{checkedAt:'2026-12-25',sourceHash:'검사'}};
+  snapshot.mockReturnValue('1775b933ce5fca4e10b43ac55aba6362b8e36d50badb2c322a1047bf72dd3941');
+  expect(reviewedCopy(article)?.classification?.benefits).toContain('문화');
+  snapshot.mockReturnValue('변경');
+  expect(reviewedCopy(article)).toBeNull();
+});
+
+it('청소년 디지털 안전에만 대화 자료사진을 연결하고 공식 사진 전용은 유지한다', async () => {
+  const { getEditorialNewsPhoto } = await import('@/lib/editorial-news-images');
+  const article = {slug:'policy-brief-148977158',title:'청소년 디지털 안전 포럼'};
+  expect(getEditorialNewsPhoto(article)?.url).toContain('mobile-chat');
+  expect(getEditorialNewsPhoto({...article,photoPolicy:'official-only'})).toBeNull();
+  expect(getEditorialNewsPhoto({...article,title:'청소년 진로 포럼'})).toBeNull();
+});
+
+it('같은 교정본만 목록과 상세에 허용하고 원본이나 잘못된 번호는 거절한다', async () => {
+  const { matchesApprovedNews } = await import('@/lib/news-publication/approved-list');
+  const article = {...EDITORIAL_NEWS[0], editorialCorrection: undefined, slug:'policy-brief-148976913',
+    automaticPublication:{checkedAt:'2026-12-25',sourceHash:'검사'}};
+  const data = [{source_id:'148976913',article}, {source_id:'148978503',article}];
+  articleRows.mockResolvedValue({data});
+  snapshot.mockImplementation(a => a.editorialCorrection
+    ? 'ef604536314a3fe13c7064b07a7b59d347b6c93ac9c933f6c7249d3a6d62d522'
+    : '1775b933ce5fca4e10b43ac55aba6362b8e36d50badb2c322a1047bf72dd3941');
+  const result = await searchPublishedNews({});
+  expect(result.allCount).toBe(2);
+  expect(result.articles[0].slug).toBe(article.slug);
+  expect(matchesApprovedNews(result.articles[0],article.slug)).toBe(true);
+  expect(matchesApprovedNews(article,article.slug)).toBe(false);
+  snapshot.mockReturnValue('교정 이후 변경');
+  expect((await searchPublishedNews({})).articles).toEqual([EDITORIAL_NEWS[0]]);
 });

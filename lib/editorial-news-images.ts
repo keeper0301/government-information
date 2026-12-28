@@ -69,6 +69,10 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (EDITORIAL_NEWS_IMAGES[article.slug]) return EDITORIAL_NEWS_IMAGES[article.slug];
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
+  if (/청소년/.test(article.title) && /디지털\s*안전|Digital\s*SAFE/i.test(article.title)) {
+    const alt = '스마트폰으로 대화하는 모습 · 2018년 자료사진';
+    return { ...extraPhotos['mobile-chat'], alt, caption: alt + ' · 실제 행사 사진이 아닙니다 · 크기와 형식 변경' };
+  }
   const community = communityPhoto(article.slug, article.title);
   if (community) return community;
   if (article.slug === 'policy-brief-148974407'
