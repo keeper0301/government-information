@@ -35,17 +35,20 @@ async function generateNews(source: OfficialNewsSource, audit: NewsReviewAudit, 
   const reportCore = collectReportCore(source.body, quotes);
   const sourceList = reportCore ? collectSourceList(source.body, quotes) : null;
   const fixedCases = reportCore && sourceList ? collectFixedCases(sourceFacts, quotes) : null;
-  const responseSchema = sourceListSchema(reportCore ? { ...newsDraftResponse, schema: { ...newsDraftResponse.schema,
-    properties: { ...newsDraftResponse.schema.properties, kind: { type: 'string', enum: ['report'] },
+  // 인용할 문장이 없는 사람은 제외하되 원문 사례 번호는 유지합니다.
+  const caseExamples = sourceFacts.cases.flatMap((person, caseIndex) => person.quoteIndexes.length ? [{ heading: `${person.name}의 경력과 직무 경험`,
+    paragraphs: ['이 사람의 원문 경력·관심 직무·현장 경험을 설명합니다.'], quoteIndex: person.quoteIndexes[0], caseIndex }] : []);
+  const caseIndexes = [-1, ...caseExamples.map(example => example.caseIndex)];
+  const draftResponse = newsDraftResponse(caseIndexes);
+  const responseSchema = sourceListSchema(reportCore ? { ...draftResponse, schema: { ...draftResponse.schema,
+    properties: { ...draftResponse.schema.properties, kind: { type: 'string', enum: ['report'] },
       ...Object.fromEntries(Object.entries(reportCore).map(([key, text]) => [key, { type: 'string', enum: [text] }])) } } }
-    : newsDraftResponse, sourceList);
+    : draftResponse, sourceList);
   const generalExamples = ['발표 내용과 현재 상태', reportCore ? '키피오의 해설: 경력과 직무의 비교 기준' : '독자가 활용할 정보', '대상과 후속 지원의 범위']
     .map((heading, quoteIndex) => ({ heading, paragraphs: ['원문으로 확인한 사실과 그 의미를 설명합니다.'], quoteIndex, caseIndex: -1 }));
-  const caseExamples = sourceFacts.cases.map((person, caseIndex) => ({ heading: `${person.name}의 경력과 직무 경험`,
-    paragraphs: ['이 사람의 원문 경력·관심 직무·현장 경험을 설명합니다.'], quoteIndex: person.quoteIndexes[0] ?? -1, caseIndex }));
   const exampleSections = caseExamples.length ? [...generalExamples.slice(0, Math.max(0, 6 - caseExamples.length)),
     ...caseExamples.slice(0, 6)] : generalExamples;
-  const analysisGuidance = sourceFacts.cases.length >= 2
+  const analysisGuidance = caseExamples.length >= 2
     ? '서로 다른 사례의 기존 경력과 관심 직무를 비교하여 독자가 직무를 판단할 구체적인 기준을 설명하세요.'
     : '원문에서 확인된 직무·활동을 바탕으로 독자가 선택을 판단할 기준을 설명하세요. 원문에 없는 참가 사례나 비교 대상을 만들지 마세요.';
   const prompt = `공식 정책 발표를 시민의 실제 판단에 도움이 되는 한국어 해설로 작성하세요.
@@ -60,7 +63,7 @@ async function generateNews(source: OfficialNewsSource, audit: NewsReviewAudit, 
 ${CONTENT_GENERATION_GUIDANCE}
 ${draftRules}
 선택 가능한 원문 근거: ${JSON.stringify(quotes.map((quote, quoteIndex) => ({ quoteIndex, quote })))}
-원문에서 별도로 정리한 사실: ${JSON.stringify(sourceFacts)}. cases 배열의 위치가 사례 번호입니다. periods의 기간 표현을 그대로 유지하고 대상은 audienceQuoteIndexes가 가리키는 실제 원문으로 확인하세요. 이 목록에 없는 사실도 원문 전체와 대조해야 합니다.
+원문에서 별도로 정리한 사실: ${JSON.stringify(sourceFacts)}. cases 배열의 원래 위치가 사례 번호입니다. caseIndex는 ${caseIndexes.join(', ')} 중에서만 고르세요. periods의 기간 표현을 그대로 유지하고 대상은 audienceQuoteIndexes가 가리키는 실제 원문으로 확인하세요. 이 목록에 없는 사실도 원문 전체와 대조해야 합니다.
 해설에서는 50자 이상 원문 복사 금지.
 아래는 구성 예시입니다. 각 사례는 서로 다른 부분으로 나누세요. 원문의 주요 변화나 필수 사례를 보존하는 데 필요한 부분을 최대 6개까지 작성하세요. 일반적인 확인 조언 때문에 핵심 내용을 삭제하지 말고 모두 보존할 수 없으면 보류하세요.
 최종 원문 대조: 답변과 본문에 쓴 기간 표현을 원문과 하나씩 대조하세요. 원문의 '월 중'은 그대로 '월 중'으로 쓰고, '한 달간·내내'로 바꾸지 마세요. 참여자 대상 안내만 있고 별도 배제 조건이 없다면 '참여자만·참여자에 한해'로 바꾸지 마세요. 일반 독자의 이용 가능 여부가 원문으로 확인되지 않을 때만 미확인으로 설명하세요.
@@ -79,7 +82,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
       maxTokens: copyRepair ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
       prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 이전 초안의 잘못된 표현을 그대로 옮기지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
-        + (attempt ? `\n${newsRetryGuidance(issue)}` : '') });
+        + (attempt ? `\n${newsRetryGuidance(issue, caseIndexes)}` : '') });
     const response = parseJSONResponse(raw);
     const repaired = plannedRepair ? applyPlannedRepair(value, response, plannedRepair) : copyRepair ? applyCopyRepair(value, response, copyRepair) : response;
     if (plannedRepair && !repaired) throw new NewsDraftError('예정 상태 수정 응답의 위치나 형식이 달라 보류했습니다.', { draft: value });

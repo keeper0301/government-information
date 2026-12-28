@@ -1,5 +1,9 @@
 // 알려진 실패의 수정 방향만 안내합니다. 원문 대조와 공개 기준은 완화하지 않습니다.
-export function newsRetryGuidance(reason: string) {
+export function newsRetryGuidance(reason: string, caseIndexes: number[] = [-1]) {
+  if (reason.includes('사례 번호') || reason.includes('해당 사람의 원문 근거 번호'))
+    return `허용 사례 번호: ${caseIndexes.join(', ')}. ` + (caseIndexes.length === 1
+      ? '연결할 사례 근거가 없으므로 모든 부분에 caseIndex=-1을 사용하세요. 원문에 없는 인물이나 사례를 만들지 마세요.'
+      : '일반 부분과 신청·변경형은 caseIndex=-1입니다. 행사형 사례는 해당 사람의 번호와 그 사람의 quoteIndexes에 있는 근거 번호를 함께 고르세요.');
   if (reason === explanationIssue)
     return '원문에서 확인되는 대상과 조건이 실제 선택에 미치는 차이를 구체적으로 해설하세요. 일반적인 준비 조언이나 단순 요약을 반복하지 말고 원문에 없는 사례·수치·자격은 만들지 마세요.';
   if (reason.includes('작성·개발 작업 지시'))
@@ -10,7 +14,7 @@ export function newsRetryGuidance(reason: string) {
 }
 
 export const explanationIssue = '자체 해설이 부족해 보류됐습니다.';
-export const newsDraftResponse = { name: 'policy_news_draft', schema: {
+export const newsDraftResponse = (caseIndexes: number[]) => ({ name: 'policy_news_draft', schema: {
   type: 'object', additionalProperties: false,
   required: ['skip', 'kind', 'title', 'question', 'answer', 'audience', 'sections'],
   properties: {
@@ -20,10 +24,10 @@ export const newsDraftResponse = { name: 'policy_news_draft', schema: {
       required: ['heading', 'paragraphs', 'quoteIndex', 'caseIndex'], properties: {
         heading: { type: 'string' }, paragraphs: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string' } },
         quoteIndex: { type: 'integer' },
-        caseIndex: { type: 'integer' },
+        caseIndex: { type: 'integer', enum: caseIndexes },
       } } },
   },
-} };
+} });
 
 // 초안과 재작성에서 동일한 기준을 사용합니다.
 export const draftRules = `먼저 기사 종류를 구분하세요: application=현재 신청 안내, change=제도 변경, report=행사·사례 소개.
