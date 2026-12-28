@@ -1,88 +1,64 @@
 import { koreanDay, programDeadline } from "@/lib/policy/application-deadline";
 import { OpenRecommendation } from "@/components/policy/program-deadline";
-// ============================================================
-// 홈 페이지 — 내 지역 정책 섹션 (Phase C UI 강화)
-// ============================================================
-// 사장님 spec — 거주지 (예: 전남 순천시) 정책을 별도 강조 섹션으로 노출.
-// district 정확 매칭 (welfare_programs/loan_programs.district = 사용자 district)
-// 정책만 카드 5건 + "전체 보기" link.
-//
-// district NULL 사용자 (광역만 설정 또는 빈 프로필) → 섹션 자체 숨김.
-// 사장님 (전남 순천) 47 welfare 매칭 → 즉시 노출 효과.
-// ============================================================
+import { REGION_ALIASES } from "@/lib/personalization/region-match";
+import { LOAN_EXCLUDED_FILTER, WELFARE_EXCLUDED_FILTER } from "@/lib/listing-sources";
+import { quarterlyDisplay, welfareEndFilter } from "@/lib/policy/quarterly-periods";
+import { verifiedClosure } from "@/lib/policy/verified-closure";
 
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import type { UserSignals } from "@/lib/personalization/types";
 import { RecommendLinkTracker } from "@/components/analytics/recommend-link-tracker";
 
-// 카드에 표시할 정책 1건 — 최소 정보만
-type LocalProgram = {
-  closesAt: number | null;
-  isClosed: boolean;
-  id: string;
-  title: string;
-  href: string;
-  source: string | null;
-  apply_end: string | null;
-  type: "welfare" | "loan";
-};
+// 시·군·구 이름만으로는 중구나 고성군의 관할을 알 수 없습니다.
+// 첫 행정구역을 확인해 경기도 광주시를 광주광역시로 해석하지 않습니다.
+function matchesProvince(value: string | null, region: string, district: string) {
+  const address = value?.trim();
+  if (!address || address.includes("전국")) return false;
+  const aliases = Object.hasOwn(REGION_ALIASES, region) ? REGION_ALIASES[region] : [region];
+  return aliases.some(alias => address === alias || address.startsWith(alias + district)
+    || (address.startsWith(alias) && /^\s/.test(address.slice(alias.length))));
+}
 
-async function loadLocalPrograms(
-  region: string,
-  district: string,
-  limit: number,
-): Promise<LocalProgram[]> {
+async function loadLocalPrograms(region: string, district: string) {
   const supabase = await createClient();
-  // 마감 안 지났거나 미설정인 정책만, district 정확 매칭.
-  // welfare + loan 동시 query.
   const today = koreanDay();
 
-  const [welfareRes, loanRes] = await Promise.all([
-    supabase
-      .from("welfare_programs")
-      .select("id, title, source, apply_end, apply_method")
+  async function read(type: "welfare" | "loan") {
+    const welfare = type === "welfare";
+    const query = supabase.from(welfare ? "welfare_programs" : "loan_programs")
+      .select("id,title,source,region,district,source_code,source_id,source_url,apply_start,apply_end,apply_method", { count: "exact" })
       .eq("district", district)
-      .or(`apply_end.gte.${today},apply_end.is.null`)
+      .not("source_code", "in", welfare ? WELFARE_EXCLUDED_FILTER : LOAN_EXCLUDED_FILTER)
+      .not("is_hidden", "is", true)
+      .is("duplicate_of_id", null)
+      .or(welfare ? welfareEndFilter(today) : `apply_end.gte.${today},apply_end.is.null`)
       .order("apply_end", { ascending: true, nullsFirst: false })
-      .limit(limit),
-    supabase
-      .from("loan_programs")
-      .select("id, title, source, apply_end, apply_method")
-      .eq("district", district)
-      .or(`apply_end.gte.${today},apply_end.is.null`)
-      .order("apply_end", { ascending: true, nullsFirst: false })
-      .limit(limit),
-  ]);
+      .order("id");
+    if (!welfare) query.not("title", "like", "[과거 상품]%");
 
-  const welfare: LocalProgram[] = (welfareRes.data ?? []).map((w) => ({
-    id: w.id,
-    title: w.title,
-    href: `/welfare/${w.id}`,
-    source: w.source,
-    apply_end: w.apply_end,
-    ...programDeadline(w),
-    type: "welfare",
-  }));
-  const loan: LocalProgram[] = (loanRes.data ?? []).map((l) => ({
-    id: l.id,
-    title: l.title,
-    href: `/loan/${l.id}`,
-    source: l.source,
-    apply_end: l.apply_end,
-    ...programDeadline(l),
-    type: "loan",
-  }));
+    // 지역과 마감 시각을 확인하기 전에 5건으로 자르면 정상 후보도 사라집니다.
+    const { data, error, count } = await query;
+    if (error || !data || (count != null && count !== data.length)) return null;
+    return data.flatMap(row => {
+      if (row.district !== district || !matchesProvince(row.region, region, district)) return [];
+      if (welfare && verifiedClosure(row.id, row.source_code, row.source_id)) return [];
+      const quarter = welfare ? quarterlyDisplay(row) : null;
+      const deadline = quarter?.deadline ?? programDeadline(row);
+      if (deadline.isClosed) return [];
+      return [{
+        id: row.id, title: row.title, source: row.source, type,
+        href: `/${type}/${row.id}`, closesAt: deadline.closesAt,
+        apply_end: deadline.endDate, period: quarter?.label,
+      }];
+    });
+  }
 
-  // 마감 임박순 정렬 (둘 다 같은 정렬 키 가짐)
-  return [...welfare, ...loan].filter(item => !item.isClosed)
-    .sort((a, b) => {
-      if (!a.apply_end && !b.apply_end) return 0;
-      if (!a.apply_end) return 1;
-      if (!b.apply_end) return -1;
-      return a.apply_end.localeCompare(b.apply_end);
-    })
-    .slice(0, limit);
+  const [welfare, loans] = await Promise.all([read("welfare"), read("loan")]);
+  // 조회가 일부만 끝났을 때 틀린 총건수를 표시하지 않습니다.
+  if (!welfare || !loans) return [];
+  return [...welfare, ...loans].sort((a, b) =>
+    (a.apply_end ?? "9999-12-31").localeCompare(b.apply_end ?? "9999-12-31"));
 }
 
 type Props = {
@@ -93,26 +69,10 @@ export async function HomeLocalRecommend({ signals }: Props) {
   // district 미설정 → 섹션 숨김 (다른 사용자 화면 영향 0)
   if (!signals.district || !signals.region) return null;
 
-  const programs = await loadLocalPrograms(signals.region, signals.district, 5);
-  // 매칭 0건 → 섹션 숨김 (빈 영역 noise 0)
-  if (programs.length === 0) return null;
-
-  // 전체 카운트 별도 query — "47건 중 5건 보기" 같은 안내용
-  const supabase = await createClient();
-  const today = koreanDay();
-  const [{ count: welfareCount }, { count: loanCount }] = await Promise.all([
-    supabase
-      .from("welfare_programs")
-      .select("id", { count: "exact", head: true })
-      .eq("district", signals.district)
-      .or(`apply_end.gte.${today},apply_end.is.null`),
-    supabase
-      .from("loan_programs")
-      .select("id", { count: "exact", head: true })
-      .eq("district", signals.district)
-      .or(`apply_end.gte.${today},apply_end.is.null`),
-  ]);
-  const totalCount = (welfareCount ?? 0) + (loanCount ?? 0);
+  const candidates = await loadLocalPrograms(signals.region, signals.district);
+  const totalCount = candidates.length;
+  if (!totalCount) return null;
+  const programs = candidates.slice(0, 5);
 
   return (
     <section className="rounded-2xl border border-blue-200 bg-blue-50/40 p-5 sm:p-6 shadow-lg">
@@ -154,7 +114,7 @@ export async function HomeLocalRecommend({ signals }: Props) {
                 <div className="text-[11px] text-grey-500 mt-0.5">
                   {p.type === "welfare" ? "복지" : "정책자금"}
                   {p.source ? ` · ${p.source}` : ""}
-                  {p.apply_end ? ` · 마감 ${p.apply_end}` : ""}
+                  {p.period ? ` · ${p.period}` : p.apply_end ? ` · 마감 ${p.apply_end}` : ""}
                 </div>
               </div>
               <span className="text-blue-600 text-sm whitespace-nowrap">→</span>
