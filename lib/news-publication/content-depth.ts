@@ -3,7 +3,26 @@ import { REPORTER_EXPERIENCE_GUIDANCE } from './reporter-experience';
 import { NUMBER_NOTATION_GUIDANCE } from './count-notation';
 
 // 분량 대신 기사별 실제 정보와 원문의 핵심 누락을 별도 판정합니다.
+const insufficient = '기사 고유의 구체적인 정보가 부족해 보류했습니다.';
+const awardGuide = '시상식 기사는 심사 방식과 수상작 해설을 서로 다른 부분으로 쓰세요. 원문에 있는 심사단의 역할과 평가 반영 비중의 변화를 설명하고, 수상작의 소재와 특징을 구체적으로 짚으세요. 단순 명단이나 장소 나열로 채우지 마세요.';
+
+// 자동으로 판정을 바꾸지 않고 근거가 있는 시상 기사에만 재작성 기회를 줍니다.
+export function awardRewrite(issue: string, title: string, body: string) {
+  return issue === insufficient && /방송대상|시상식/u.test(title) && /심사/u.test(body) && /수상/u.test(body)
+    ? awardGuide : null;
+}
+
+// 목차나 띄어쓰기만 바꿔 같은 본문으로 검수 결과를 다시 뽑는 일을 막습니다.
+export function awardRewriteIssue(previous: { rewrite: NewsDraft; reason: string } | undefined, current: NewsDraft) {
+  if (previous?.reason !== awardGuide) return null;
+  const prose = (draft: NewsDraft) => draft.sections.flatMap(section => section.paragraphs)
+    .join('').replace(/[\s\p{P}]/gu, '');
+  return prose(previous.rewrite) === prose(current) ? '시상식 재작성 후에도 본문이 그대로여서 보류했습니다.' : null;
+}
+
 export const CONTENT_GENERATION_GUIDANCE = `내용 충실도 작성 기준:
+${awardGuide}
+연말정산에서는 월세액 한도와 세액공제율을 구분하고 청약저축 납입 한도와 공제율, 배우자 요건을 구분하세요. 무주택 기간은 원문 시작일과 종료일을 유지하고 ‘1년 내내’로 줄이지 마세요. 연령의 이상·이하와 미만·초과를 바꾸지 마세요.
 ${NUMBER_NOTATION_GUIDANCE}
 ${REPORTER_EXPERIENCE_GUIDANCE}
 개막식·시상·공연·참여 예고는 개최했다·열렸다·수여되었다·참여했다로 바꾸지 마세요. 행사 주간의 시작과 개막식 날짜를 구분하고 원문의 예정 표현을 유지하세요.
@@ -22,6 +41,7 @@ ${REPORTER_EXPERIENCE_GUIDANCE} 이를 어기면 사실 확인과 본문 충실�
 검토·예정·완료를 문장별로 대조하세요. '확대 여부 검토'를 '더 많은 대상에게 확대될 전망'으로 바꾸거나 체결 예고를 '체결했다'로 바꾸면 불합격입니다. 발표일 이후라는 이유나 다른 문장의 예정 표시로 해당 단정을 허용하지 마세요.
 sections는 본문 번호를 키로 하는 객체입니다. "0", "1" 등 각 지정 칸에 해당 sectionIndex(0부터)의 판정을 정확히 한 번 기록하세요. 각 부분 안에서 0부터 세는 실제 본문 paragraphIndex(다른 검사 excerptIndex와 다름)와 15~240자의 구체적 reason을 제시하세요. 판정 예시를 복사하지 마세요.
 role=specific은 이 기사에 고유한 조건·차이·절차·공연·체험·사례 등의 설명입니다. role=context는 필요한 주의·시점·배경, role=generic은 일반 문의 조언·같은 설명 반복·정보 없는 분량 채우기입니다. '구체적입니다' 같은 평가 대신 실제 전달 정보를 reason에 쓰세요.
+시상식은 심사단의 역할과 평가 반영 방식의 변화를 근거로 설명한 부분과 수상작 자체의 특징을 설명한 부분을 독립적으로 평가하세요. 각각 구체적인 근거가 있으면 specific, 장소·일정·인원 나열은 context입니다.
 형식 예시의 role과 첫 문단 번호는 기본값이 아닙니다. 각 부분의 모든 문단을 읽고 가장 구체적인 문단을 고르세요. 상담과 신청 경로의 차이, 대상별 자격·예외, 변경 전후 기준을 원문에 맞게 설명했다면 specific입니다. 기관 소개나 숫자 나열만으로는 부족합니다.
 연체 기간이 어떤 절차에 적용되는지, 단독 신청 제외 등 제한이 빠졌는지 대조하세요. 다른 절차로 옮긴 조건은 사실 오류이며 중요한 제한 누락은 missingFacts에 기록하세요.
 다른 부분의 설명과 표현만 다르면 specific으로 세지 마세요. 최소 두 부분 및 본문의 절반 이상이 서로 다른 specific이어야 합니다. generic 부분 또는 중요한 누락 사실이 하나라도 있으면 보류합니다. 합격 표시로 누락·반복을 덮지 마세요.`;
@@ -60,5 +80,5 @@ export function contentDepthIssue(value: unknown, draft: NewsDraft): string | nu
     if (check.role === 'specific') specificParagraphs.add(paragraph.replace(/\s+/g, ' ').trim());
   }
   return specificParagraphs.size >= Math.max(2, Math.ceil(draft.sections.length / 2))
-    ? null : '기사 고유의 구체적인 정보가 부족해 보류했습니다.';
+    ? null : insufficient;
 }

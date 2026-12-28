@@ -42,8 +42,10 @@ const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1
 // 나이 범위 전체를 하나로 대조합니다. 다른 조건에서 가져온 두 숫자를 합치지 않습니다.
 export function newsNumbersOf(text: string): string[] {
   const ranges: string[] = [];
+  // ‘이상부터’와 ‘이하까지’가 함께 있을 때만 양끝을 포함한 범위로 묶습니다.
+  const inclusive = /(?<![\d.,])(\d{1,3})\s*세\s*이상\s*부터\s*(\d{1,3})\s*세\s*이하\s*까지(?!\s*(?:미만|초과|이상|이하))/gu;
   const ageRange = /(?<![\d.,])(\d{1,3})\s*(?:세\s*부터\s*(\d{1,3})\s*세\s*까지|(?:세\s*)?~\s*(\d{1,3})\s*세(?!대))(?!\s*(?:미만|초과|이상|이하))/gu;
-  const remaining = text.replace(ageRange, (_, start: string, through: string | undefined, end: string) => {
+  const remaining = text.replace(inclusive, '$1~$2세').replace(ageRange, (_, start: string, through: string | undefined, end: string) => {
     ranges.push(start + '~' + (through ?? end) + '세');
     return '|';
   });

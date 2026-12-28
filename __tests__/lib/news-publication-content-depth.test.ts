@@ -60,13 +60,16 @@ it('응답 형식에서도 모든 본문 검사를 요구한다', () => {
   expect(Object.values(schema.properties.sections.properties).map(item => item.properties.paragraphIndex.enum)).toEqual([[0], [0], [0]]);
 });
 
-function prepare(contentDepth: unknown) {
-  const generated = { ...draft, sections: draft.sections.map(({ heading, paragraphs }, quoteIndex) => ({ heading, paragraphs, quoteIndex, caseIndex: -1 })) };
+function enqueue(contentDepth: unknown, input = draft) {
+  const generated = { ...input, sections: input.sections.map(({ heading, paragraphs }, quoteIndex) => ({ heading, paragraphs, quoteIndex, caseIndex: -1 })) };
   const quality = Object.fromEntries(['scope', 'timeliness', 'usefulness', 'clarity', 'nonRepetition', 'coverage'].map(key =>
     [key, { passed: true, reason: '학습 자료와 디지털 체험을 구분하고 관람 시간의 확인 범위를 설명했습니다.', excerptIndex: 1 }]));
   mock.call.mockResolvedValueOnce(JSON.stringify(generated)).mockResolvedValueOnce(JSON.stringify({ supported: true,
     originalValue: true, issues: [], quality, contentDepth,
     checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: Math.max(0, part - 1) })) }));
+}
+function prepare(contentDepth: unknown) {
+  enqueue(contentDepth);
   return generateVerifiedNews({ title: '한글 전시 안내', body: quotes.join(' '), hash: '원문식별값',
     publishedAt: '2026-10-06', url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148972999' });
 }
@@ -75,6 +78,63 @@ it('생성부터 별도 검수까지 통과하고 내용 판정도 반환한다'
   expect(mock.call).toHaveBeenCalledTimes(2);
   expect(mock.call.mock.calls[0][0].prompt).toContain('문화·여행·행사형');
   expect(mock.call.mock.calls[1][0].responseSchema.schema.required).toContain('contentDepth');
+});
+
+const awardSource = { title: '방송대상 시상식', hash: '원문식별값', publishedAt: '2026-10-06',
+  url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148977736',
+  body: '대상 수상작은 지역의 일상을 다룬 다큐멘터리입니다. 국민심사단의 본심 평가 반영 비율을 지난해보다 높였습니다. 시상식은 서울에서 열렸습니다.' };
+const awardDraft: NewsDraft = { kind: 'report', title: '방송대상 수상작과 국민심사단의 역할',
+  question: '방송대상에서 시청자의 평가는 어떻게 쓰였나요?', audience: '방송대상 결과에 관심 있는 시청자',
+  answer: '지역 주민의 삶을 보여 준 다큐멘터리가 대상을 받았습니다. 본심에서는 국민심사단의 평가가 이전보다 더 크게 반영됐습니다.',
+  sections: [
+    { heading: '대상을 받은 작품', paragraphs: ['지역에서 살아가는 사람들의 평범한 하루를 담은 작품이 대상으로 선정됐습니다. 다큐멘터리라는 형식으로 지역의 일상을 전한 방송입니다.'], quote: '' },
+    { heading: '본심과 국민의 평가', paragraphs: ['시청자가 참여한 국민심사단은 본심에서 작품을 평가했습니다. 지난해와 비교하면 이들의 평가가 결과에 미치는 비중이 더 커졌습니다.'], quote: '' },
+    { heading: '시상식이 열린 곳', paragraphs: ['시상식이 열린 도시는 서울입니다. 행사가 열린 곳과 수상한 다큐멘터리의 소재가 된 지역은 구분해서 볼 필요가 있습니다.'], quote: '' },
+  ] };
+function awardReview(sufficient: boolean) {
+  const review = depth();
+  review.sections[0].reason = '대상 다큐멘터리가 다룬 지역 주민의 일상을 설명합니다.';
+  review.sections[1].reason = '국민심사단의 본심 평가 비중 변화를 설명합니다.';
+  review.sections[1].role = sufficient ? 'specific' : 'context';
+  review.sections[2].reason = '시상식이 열린 도시를 소개한 배경 문단입니다.';
+  return review;
+}
+it('방송대상은 배경 판정을 자동 승격하지 않고 한 번 다시 쓴 뒤 사실과 내용까지 재검수한다', async () => {
+  const weak = structuredClone(awardDraft);
+  weak.sections[1].paragraphs = ['국민심사단이 참여한 방송대상 행사였습니다. 국민이 심사에 함께했다는 점도 이번 시상식의 배경으로 소개됐습니다.'];
+  enqueue(awardReview(false), weak);
+  enqueue(awardReview(true), awardDraft);
+  const result = await generateVerifiedNews(awardSource);
+  expect(result.sections[1].paragraphs).toEqual(awardDraft.sections[1].paragraphs);
+  expect(result.reviewAudit.events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ attempt: 1, stage: 'contentDepth', status: 'held' }),
+    { attempt: 2, stage: 'facts', status: 'passed' }, { attempt: 2, stage: 'contentDepth', status: 'passed' },
+  ]));
+  expect(mock.call.mock.calls[2][0].prompt).toContain('심사 방식');
+  expect(mock.call).toHaveBeenCalledTimes(4);
+});
+it('방송대상 재작성도 부족하면 세 번째 시도 없이 보류한다', async () => {
+  enqueue(awardReview(false), awardDraft);
+  const changed = structuredClone(awardDraft);
+  changed.sections[1].paragraphs[0] += ' 본심에서의 변화입니다.';
+  enqueue(awardReview(false), changed);
+  await expect(generateVerifiedNews(awardSource)).rejects.toThrow('구체적인 정보가 부족');
+  expect(mock.call).toHaveBeenCalledTimes(4);
+});
+it('제목과 띄어쓰기만 바꾼 재작성은 판정만 다시 받아 합격할 수 없다', async () => {
+  const unchanged = structuredClone(awardDraft);
+  unchanged.title = '방송대상 심사 방식과 수상작 소개';
+  unchanged.sections[1].paragraphs[0] += ' ';
+  enqueue(awardReview(false), awardDraft);
+  enqueue(awardReview(true), unchanged);
+  await expect(generateVerifiedNews(awardSource)).rejects.toThrow('본문이 그대로');
+  expect(mock.call).toHaveBeenCalledTimes(3);
+});
+it('시상식도 핵심 누락이 있으면 보류하고 다른 주제는 재작성 범위를 넓히지 않는다', async () => {
+  enqueue({ ...awardReview(false), missingFacts: ['수상작 누락'] }, awardDraft);
+  await expect(generateVerifiedNews(awardSource)).rejects.toThrow('누락');
+  await expect(prepare(awardReview(false))).rejects.toThrow('구체적인 정보가 부족');
+  expect(mock.call).toHaveBeenCalledTimes(4);
 });
 it.each([undefined, { ...depth(), missingFacts: ['원문의 체험 내용을 빠뜨렸습니다.'] }])
 ('기존 품질 검사가 전부 합격해도 내용 검사 누락·실패는 공개하지 않는다', async review => {

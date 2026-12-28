@@ -81,6 +81,34 @@ it.each([
 
 // 나이 범위는 양 끝이 같은 한 쌍이어야 합니다. 다른 조건의 숫자를 빌리지 않습니다.
 const ageSource = source + ' 신청 대상은 15~69세입니다. 별도 교육 대상은 18세부터 34세까지입니다.';
+const youthSource = source + ' 청년 근로자의 나이 요건은 만 15세 이상부터 34세 이하까지입니다.';
+it.each(['15세부터 34세까지', '15~34세', '15세 이상부터 34세 이하까지'])('양끝을 포함한 연령 범위를 대조한다: %s', age => {
+  expect(newsDraftIssue({ ...draft(), audience: '대상은 만 ' + age + '입니다.' }, youthSource)).toBeNull();
+});
+it.each(['15세 이상부터 34세 미만까지', '15세 초과부터 34세 이하까지', '15~35세', '15세 이상', '34세 이하'])('다른 범위는 보류한다: %s', age => {
+  expect(newsDraftIssue({ ...draft(), audience: '대상은 만 ' + age + '입니다.' }, youthSource)).toContain('숫자');
+});
+it('청약저축의 원문 기간만 복원하고 다른 공제와 다른 조건은 그대로 보류한다', async () => {
+  const { restoreSourcePeriod } = await import('@/lib/news-publication/source-period');
+  const original = '총급여 7000만 원 이하인 근로자가 1월 1일부터 12월 31일까지 계속 무주택인 세대주로서 본인 명의 주택청약종합저축에 납입했다면 납입액(연간 300만 원 한도)의 40%를 소득공제받는다.';
+  const text = '총급여 7000만 원 이하이면서 1년 내내 무주택을 유지한 세대주가 본인 이름으로 청약저축에 부은 금액의 40%를 공제해 줍니다.';
+  const input = { sections: [{ paragraphs: [text], quote: text }] };
+  expect(restoreSourcePeriod(input, original)).toEqual({ sections: [{ paragraphs: [text.replace('1년 내내', '1월 1일부터 12월 31일까지')], quote: text }] });
+  expect(input.sections[0].paragraphs[0]).toBe(text);
+  expect(restoreSourcePeriod(input, original + ' ' + original.replace('12월', '11월'))).toEqual(input);
+  const value = draft();
+  value.sections[0].paragraphs.push(text);
+  const body = source + ' ' + original;
+  expect(newsDraftIssue(value, body)).toContain('1년');
+  expect(newsDraftIssue(restoreSourcePeriod(value, body), body)).toBeNull();
+  for (const other of ['7000', '40%', '12월 31일', '계속', '본인 명의', '주택청약종합저축']) {
+    expect(restoreSourcePeriod(input, original.replace(other, '다른 조건'))).toEqual(input);
+  }
+  for (const other of ['1년', '청약저축', '세대주', '이하', '무주택', '40%']) {
+    const changed = { sections: [{ paragraphs: [text.replace(other, '다른 조건')] }] };
+    expect(restoreSourcePeriod(changed, original)).toEqual(changed);
+  }
+});
 it.each(['15~69세', '15세 ~ 69세', '15세부터 69세까지', '15~69세 대상', '15세부터 69세까지 대상', '18~34세'])('같은 연령 범위의 표기를 인정한다: %s', age => {
   const value = { ...draft(), audience: `신청 대상은 ${age}입니다.` };
   expect(newsDraftIssue(value, ageSource)).toBeNull();
