@@ -16,15 +16,19 @@ public final class PolicyWatchJob extends JobService {
     private static final String CHANNEL = "policy_changes";
     private volatile JobParameters active;
 
-    static SharedPreferences watches(Context context) {
-        return context.getSharedPreferences(CHANNEL, MODE_PRIVATE);
-    }
+    static SharedPreferences watches(Context context) { return context.getSharedPreferences(CHANNEL, MODE_PRIVATE); }
 
     static boolean enable(Context context, String link) {
         if (PolicyLinks.compareType(link) == null || !allowed(context)) return false;
         var store = watches(context);
         // 첫 성공 응답을 비교 기준으로 삼고 이전 요청과 구분합니다.
         store.edit().putString(link, UUID.randomUUID().toString()).apply();
+        if (ensure(context)) return true;
+        store.edit().remove(link).apply();
+        return false;
+    }
+
+    static boolean ensure(Context context) {
         try {
             var scheduler = context.getSystemService(JobScheduler.class);
             var service = new ComponentName(context, PolicyWatchJob.class);
@@ -32,7 +36,6 @@ public final class PolicyWatchJob extends JobService {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(12 * 3600000L)
                 .setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS) return true;
         } catch (RuntimeException ignored) { /* 예약 실패 시 선택 표시를 되돌립니다. */ }
-        store.edit().remove(link).apply();
         return false;
     }
 
@@ -41,7 +44,12 @@ public final class PolicyWatchJob extends JobService {
         if (!store.contains(link)) return;
         store.edit().remove(link).apply();
         context.getSystemService(NotificationManager.class).cancel(link, JOB);
-        if (store.getAll().isEmpty()) context.getSystemService(JobScheduler.class).cancel(JOB);
+        stopIfUnused(context);
+    }
+
+    static void stopIfUnused(Context context) {
+        if (!QuarterlyReminder.enabled(context) && watches(context).getAll().isEmpty())
+            context.getSystemService(JobScheduler.class).cancel(JOB);
     }
 
     private static boolean allowed(Context context) {
@@ -53,14 +61,18 @@ public final class PolicyWatchJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters job) {
-        if (!allowed(this)) return false;
+        boolean changes = allowed(this);
+        String linkToCheck = QuarterlyReminder.owner(this);
+        String token = QuarterlyReminder.token(this);
+        if (!changes && token.isEmpty()) return false;
         active = job;
         Handler main = new Handler(Looper.getMainLooper());
+        var targets = QuarterlySchedule.targets(changes ? watches(this).getAll() : Collections.emptyMap(), linkToCheck);
         new Thread(() -> {
-            for (var item : watches(this).getAll().entrySet()) {
+            for (var item : targets.entrySet()) {
                 if (active != job) return;
-                String link = item.getKey();
-                if (PolicyLinks.compareType(link) == null || !(item.getValue() instanceof String before)) continue;
+                String link = item.getKey(), before = item.getValue();
+                if (PolicyLinks.compareType(link) == null) continue;
                 try {
                     long reservation = PolicyReminder.reservation(this, link);
                     String saved = details().getString(link, null);
@@ -68,12 +80,19 @@ public final class PolicyWatchJob extends JobService {
                     String after = data.getString("schedule") + ":" + data.getString("amount") + ":" + data.getString("conditions");
                     if (!after.matches("[a-f0-9]{64}(:[a-f0-9]{64}){2}")) continue;
                     main.post(() -> {
-                        if (!ReminderWindow.sameReservation(reservation, PolicyReminder.reservation(this, link))) return;
+                        if (active != job) return;
+                        if (link.equals(linkToCheck) && !token.isEmpty()) QuarterlyReminder.accept(this, link, token, data);
+                        if (before == null || !ReminderWindow.sameReservation(reservation, PolicyReminder.reservation(this, link))) return;
                         long cutoff = data.has("closesAt") && data.isNull("closesAt") ? 0 : data.optLong("closesAt", -1);
                         compare(job, link, before, after, saved, data.optString("deadline"), cutoff,
                             Boolean.TRUE.equals(data.opt("closed")) && data.has("deadline") && data.isNull("deadline"));
                     });
-                } catch (Exception ignored) { /* 통신 오류는 변경으로 안내하지 않습니다. */ }
+                } catch (FileNotFoundException missing) {
+                    if (link.equals(linkToCheck)) main.post(() -> {
+                        if (active == job && QuarterlySchedule.matches(token, QuarterlyReminder.token(this)))
+                            QuarterlyReminder.stop(this);
+                    });
+                } catch (Exception ignored) { /* 일시 통신 실패 시 예약과 비교값을 보존합니다. */ }
             }
             main.post(() -> {
                 if (active != job) return;
@@ -89,11 +108,9 @@ public final class PolicyWatchJob extends JobService {
         return false;
     }
 
-    private SharedPreferences details() {
-        return getSharedPreferences("policy_shelf_details", MODE_PRIVATE);
-    }
+    private SharedPreferences details() { return getSharedPreferences("policy_shelf_details", MODE_PRIVATE); }
 
-    private JSONObject fetch(String link) throws Exception {
+    static JSONObject fetch(String link) throws Exception {
         var url = Uri.parse(PolicyLinks.SITE + "/api/app-policy-updates/change").buildUpon()
             .appendQueryParameter("path", Uri.parse(link).getPath()).appendQueryParameter("includeTime", "1").build();
         var connection = (HttpsURLConnection) new java.net.URL(url.toString()).openConnection();
@@ -101,7 +118,9 @@ public final class PolicyWatchJob extends JobService {
         connection.setReadTimeout(6000);
         connection.setInstanceFollowRedirects(false);
         try {
-            if (connection.getResponseCode() != 200) throw new IOException();
+            int status = connection.getResponseCode();
+            if (status == 404 || status == 410) throw new FileNotFoundException();
+            if (status != 200) throw new IOException();
             try (var reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                 return new JSONObject(reader.readLine());
             }

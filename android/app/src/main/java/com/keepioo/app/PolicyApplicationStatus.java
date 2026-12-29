@@ -36,11 +36,48 @@ final class PolicyApplicationStatus {
                 write(editor, address, choice);
                 editor.apply();
                 if (!ApplicationStage.allowsReminder(choice)) PolicyReminder.cancel(context, address);
+                QuarterlyReminder.stageChanged(context, address, choice);
                 dialog.dismiss();
                 refresh.run();
             })
             .setNegativeButton("취소", null)
             .show();
+    }
+
+    // 분기 알림은 첫 접수의 마감 여부와 무관하게 선택할 수 있습니다.
+    static void quarterly(MainActivity activity, String link, java.util.function.Consumer<Runnable> ask, Runnable refresh) {
+        if (QuarterlyReminder.enabled(activity)) {
+            QuarterlyReminder.stop(activity);
+            refresh.run();
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle("포천 쌀 지원사업 분기 알림")
+            .setMessage("2027년 접수 시작일과 마감 전날 한국 시간 오전 9시에 알려드립니다. 절전 상태에서는 늦어질 수 있습니다. 신청 완료한 분기는 마감 알림을 생략합니다. 같은 사업의 두 주소에 함께 적용되며 공고 주소를 키피오에 보내 하루 두 번 정도 일정을 확인합니다.")
+            .setNegativeButton("취소", null)
+            .setPositiveButton("알림 켜기", (dialog, which) -> {
+                long request = QuarterlyReminder.selection.begin();
+                ask.accept(() -> enableQuarterly(activity, link, request, refresh));
+            }).show();
+    }
+
+    private static void enableQuarterly(MainActivity activity, String link, long request, Runnable refresh) {
+        if (!QuarterlyReminder.selection.current(request)) return;
+        Toast.makeText(activity, "접수 일정을 확인하고 있습니다.", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            JSONObject result;
+            try { result = PolicyWatchJob.fetch(link); }
+            catch (Exception error) { result = null; }
+            JSONObject data = result;
+            activity.runOnUiThread(() -> {
+                if (activity.isDestroyed() || activity.isFinishing() || QuarterlyReminder.enabled(activity)
+                    || !QuarterlyReminder.selection.current(request)) return;
+                String message = data == null ? "일정을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                    : QuarterlyReminder.accept(activity, link, "", data) ? "분기 알림을 켰습니다."
+                    : "예정된 접수 기간과 알림 권한을 확인해 주세요.";
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                refresh.run();
+            });
+        }).start();
     }
 
     static boolean closed(String address, JSONObject facts) {

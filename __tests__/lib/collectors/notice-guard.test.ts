@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import employment from "@/lib/collectors/employment";
 import bizinfo from "@/lib/collectors/bizinfo";
 import smes from "@/lib/collectors/smes";
+import { applicationCloseTime } from "@/lib/policy/application-deadline";
 import kinfa from "@/lib/collectors/kinfa";
 import { financeDuplicates, noticeGuard } from "@/lib/collectors/notice-guard";
 import { runOneCollector, type CollectedItem } from "@/lib/collectors";
@@ -50,6 +51,19 @@ it("기업마당 인력만 기존 기업마당 번호로 보완한다", async ()
   expect((await employment.fetch(opts).next()).value).toMatchObject({sourceCode:"bizinfo",sourceId:"2"});
 });
 
+it("전북 설명회는 원문과 일치할 때만 행사일과 별개로 접수 마감 시각을 보완한다", async () => {
+  const event = {eventInfoId:"EVEN_000000000070007",nttNm:"[전북] 2027년 중소기업 수출지원시책 설명회",
+    bizinfoUrl:"/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=EVEN_000000000070007",
+    eventBeginEndDe:"20270112 ~ 20270112",rceptPd:"2026-12-24 ~ 2027-01-07",registDe:"20261224"};
+  const other = {...event,eventInfoId:"EVEN_123",bizinfoUrl:event.bizinfoUrl.replace(event.eventInfoId,"EVEN_123")};
+  vi.stubGlobal("fetch", async () => Response.json({jsonArray:[event,other,{...event,nttNm:"다른 행사"},
+    {...event,rceptPd:"2026-12-24 ~ 2027-01-08"},{...event,eventBeginEndDe:"20270113 ~ 20270113"},
+    {...event,bizinfoUrl:"/other?eventInfoId="+event.eventInfoId}]}));
+  const items = [];
+  for await (const item of smes.fetch(opts)) items.push(item);
+  expect(items.map(item => applicationCloseTime(item.applyEnd ?? null,item.applyMethod ?? null)))
+    .toEqual([Date.parse("2027-01-07T17:00:00+09:00"),null,null,null,null,null]);
+});
 it("행사 기간은 신청 기간으로 쓰지 않고 상대 주소를 복원한다", async () => {
   vi.stubGlobal("fetch", async () => Response.json({jsonArray:[{
     eventInfoId:"EVEN_123",nttNm:"실무교육",eventBeginEndDe:"20270202 ~ 20270203",
