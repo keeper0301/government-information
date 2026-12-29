@@ -14,7 +14,7 @@ export const choices: Record<string, string[]> = {
 };
 
 export type PolicyCard = Pick<WelfareProgram, "id" | "title" | "category" | "region" | "apply_end" |
-  "occupation_tags" | "age_tags" | "household_tags" | "household_target_tags" | "income_target_level"> & { target?: string | null; apply_start?: string | null };
+  "occupation_tags" | "age_tags" | "household_tags" | "household_target_tags" | "income_target_level"> & { closesAt?: number; target?: string | null; apply_start?: string | null };
 export type Preferences = Record<string, string>;
 
 export function cleanPreferences(input: unknown): Preferences {
@@ -36,6 +36,7 @@ const reviewedEvents = new Set([
 
 // 점수는 탐색 순서에만 사용합니다. 지원 자격이나 실제 수급 가능성은 판정하지 않습니다.
 export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: string) {
+  const now = Date.now();
   const patterns = selected.지역 ? getRegionMatchPatterns(selected.지역) : [];
   // 원본 카드를 바꾸지 않고 화면의 지역명과 추천 이유에도 같은 범위를 사용합니다.
   return cards.map(card => {
@@ -43,6 +44,7 @@ export function rankPolicies(cards: PolicyCard[], selected: Preferences, today: 
     return { ...card, region: "부산,대구,전남광주통합특별시,대전,울산,세종,강원,충북,충남,전북,경북,경남,제주" };
   }).filter(card => {
     if (card.apply_end && card.apply_end.slice(0, 10) < today) return false;
+    if (card.closesAt != null && now >= card.closesAt) return false;
     if (selected.분야 && selected.분야 !== card.category) return false;
     // 청년기업 등 사업자 공고는 연령만으로 개인 추천에 포함하지 않습니다.
     const business = businessOnly(card);

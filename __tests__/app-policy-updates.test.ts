@@ -107,3 +107,14 @@ it.each([
     id: sample.id, title: "[접수 시작] " + sample.title, created: Date.parse(sample.created_at),
   } : null);
 });
+
+it("접수가 끝난 신규 공고는 건너뛰고 다음 후보를 알린다", async () => {
+  const now = Date.parse("2026-12-15T17:00:00+09:00");
+  vi.useFakeTimers().setSystemTime(now);
+  try {
+    const first = {...sample, apply_end:"2026-12-15", closesAt:now, created_at:new Date(now - 1000).toISOString()};
+    const second = {...first, id:"11111111-1111-1111-1111-111111111111", closesAt:now + 1000, created_at:new Date(now - 2000).toISOString()};
+    vi.mocked(policyPool).mockResolvedValue({today:"2026-12-15", cards:[first, second]});
+    expect((await (await read()).json()).latest.id).toBe(second.id);
+  } finally { vi.useRealTimers(); }
+});

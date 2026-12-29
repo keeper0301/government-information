@@ -1,5 +1,7 @@
 "use server";
 
+import { applicationCloseTime } from "./policy/application-deadline";
+import { quarterlyPeriods } from "@/lib/policy/quarterly-periods";
 import { verifiedClosure } from "./policy/verified-closure";
 import { legacyPeriod } from "./app-policy-period";
 import { unstable_cache } from "next/cache";
@@ -9,18 +11,24 @@ import { WELFARE_EXCLUDED_FILTER } from "./listing-sources";
 import { cleanPreferences, type PolicyCard } from "./app-policy-match";
 
 type AlertDates = { published_at?: string | null; intakeVerified?: boolean };
-type Candidate = PolicyCard & AlertDates & { event_period?: string | null; source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
+type Candidate = PolicyCard & AlertDates & { source_url?: string | null; apply_method?: string | null; event_period?: string | null; source_id?: string | null; serv_id?: string | null; created_at: string; source_code: string; primary_period: string | null; period: string | null };
 
 // 이전 수집분은 신청 기간이 원자료에만 남아 있다. 기존 날짜나 별도 공고 조건은 덮어쓰지 않는다.
-function publicCard({ source_code, primary_period, period, ...card }: Candidate, latestOnly: boolean) {
+function publicCard(row: Candidate, latestOnly: boolean) {
+  const { apply_method, source_code, primary_period, period, ...card } = row;
   // 창업진흥원의 접수 전용 필드만 대체 근거로 인정합니다. 행사 기간은 사용하지 않습니다.
   if (!latestOnly) delete card.published_at;
   if (latestOnly && card.published_at === null && source_code === "kstartup") card.intakeVerified = true;
   delete card.event_period;
+  delete card.source_url;
   delete card.source_id;
   delete card.serv_id;
-  if (card.apply_start === null && card.apply_end === null)
-    return { ...card, ...legacyPeriod(source_code, primary_period, period) };
+  if (card.apply_start === null && card.apply_end === null) {
+    Object.assign(card, legacyPeriod(source_code, primary_period, period));
+  }
+  // 신청 방법 원문은 서버에 두고 확인한 마감 시각만 전달합니다.
+  const time = applicationCloseTime(card.apply_end, apply_method ?? null);
+  if (time !== null && !quarterlyPeriods(row.id, row)) card.closesAt = time;
   return card;
 }
 
@@ -41,7 +49,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   const client = createPublicClient();
   function baseQuery(scope: string) {
     let query = client.from("welfare_programs")
-      .select("id,title,target,category,region,apply_start,apply_end,created_at,published_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe,event_period:raw_payload->>eventBeginEndDe")
+      .select("id,title,target,category,region,apply_start,apply_end,apply_method,created_at,published_at,occupation_tags,age_tags,household_tags,household_target_tags,income_target_level,source_url,source_id,serv_id,source_code,primary_period:raw_payload->>reqstDt,period:raw_payload->>reqstBeginEndDe,event_period:raw_payload->>eventBeginEndDe")
       .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null)
       .or("apply_end.is.null,apply_end.gte." + today);
     if (latestOnly) {
@@ -96,7 +104,7 @@ const readPool = unstable_cache(async (region: string, category: string, today: 
   }
   return [...unique.values()]
     .map(card => publicCard(card, latestOnly)).filter(card => !card.apply_end || card.apply_end >= today);
-}, ["app-policy-pool-v11"], { revalidate: 300 });
+}, ["app-policy-pool-v12"], { revalidate: 300 });
 
 function firstAlertDay(today: string) {
   return new Date(Date.parse(today + "T00:00:00Z") - 6 * 86400000).toISOString().slice(0, 10);

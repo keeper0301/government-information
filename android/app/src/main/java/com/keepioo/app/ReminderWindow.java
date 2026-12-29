@@ -16,6 +16,20 @@ final class ReminderWindow {
             || (ApplicationStage.calendarDay(date) >= 0 && date.compareTo(today) < 0);
     }
 
+    // 한국 날짜가 같은 마감 시각만 사용합니다. 이전 회차 시각은 무시합니다.
+    static boolean validTime(String date, long cutoff) {
+        return cutoff > 0 && ApplicationStage.today(cutoff).equals(date);
+    }
+
+    // 명시적으로 비운 시각만 해제합니다. 구버전 응답과 잘못된 값은 기존 시각을 보존합니다.
+    static boolean replaceTime(String date, long current, long next) {
+        return next != current && (next == 0 || validTime(date, next));
+    }
+
+    static boolean timedOut(String date, long cutoff, long now) {
+        return now >= cutoff && validTime(date, cutoff);
+    }
+
     // 조회 중 새 예약이 생겼으면 이전 응답 대신 다음 정기 조회를 기다립니다.
     static boolean sameReservation(long requested, long current) {
         return requested == current;

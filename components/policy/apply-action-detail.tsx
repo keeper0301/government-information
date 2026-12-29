@@ -19,6 +19,7 @@ import {
 } from "@/lib/policy/apply-action-model";
 
 type Props = ApplyActionInput & {
+  appClosesAt?: number;
   programId: string;
   kind: "welfare" | "loan";
   sourcePage: string;
@@ -177,6 +178,7 @@ export function ApplyActionDetail(props: Props) {
     path: props.sourcePage,
     deadline: !props.isClosed && validEnd ? end : null,
     closed: props.isClosed,
+    ...(!props.isClosed && validEnd && props.appClosesAt != null && props.appClosesAt > 0 ? { closesAt: props.appClosesAt } : {}),
     documents: appDocuments(props.guide?.sections, props.requiredDocuments),
   };
   return (

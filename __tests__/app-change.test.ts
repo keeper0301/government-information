@@ -225,3 +225,21 @@ it.each([
   expect((await request("welfare", riceId)).status).toBe(404);
   result.mockReset();
 });
+
+it("같은 날의 명시된 마감 시각만 전달하고 기존 알림 비교값은 유지한다", async () => {
+  const row = { apply_end: "2027-01-07" };
+  result.mockResolvedValueOnce({data: row}).mockResolvedValueOnce({data: {...row,
+    apply_method: "온라인 신청. 신청 마감: 2027년 1월 7일 오후 5시."}});
+  const timed = () => request("welfare", "12345678-1234-1234-1234-123456789abc&includeTime=1");
+  const old = await (await timed()).json();
+  expect(old.closesAt).toBeNull();
+  expect(await (await timed()).json()).toEqual({...old, closesAt: Date.parse("2027-01-07T17:00:00+09:00")});
+  expect(select.mock.lastCall?.[0]).toContain("apply_method");
+});
+
+it("분기별 공고의 첫 마감 시각을 다른 회차에 적용하지 않는다", async () => {
+  result.mockResolvedValueOnce({data: {...riceMain, apply_method:"신청 마감: 2027년 3월 31일 오후 5시."}});
+  const data = await (await request("welfare", riceOld.duplicate_of_id + "&includeTime=1")).json();
+  expect(data).not.toHaveProperty("closesAt");
+  expect(data.quarterly).toBeDefined();
+});
