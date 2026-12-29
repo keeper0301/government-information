@@ -49,6 +49,12 @@ const collector: Collector = {
       const {start,end} = parsePeriod(event.rceptPd);
       const inconsistent = !!(end && publishedAt && end < publishedAt);
       const title = stripHtmlTags(event.nttNm);
+      // 전북 설명회 첨부 공고에서 확인한 접수 시각입니다. 일정이 바뀌면 다시 확인합니다.
+      const verified = !inconsistent && event.eventInfoId === "EVEN_000000000070007"
+        && detail.href === "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=EVEN_000000000070007"
+        && title === "[전북] 2027년 중소기업 수출지원시책 설명회"
+        && event.eventBeginEndDe === "20270112 ~ 20270112"
+        && event.rceptPd === "2026-12-24 ~ 2027-01-07";
       yield {
         table: "welfare", sourceCode: "smes", sourceId: event.eventInfoId,
         title, category: event.eventInfoTyNm || "행사",
@@ -56,6 +62,7 @@ const collector: Collector = {
         ...eventArea(title, event.areaNm, event.hashtags),
         benefitTags: extractBenefitTags(title), sourceUrl: detail.href, applyUrl: detail.href,
         publishedAt, applyStart: inconsistent ? null : start, applyEnd: inconsistent ? null : end,
+        applyMethod: verified ? "수출통합지원시스템(jbexport.or.kr)에서 신청합니다. 신청 마감: 2027년 1월 7일 오후 5시. 현장 참석은 선착순 약 100명이며, 온라인 참석은 모집 공고의 줌 링크를 확인하세요." : null,
         rawPayload: event,
       };
     }

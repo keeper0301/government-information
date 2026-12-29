@@ -1,15 +1,9 @@
 package com.keepioo.app;
 import android.Manifest;
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.*;
 import android.graphics.Color;
 import android.view.View;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.ArrayList;
@@ -61,6 +55,7 @@ final class SavedPolicyShelf {
             PolicyApplicationStatus.clear(details, address);
             PolicyWatchJob.disable(activity, address);
             PolicyReminder.cancel(activity, address);
+            QuarterlyReminder.removed(activity, address);
         } else saved.edit().putString(address, title == null || title.trim().isEmpty() ? address : title).apply();
         PolicyWidget.refresh(activity);
     }
@@ -118,25 +113,28 @@ final class SavedPolicyShelf {
             });
             JSONObject facts = facts(item.address());
             boolean closed = PolicyApplicationStatus.closed(item.address(), facts);
+            String period = QuarterlyReminder.period(activity, item.address());
             button(PolicyApplicationStatus.label(details, item.address()), () ->
                 PolicyApplicationStatus.choose(activity, details, item.address(), () -> refresh(item.address())));
             String deadline = facts.isNull("deadline") ? null : facts.optString("deadline", null);
             if (facts.optBoolean("unavailable")) text("공식 공고를 다시 확인해야 합니다.", 14);
-            else if (closed) text("신청 마감", 14);
+            else if (closed) text(period == null ? "신청 마감" : period, 14);
             else if (ApplicationStage.calendarDay(deadline) >= 0) button("마감 " + deadline + " · 달력에 추가", () -> PolicyApplicationStatus.calendar(activity, item, deadline));
             else text("신청 기간은 공식 공고에서 확인하세요.", 14);
             if (facts.optJSONArray("documents") != null && facts.optJSONArray("documents").length() > 0) {
                 button("준비 서류 확인", () -> PolicyFollow.checklist(activity, details, item.address(), facts.optJSONArray("documents")));
             }
             boolean pending = ApplicationStage.allowsReminder(PolicyApplicationStatus.selected(details, item.address()));
-            if (pending && closed) button("지난 공고 · 다음 모집 찾기", () -> PolicyFollow.search(activity, item.title(), open));
+            if (pending && closed && period == null) button("지난 공고 · 다음 모집 찾기", () -> PolicyFollow.search(activity, item.title(), open));
             if (PolicyLinks.compareType(item.address()) != null) {
                 boolean watching = PolicyWatchJob.watches(activity).contains(item.address());
                 button(watching ? "공고 변경 알림 끄기" : "공고 변경 알림 받기", () -> PolicyFollow.toggle(activity, item.address(), this::askPermission, this::refresh));
             }
+            if (QuarterlySchedule.supported(item.address())) button(QuarterlyReminder.enabled(activity) ? "분기 알림 끄기" : "다음 모집 알림 받기",
+                    () -> PolicyApplicationStatus.quarterly(activity, item.address(), this::askPermission, this::refresh));
             if (!pending || closed) continue;
             if (PolicyReminder.enabledDate(activity, item.address()) != null) {
-                button("마감 알림 끄기", () -> { PolicyReminder.cancel(activity, item.address()); refresh(); });
+                button("마감 알림 끄기", () -> { PolicyReminder.cancel(activity, item.address()); QuarterlyReminder.oneTimeChanged(activity, item.address()); refresh(); });
             } else if (!facts.optBoolean("unavailable") && PolicyReminder.schedulable(deadline)) {
                 button("마감 전날 알림 받기", () -> askPermission(() -> enableReminder(item, deadline)));
             }
@@ -174,6 +172,7 @@ final class SavedPolicyShelf {
         if (!contains(item.address()) || !ReminderWindow.canUseDate(deadline, latest.optString("deadline"), PolicyApplicationStatus.closed(item.address(), latest))
             || !PolicyReminder.schedule(activity, item.address(), deadline))
             Toast.makeText(activity, "알림 설정과 마감일을 확인해 주세요.", Toast.LENGTH_LONG).show();
+        else QuarterlyReminder.oneTimeChanged(activity, item.address());
         refresh();
     }
     private JSONObject facts(String address) {
