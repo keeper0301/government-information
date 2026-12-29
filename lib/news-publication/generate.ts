@@ -77,7 +77,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
   // 오류 위치만 한 번 바로잡고 동일한 전체 검사를 적용합니다.
   let attempt = previous ? 1 : 0;
   for (; attempt < 2; attempt++) {
-    audit.nextAttempt();
+    audit.nextAttempt(!attempt || fixedCases ? undefined : plannedRepair ? 'planned' : copyRepair ? 'copy' : 'full');
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
       maxTokens: copyRepair && !copyRepair.answer ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
       prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 핵심 답변과 본문 모두 원문의 조건과 수치를 보존하되, 문장 순서와 구조를 새로 구성하세요. 어미만 바꾸거나 원문을 50자 이상 이어 쓰지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
@@ -86,6 +86,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     const repaired = plannedRepair ? applyPlannedRepair(value, response, plannedRepair) : copyRepair ? applyCopyRepair(value, response, copyRepair) : response;
     if (plannedRepair && !repaired) throw new NewsDraftError('예정 상태 수정 응답의 위치나 형식이 달라 보류했습니다.', { draft: value });
     if (copyRepair && !repaired) throw new NewsDraftError(`문단 수정 보류: ${copyRepairIssue(value, response, copyRepair)}`, { draft: value });
+    audit.recordChanges(value, repaired);
     value = repaired;
     if (value && typeof value === 'object' && (value as { skip?: unknown }).skip === true)
       throw new NewsDraftError('독자가 활용할 핵심 정보가 부족해 보류했습니다.', { draft: value });
@@ -103,7 +104,6 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     plannedRepair = issue.startsWith('제목과 첫 답변에 시행 예정') || issue.startsWith('시행 예정인 혜택을') ? makePlannedRepair(value, source.body) : null;
     copyRepair = issue === '원문 문장을 길게 그대로 옮겼습니다.' || issue.startsWith('원문에서 확인하지 못한 숫자:') || (sourceList && issue === '한 문단이 너무 깁니다. 짧은 문단으로 나눠주세요.')
       ? makeCopyRepair(value, source.body, issue, source.publishedAt) : null;
-    // 복사가 공개 필드 경계에 걸치면 전체를 한 번 재작성하고 동일한 검사를 적용합니다.
   }
   if (!draft) throw new NewsDraftError(issue, { draft: value });
   if (fixedCases) { audit.start('caseClaims'); await reviewFixedClaims(draft, quotes); audit.pass('caseClaims'); }

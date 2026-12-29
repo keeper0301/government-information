@@ -25,15 +25,14 @@ it('최종 초안 검사에서도 원문 건수 범위를 확정값으로 바꾼
 });
 it('복사한 구절은 재작성 요청에만 넣고 공개 보류 이유에는 노출하지 않는다', async () => {
   const copied = '정부 발표는 청년 근로자를 대상으로 하는 상담과 신청 안내를 구분하여 제공하고 지원 확정 여부는 담당 기관이 별도로 판단한다고 설명했습니다.';
-  const invalid = { ...draft, sections: draft.sections.map((section, index) =>
-    index === 0 ? { ...section, paragraphs: [copied] } : section) };
-  mock.call.mockResolvedValueOnce(JSON.stringify(invalid))
-    .mockResolvedValueOnce(JSON.stringify({ edits: { paragraph_0: copied } }));
+  const invalid = { ...draft, sections: [{ ...draft.sections[0], paragraphs: [copied] }, ...draft.sections.slice(1)] };
+  mock.call.mockResolvedValueOnce(JSON.stringify(invalid)).mockResolvedValueOnce(JSON.stringify({ edits: { paragraph_0: copied } }));
   const outcome = generateVerifiedNews(source(`${quote} ${copied}`));
   await expect(outcome).rejects.toThrow(/^원문 문장을 길게 그대로 옮겼습니다\.$/);
   expect(mock.call).toHaveBeenCalledTimes(2);
-  const retry = mock.call.mock.calls[1][0].prompt as string;
-  expect(retry.split('수정할 오류: ')[1]).toContain(copied.slice(0, 50));
+  expect(mock.call.mock.calls[1][0].prompt.split('수정할 오류: ')[1]).toContain(copied.slice(0, 50));
+  await expect(outcome).rejects.toMatchObject({ evidence: { reviewAudit: { repairs: [
+    { attempt: 2, method: 'copy', changes: { answerChanged: false, changedParagraphs: 0 } }] } } });
 });
 it.each([1, 2])('답변과 문단 수정 후에도 자료 형식과 전체 검수를 유지한다: %i차', async attempt => {
   const answer = '청년 근로자가 신청 대상이더라도 개별 지급 여부는 기관에서 따로 결정하므로 결과를 확인해야 합니다.';
@@ -46,7 +45,8 @@ it.each([1, 2])('답변과 문단 수정 후에도 자료 형식과 전체 검�
       checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })) } : draft);
   });
   const result = await generateVerifiedNews(attempt === 1 ? source() : source([quote, answer, draft.sections[0].paragraphs[0]].join('\n')));
-  expect(result).toMatchObject({ answer: draft.answer, editorialReview: expect.anything() });
+  expect(result).toMatchObject({ answer: draft.answer, editorialReview: expect.anything(), reviewAudit: {
+    repairs: attempt === 1 ? [] : [{ attempt, method: 'copy', changes: { answerChanged: true, changedParagraphs: 1 } }] } });
   for (const stage of ['sourceState', 'facts', 'quality', 'contentDepth']) expect(result.reviewAudit.events).toContainEqual({ attempt, stage, status: 'passed' });
   expect(mock.call).toHaveBeenCalledTimes(attempt + 1);
 });
@@ -68,7 +68,7 @@ it('재작성해도 세 호출의 대기 시간 합계는 90초이며 사실 검
   mock.call.mockResolvedValueOnce(JSON.stringify({ ...draft, title: '제'.repeat(81) }))
     .mockResolvedValueOnce(JSON.stringify(draft)).mockResolvedValueOnce(JSON.stringify({ supported: true,
       originalValue: true, contentDepth: contentDepthFixture(3), quality: quality(), issues: [], checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })) }));
-  await generateVerifiedNews(source());
+  expect((await generateVerifiedNews(source())).reviewAudit.repairs[0].method).toBe('full');
   expect(mock.call.mock.calls.map(([input]) => input.timeoutMs)).toEqual([40000, 25000, 25000]);
   expect(mock.call.mock.calls[2][0].prompt).toContain('작성자와 분리된 정책 사실 검증 역할');
 });
