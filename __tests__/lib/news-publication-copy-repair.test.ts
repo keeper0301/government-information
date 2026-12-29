@@ -182,9 +182,17 @@ it.each(['해설 근거', '일반 요약'])('판정 후보에서 해설 근거�
   return choice === '해설 근거' ? expect(result).resolves.toHaveProperty('editorialReview')
     : expect(result).rejects.toThrow('별도 해설 본문으로 입증되지');
 });
-it('핵심 답변과 문단이 모두 복사됐으면 부분 수정 대신 전체 재작성한다', () => {
+it('답변과 문단을 한 번에 고치고 누락·수치 변경·다른 위치 수정은 막는다', () => {
   const answer = '감면 대상 중소기업에 취업한 청년은 취업한 날부터 5년 동안 연간 200만 원 한도에서 소득세의 90%를 감면받을 수 있다.';
   const input = { answer, sections: [{ paragraphs: [copied] }] };
-  expect(makeCopyRepair(input, answer + ' ' + copied)).toBeNull();
-  expect(makeCopyRepair({ ...input, answer: '별도 답변입니다.' }, copied)?.targets).toHaveLength(1);
+  const body = answer + ' ' + copied;
+  const plan = makeCopyRepair(input, body)!;
+  const edits = { answer: '청년의 감면율은 90%이고 기간은 5년이며 연간 상한은 200만 원입니다.', paragraph_0: replacement };
+  expect(applyCopyRepair(input, { edits }, plan)).toEqual({ answer: edits.answer, sections: [{ paragraphs: [replacement] }] });
+  for (const bad of [{ answer: edits.answer }, { paragraph_0: replacement }, { ...edits, answer: replacement },
+    { ...edits, answer: edits.answer.replace('90%', '80%') }, { ...edits, title: replacement }])
+    expect(applyCopyRepair(input, { edits: bad }, plan)).toBeNull();
+  expect(makeCopyRepair({ ...input, title: copied }, body)).toBeNull();
+  expect(applyCopyRepair(input, { edits }, makeCopyRepair(input, copied)!)).toBeNull();
+  expect(makeCopyRepair(input, answer)).toBeNull();
 });

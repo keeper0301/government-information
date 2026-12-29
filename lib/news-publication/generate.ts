@@ -63,7 +63,7 @@ ${CONTENT_GENERATION_GUIDANCE}
 ${draftRules}
 선택 가능한 원문 근거: ${JSON.stringify(quotes.map((quote, quoteIndex) => ({ quoteIndex, quote })))}
 원문에서 별도로 정리한 사실: ${JSON.stringify(sourceFacts)}. cases 배열의 원래 위치가 사례 번호입니다. caseIndex는 ${caseIndexes.join(', ')} 중에서만 고르세요. periods의 기간 표현을 그대로 유지하고 대상은 audienceQuoteIndexes가 가리키는 실제 원문으로 확인하세요. 이 목록에 없는 사실도 원문 전체와 대조해야 합니다.
-해설에서는 50자 이상 원문 복사 금지.
+핵심 답변과 해설 모두 원문을 50자 이상 연속 복사하지 마세요. 조건과 한도·비율은 보존하고 문장 구조를 바꾸세요.
 아래는 구성 예시입니다. 각 사례는 서로 다른 부분으로 나누세요. 원문의 주요 변화나 필수 사례를 보존하는 데 필요한 부분을 최대 6개까지 작성하세요. 일반적인 확인 조언 때문에 핵심 내용을 삭제하지 말고 모두 보존할 수 없으면 보류하세요.
 최종 원문 대조: 답변과 본문에 쓴 기간 표현을 원문과 하나씩 대조하세요. 원문의 '월 중'은 그대로 '월 중'으로 쓰고, '한 달간·내내'로 바꾸지 마세요. 참여자 대상 안내만 있고 별도 배제 조건이 없다면 '참여자만·참여자에 한해'로 바꾸지 마세요. 일반 독자의 이용 가능 여부가 원문으로 확인되지 않을 때만 미확인으로 설명하세요.
 참가 사례의 경력·경험·희망을 원문대로 보존하고 사례 번호를 다시 확인하세요. 가명·출처 표시는 코드가 붙이므로 작성 지시나 검수 설명을 기사에 넣지 마세요.
@@ -79,7 +79,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
   for (; attempt < 2; attempt++) {
     audit.nextAttempt();
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
-      maxTokens: copyRepair ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
+      maxTokens: copyRepair && !copyRepair.answer ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
       prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 핵심 답변과 본문 모두 원문의 조건과 수치를 보존하되, 문장 순서와 구조를 새로 구성하세요. 어미만 바꾸거나 원문을 50자 이상 이어 쓰지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
         + (attempt ? `\n${newsRetryGuidance(issue, caseIndexes)}` : '') });
     const response = parseJSONResponse(raw);
