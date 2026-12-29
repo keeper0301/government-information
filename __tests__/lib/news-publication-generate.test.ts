@@ -186,6 +186,7 @@ it('형식을 요구해도 근거 번호가 없는 응답은 기존 검사에서
 });
 it.each([
   [quote, [-1]],
+  ['현장에서 만난 참여자 김가을(44세, 김포 풍무동) 씨는 결과를 살폈다. 그는 "운동에 도움이 됐다."라고 말했다.', [-1, 0]],
   ['김하늘(30세, 가명)이 현장에서 상담했습니다. 이여름(28세, 가명)은 신청했습니다.', [-1, 0, 1]],
   ['김하늘(30세, 가명)' + '가'.repeat(300) + '. 이여름(28세, 가명)은 신청했습니다.', [-1, 1]],
 ] as const)('사례 근거가 있는 번호만 초안과 재시도에서 허용한다 %s', async (body, allowed) => {
@@ -193,8 +194,7 @@ it.each([
   mock.call.mockResolvedValue(JSON.stringify({ ...draft, kind: 'report', sections }));
   await expect(generateVerifiedNews(source(body))).rejects.toThrow('원문 사례 번호');
   expect(mock.call).toHaveBeenCalledTimes(2);
-  for (const [request] of mock.call.mock.calls) {
+  for (const [request] of mock.call.mock.calls)
     expect(request.responseSchema.schema.properties.sections.items.properties.caseIndex.enum).toEqual(allowed);
-  }
   expect(mock.call.mock.calls[1][0].prompt).toContain('허용 사례 번호: ' + allowed.join(', '));
 });

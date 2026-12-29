@@ -2,6 +2,7 @@ import { contentDepthFixture } from './news-content-depth-fixture';
 import { afterEach, expect, it, vi } from 'vitest';
 import { collectSourceFacts, prepareSourceDraft } from '@/lib/news-publication/source-facts';
 import { newsDraftIssue } from '@/lib/news-publication/validation';
+import { newsRetryGuidance } from '@/lib/news-publication/retry-guidance';
 const mock = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/lib/llm/text', () => ({ callLLM: mock.call, parseJSONResponse: JSON.parse }));
 import { generateVerifiedNews } from '@/lib/news-publication/generate';
@@ -14,6 +15,65 @@ const quotes = [
 ];
 const body = quotes.join('\n');
 const facts = collectSourceFacts(body, quotes);
+const interviewQuotes = [
+  '현장에서 만난 40대 여성 참여자 김가을(44세, 김포 풍무동) 씨는 결과지를 살폈다.',
+  '걷기 운동만 해왔다는 그는 "악력 수치를 확인했다."라고 소감을 전했다.',
+  '함께 센터를 찾은 또 다른 40대 여성 이봄(47 김포 사우동) 씨는 만족감을 드러냈다.',
+  '그는 "관절 상태에 맞는 운동 순서를 배웠다."라고 말했다.',
+  '센터에서는 체력을 측정한 뒤 상담을 진행했다.',
+];
+const interviews = collectSourceFacts(interviewQuotes.join('\n'), interviewQuotes);
+it('한 번의 인터뷰 재작성에서 개인정보와 원문 복사를 함께 점검하도록 요청한다', () => {
+  const guidance = newsRetryGuidance('인터뷰 참여자의 개인정보를 빼고 사례 번호와 발언 근거를 확인하세요.', [-1, 0, 1]);
+  expect(guidance).toContain('거주 동네');
+  expect(guidance).toContain('50자');
+});
+const visit = { kind: 'report', sections: [
+  { heading: '악력 측정 경험', caseIndex: 0, quoteIndex: 1, paragraphs: ['악력을 확인한 경험을 전했습니다.'] },
+  { heading: '운동 상담 경험', caseIndex: 1, quoteIndex: 3, paragraphs: ['관절에 맞는 운동 순서를 배웠습니다.'] },
+  { heading: '센터 이용 절차', caseIndex: -1, quoteIndex: 4, paragraphs: ['측정에 이어 상담을 진행합니다.'] },
+] };
+
+it('지역이 적힌 성인 참여자는 소개 직후의 발언에만 연결하고 개인정보를 붙이지 않는다', () => {
+  expect(interviews.cases.map(person => person.quoteIndexes)).toEqual([[1], [3]]);
+  const result = prepareSourceDraft(visit, interviews, interviewQuotes);
+  expect(result.issue).toBeNull();
+  expect(JSON.stringify([interviews, result.value])).not.toMatch(/김가을|이봄|44세|풍무동|사우동|가명/);
+  expect(JSON.stringify(result.value)).toContain('원문에서 소개한 첫 번째 참여자');
+});
+
+it.each(['김가을', '이 봄', '사우동', '44세', '47살'])('공개 문구에 참여자 정보가 남으면 보류한다: %s', text => {
+  expect(prepareSourceDraft({ ...visit, answer: text }, interviews, interviewQuotes).issue).toContain('개인정보');
+});
+
+it('다른 사람의 발언과 소개 문장을 근거로 선택하거나 한 사람을 누락하면 보류한다', () => {
+  for (const quoteIndex of [0, 3]) {
+    const sections = [{ ...visit.sections[0], quoteIndex }, ...visit.sections.slice(1)];
+    expect(prepareSourceDraft({ ...visit, sections }, interviews, interviewQuotes).issue).toContain('근거 번호');
+  }
+  const sections = visit.sections.map(part => ({ ...part, caseIndex: -1 }));
+  expect(prepareSourceDraft({ ...visit, sections }, interviews, interviewQuotes).issue).toContain('사례 번호');
+  const repeated = [...visit.sections, visit.sections[0]];
+  expect(prepareSourceDraft({ ...visit, sections: repeated }, interviews, interviewQuotes).issue).toContain('중복');
+});
+
+it('누락된 중간 문장·다른 화자·미성년자·중복 발언은 연결하지 않는다', () => {
+  const [intro, speech] = interviewQuotes;
+  for (const lines of [[intro, '다른 이야기.', speech], [intro, speech.replace('그는', '센터장은')],
+    [intro, speech.replace('걷기 운동만 해왔다는 그는', '최 씨는')], [intro, speech.replace('그는', '다른 사람이라는 그는')],
+    [intro.replace('44세', '17세'), speech], [intro, speech, speech], [intro, speech.replace('."라고', '.라고')]]) {
+    expect(collectSourceFacts(lines.join('\n'), lines.filter(text => text.length >= 10)).cases).toEqual([]);
+  }
+});
+
+it('성으로 발언자를 표시하면 성을 대조하고 공개 제목과 본문도 검사한다', () => {
+  const lines = interviewQuotes.map(text => text.replace('그는 "관절', '이 씨는 "관절'));
+  const people = collectSourceFacts(lines.join('\n'), lines);
+  expect(prepareSourceDraft(visit, people, lines).issue).toBeNull();
+  expect(prepareSourceDraft({ ...visit, title: '김가을 씨의 후기' }, people, lines).issue).toContain('개인정보');
+  const sections = visit.sections.map(part => ({ ...part, paragraphs: ['풍무동에 사는 참여자입니다.'] }));
+  expect(prepareSourceDraft({ ...visit, sections }, people, lines).issue).toContain('개인정보');
+});
 const draft = { kind: 'report', title: '경력을 관광 직무와 연결한 두 참가자의 사례와 후속 정보',
   question: '참가자들은 기존 경력을 어떻게 활용했고 후속 지원 대상은 누구인가요?',
   answer: '두 참가자는 영업과 병원 행정 경력을 관광 직무와 연결했습니다. 후속 채용 정보 연계는 행사 참여자를 대상으로 10월 중 안내됩니다.',
