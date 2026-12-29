@@ -5,7 +5,6 @@ const mock = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/lib/llm/text', () => ({ callLLM: mock.call, parseJSONResponse: JSON.parse }));
 import { generateVerifiedNews } from '@/lib/news-publication/generate';
 import { newsDraftIssue } from '@/lib/news-publication/validation';
-
 const quote = '청년 근로자가 신청할 수 있습니다.';
 const source = (body = quote, title = '공식 발표') => ({
   title, body, url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148972915', hash: '원문 식별값', publishedAt: '2026-10-06',
@@ -36,18 +35,20 @@ it('복사한 구절은 재작성 요청에만 넣고 공개 보류 이유에는
   const retry = mock.call.mock.calls[1][0].prompt as string;
   expect(retry.split('수정할 오류: ')[1]).toContain(copied.slice(0, 50));
 });
-it('별도 검사 요청에는 작성 도구가 요구하는 자료 형식 출력 지시를 명시한다', async () => {
-  // 실제 서버가 자료 형식 출력 지시를 빠뜨린 요청을 거절하는 조건을 재현합니다.
+it.each([1, 2])('답변과 문단 수정 후에도 자료 형식과 전체 검수를 유지한다: %i차', async attempt => {
+  const answer = '청년 근로자가 신청 대상이더라도 개별 지급 여부는 기관에서 따로 결정하므로 결과를 확인해야 합니다.';
+  if (attempt === 2) mock.call.mockResolvedValueOnce(JSON.stringify({ ...draft, answer }));
   mock.call.mockImplementation(async input => {
+    if (input.responseSchema?.name === 'policy_news_copy_repair') return JSON.stringify({ edits: {
+      answer: draft.answer, paragraph_0: '지원 대상이 청년 근로자라 해도 지급 여부는 달라질 수 있습니다. 본인이 신청할 수 있는지는 담당 기관이 발표한 자격 요건에 비추어 판단해야 합니다.' } });
     if (input.jsonMode && !/\bJSON\b/i.test(input.prompt)) throw new Error('검사 요청 형식 오류');
     return JSON.stringify(input.jsonMode ? { supported: true, originalValue: true, contentDepth: contentDepthFixture(3), quality: quality(), issues: [],
       checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })) } : draft);
   });
-  const result = await generateVerifiedNews(source());
-  expect(result).toHaveProperty('editorialReview');
-  for (const stage of ['sourceState', 'facts', 'quality', 'contentDepth'])
-    expect(result.reviewAudit.events).toContainEqual({ attempt: 1, stage, status: 'passed' });
-  expect(mock.call).toHaveBeenCalledTimes(2);
+  const result = await generateVerifiedNews(attempt === 1 ? source() : source([quote, answer, draft.sections[0].paragraphs[0]].join('\n')));
+  expect(result).toMatchObject({ answer: draft.answer, editorialReview: expect.anything() });
+  for (const stage of ['sourceState', 'facts', 'quality', 'contentDepth']) expect(result.reviewAudit.events).toContainEqual({ attempt, stage, status: 'passed' });
+  expect(mock.call).toHaveBeenCalledTimes(attempt + 1);
 });
 it('작성에 30초가 걸려도 시간 안에 응답하면 별도 검사를 거쳐 통과한다', async () => {
   vi.useFakeTimers();
