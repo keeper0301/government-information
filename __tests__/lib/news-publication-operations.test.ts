@@ -5,6 +5,9 @@ import { newsFollowupReasons, compareNewsSource } from '@/lib/news-publication/f
 import { newsRetryGuidance } from '@/lib/news-publication/retry-guidance';
 import type { EditorialNews } from '@/lib/editorial-news-data';
 import { classifyEditorialNews } from '@/lib/news-publication/classification';
+import { publicNewsArticles } from '@/lib/news-publication/search';
+
+vi.mock('@/lib/news-publication/search', () => ({ publicNewsArticles: vi.fn(async () => []) }));
 
 const article: EditorialNews = { slug: '검사용', title: '한복문화주간 행사', answer: '행사 예정 안내', checkedAt: '2026-10-20',
   question: '무엇을 확인하나요?', audience: '독자', sourceAgency: '공식 기관', sourceTitle: '공식 제목',
@@ -12,6 +15,33 @@ const article: EditorialNews = { slug: '검사용', title: '한복문화주간 �
   updatedAt: '2026-10-20', guideSlug: '',
   sections: [], classification: { benefits: ['문화'], regions: ['unclassified'] } };
 afterEach(() => vi.unstubAllGlobals());
+it('같은 사진을 쓰는 다른 공개 글만 기록하고 발행을 막지 않는다', async () => {
+  const candidate = { ...article, slug: 'policy-brief-148990001' };
+  const other = { ...article, slug: 'policy-brief-148990002', title: '한복 문화 행사' };
+  vi.mocked(publicNewsArticles).mockResolvedValueOnce([candidate, other, other,
+    { ...article, slug: 'another', title: '금융 안내' }]);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { headers: { 'content-type': 'image/webp' } })));
+  expect(await checkNewsPhoto(candidate)).toMatchObject({
+    status: 'passed', reason: null, duplicateSlugs: [other.slug],
+  });
+});
+it('중복 없음과 조회 실패를 구분하며 둘 다 정상 사진을 보류하지 않는다', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { headers: { 'content-type': 'image/webp' } })));
+  vi.mocked(publicNewsArticles).mockResolvedValueOnce([{ ...article, slug: 'policy-brief-148990003', title: '주택 공급' }])
+    .mockRejectedValueOnce(new Error('내부 오류')).mockResolvedValueOnce([]);
+  expect(await checkNewsPhoto(article)).toMatchObject({ status: 'passed', duplicateSlugs: [] });
+  for (let i = 0; i < 2; i++) expect(await checkNewsPhoto(article)).toMatchObject({ status: 'passed', duplicateSlugs: null });
+});
+it('목록 조회가 끝나지 않아도 2초 뒤 사진 검사 결과를 반환한다', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(publicNewsArticles).mockImplementationOnce(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { headers: { 'content-type': 'image/webp' } })));
+    const result = checkNewsPhoto(article);
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(await result).toMatchObject({ status: 'passed', duplicateSlugs: null });
+  } finally { vi.useRealTimers(); }
+});
 it('확인된 공통 장애만 중단 대상으로 삼고 원시 오류를 표시하지 않는다', () => {
   expect(sharedNewsFailure({ toolFailure: { kind: 'credit_exhausted' } })).toBe('credit_exhausted');
   expect(sharedNewsFailure({ toolFailure: { kind: 'rate_limited', httpStatus: 429 } })).toBe('rate_limited');

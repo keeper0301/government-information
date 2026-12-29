@@ -6,6 +6,9 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: mock.
 vi.mock('next/navigation', () => ({ redirect: () => { throw Error('로그인 필요'); } }));
 import Page from '@/app/admin/news/review/page';
 import { reviewLines } from '@/lib/news-publication/review-display';
+import { publicNewsArticles } from '@/lib/news-publication/search';
+import { EDITORIAL_NEWS } from '@/lib/editorial-news-data';
+vi.mock('@/lib/news-publication/search', () => ({ publicNewsArticles: vi.fn(async () => []) }));
 beforeEach(() => {
   vi.clearAllMocks();
   mock.auth.mockResolvedValue({ id: '관리자' });
@@ -38,6 +41,43 @@ it('관리자가 아니면 비공개 자료 조회 전에 차단한다', async (
   mock.auth.mockResolvedValue(null);
   await expect(Page()).rejects.toThrow('로그인 필요');
   expect(mock.from).not.toHaveBeenCalled();
+  expect(publicNewsArticles).not.toHaveBeenCalled();
+});
+it('최근 처리 기록 밖에 있는 공개 기사도 현재 사진을 비교해 두 기사로 연결한다', async () => {
+  mock.limit.mockResolvedValue({ data: [] });
+  vi.mocked(publicNewsArticles).mockResolvedValueOnce([
+    { ...EDITORIAL_NEWS[0], slug: 'policy-brief-148990001', title: '공공주택 공급 소식' },
+    { ...EDITORIAL_NEWS[0], slug: 'policy-brief-148990002', title: '공공임대 모집' },
+    { ...EDITORIAL_NEWS[0], slug: 'policy-brief-148990003', title: '한복 체험' },
+  ]);
+  const html = renderToStaticMarkup(await Page());
+  expect(html).toContain('중복 사진 교체 권장');
+  expect(html.match(/같은 사진 그룹/g)).toHaveLength(1);
+  for (const id of ['148990001', '148990002']) expect(html).toContain('href="/news/policy-brief-' + id + '"');
+  expect(html).not.toContain('/news/policy-brief-148990003');
+  expect(html).toContain('공공임대 모집');
+  expect(html).toContain('발행을 막지 않습니다');
+});
+it('보류 사유와 작성 전 중복 안내를 구분하고 비공개 기사로 연결하지 않는다', async () => {
+  mock.limit.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [] })
+    .mockResolvedValueOnce({ data: [{ status: 'held', source_id: '148990005', reason: '본문 부족',
+      preflight_duplicates: ['policy-brief-148990003', '비공개주소'] }] });
+  vi.mocked(publicNewsArticles).mockResolvedValueOnce([
+    { ...EDITORIAL_NEWS[0], slug: 'policy-brief-148990003', title: '한복 체험' },
+  ]);
+  const html = renderToStaticMarkup(await Page());
+  expect(html).toContain('작성 전 검사 당시 같은 사진을 쓴 기사');
+  expect(html).toContain('/news/policy-brief-148990003');
+  expect(html).not.toContain('비공개주소');
+  expect(html).toContain('보류 이유: 본문 부족');
+});
+it('사진 비교 실패를 중복 없음으로 표시하지 않고 검수 화면을 유지한다', async () => {
+  mock.limit.mockResolvedValue({ data: [] });
+  vi.mocked(publicNewsArticles).mockRejectedValueOnce(new Error('비공개 오류'));
+  const html = renderToStaticMarkup(await Page());
+  expect(html).toContain('사진 중복 여부를 확인하지 못했습니다');
+  expect(html).not.toContain('비공개 오류');
+  expect(html).toContain('최근 예약 실행');
 });
 it('이전 기록은 검사 통과로 표시하지 않고 보류 이유를 표시한다', async () => {
   mock.limit.mockResolvedValue({ data: [{ source_id: '148973397', status: 'held', reason: '원문에 없는 날짜', review_audit: null }] });
