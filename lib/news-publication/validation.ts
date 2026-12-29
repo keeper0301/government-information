@@ -42,10 +42,14 @@ const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1
 // 나이 범위 전체를 하나로 대조합니다. 다른 조건에서 가져온 두 숫자를 합치지 않습니다.
 export function newsNumbersOf(text: string): string[] {
   const ranges: string[] = [];
-  // ‘이상부터’와 ‘이하까지’가 함께 있을 때만 양끝을 포함한 범위로 묶습니다.
-  const inclusive = /(?<![\d.,])(\d{1,3})\s*세\s*이상\s*부터\s*(\d{1,3})\s*세\s*이하\s*까지(?!\s*(?:미만|초과|이상|이하))/gu;
-  const ageRange = /(?<![\d.,])(\d{1,3})\s*(?:세\s*부터\s*(\d{1,3})\s*세\s*까지|(?:세\s*)?~\s*(\d{1,3})\s*세(?!대))(?!\s*(?:미만|초과|이상|이하))/gu;
-  const remaining = text.replace(inclusive, '$1~$2세').replace(ageRange, (_, start: string, through: string | undefined, end: string) => {
+  // ‘이상’과 ‘이하’가 직접 연결된 경우만 묶습니다. 다른 대상이나 ‘또는’은 건너뛰지 않습니다.
+  const inclusive = /(?<![\d.,])(\d{1,3})\s*세\s*이상\s*(?:(?:부터|이고|,)\s*)?(?:만\s*)?(\d{1,3})\s*세\s*이하(?:\s*까지)?/gu;
+  const ageRange = /(?<![\d.,])(\d{1,3})\s*(?:세\s*부터\s*(?:만\s*)?(\d{1,3})\s*세\s*까지|(?:세\s*)?~\s*(\d{1,3})\s*세(?!대))(?!\s*(?:미만|초과|이상|이하))/gu;
+  const normalized = text.replace(inclusive, '$1~$2세');
+  const remaining = normalized.replace(ageRange, (match, start: string, through: string | undefined, end: string, offset: number) => {
+    // 범위 밖을 가리키거나 두 조건 중 하나만 요구하는 표현은 같은 범위로 인정하지 않습니다.
+    const after = normalized.slice(offset + match.length);
+    if (/^\s*(?:중\s*하나|(?:[이가]\s*)?아[니닌]|(?:[을를은는]\s*)?제외)/u.test(after)) return match;
     ranges.push(start + '~' + (through ?? end) + '세');
     return '|';
   });
