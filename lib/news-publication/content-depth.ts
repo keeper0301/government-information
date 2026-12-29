@@ -4,7 +4,7 @@ import { NUMBER_NOTATION_GUIDANCE } from './count-notation';
 
 // 분량 대신 기사별 실제 정보와 원문의 핵심 누락을 별도 판정합니다.
 const insufficient = '기사 고유의 구체적인 정보가 부족해 보류했습니다.';
-const awardGuide = '시상식 기사는 심사 방식과 수상작 해설을 서로 다른 부분으로 쓰세요. 원문에 있는 심사단의 역할과 평가 반영 비중의 변화를 설명하고, 수상작의 소재와 특징을 구체적으로 짚으세요. 단순 명단이나 장소 나열로 채우지 마세요.';
+const awardGuide = '시상식 기사는 심사 방식과 수상작 해설을 서로 다른 부분으로 쓰세요. 원문에 국민심사단의 전년·올해 비율이 명시되면 다른 심사 주체와 문단을 나누고 ‘국민심사단 반영 비율은 지난해 …%에서 올해 …%’처럼 두 수치를 모두 쓰세요. 심사단의 역할을 설명하고, 수상작의 소재와 특징을 구체적으로 짚으세요. 단순 명단이나 장소 나열로 채우지 마세요.';
 
 // 자동으로 판정을 바꾸지 않고 근거가 있는 시상 기사에만 재작성 기회를 줍니다.
 export function awardRewrite(issue: string, title: string, body: string) {
@@ -22,7 +22,7 @@ export function awardRewriteIssue(previous: { rewrite: NewsDraft; reason: string
 
 export const CONTENT_GENERATION_GUIDANCE = `내용 충실도 작성 기준:
 ${awardGuide}
-연말정산에서는 월세액 한도와 세액공제율을 구분하고 청약저축 납입 한도와 공제율, 배우자 요건을 구분하세요. 무주택 기간은 원문 시작일과 종료일을 유지하고 ‘1년 내내’로 줄이지 마세요. 연령의 이상·이하와 미만·초과를 바꾸지 마세요.
+연말정산에서는 월세액 한도와 세액공제율을 구분하고 청약저축 납입 한도와 공제율, 배우자 요건을 구분하세요. 청약저축 이름과 연간 납입 한도, 공제율은 한 문장에 함께 쓰세요. 무주택 기간은 원문 시작일과 종료일을 유지하고 ‘1년 내내’로 줄이지 마세요. 연령의 이상·이하와 미만·초과를 바꾸지 마세요.
 ${NUMBER_NOTATION_GUIDANCE}
 ${REPORTER_EXPERIENCE_GUIDANCE}
 개막식·시상·공연·참여 예고는 개최했다·열렸다·수여되었다·참여했다로 바꾸지 마세요. 행사 주간의 시작과 개막식 날짜를 구분하고 원문의 예정 표현을 유지하세요.
@@ -81,4 +81,19 @@ export function contentDepthIssue(value: unknown, draft: NewsDraft): string | nu
   }
   return specificParagraphs.size >= Math.max(2, Math.ceil(draft.sections.length / 2))
     ? null : insufficient;
+}
+// 전년·올해 수치가 원문에 함께 있는 방송 시상 기사만 검사합니다.
+export function awardRatioIssue(title: string, body: string, draft: { sections: { paragraphs: string[] }[] }) {
+  if (!/방송대상|시상식/u.test(title)) return null;
+  const sentences = body.split(/[.!?。]/u).filter(p => /국민\s*심사단/u.test(p) && !/전문가|심사위원/u.test(p));
+  const comparisons = [...sentences.join('.').matchAll(/평가[^.!?]{0,25}반영\s*(?:비율|비중)[^.!?]{0,12}(?:지난해|전년)\s*(\d+)%에서\s*올해\s*(\d+)%/gu)];
+  if (comparisons.length !== 1) return null;
+  const [, last, current] = comparisons[0];
+  const correct = draft.sections.some(section => section.paragraphs.some(p => {
+    if (!/국민\s*심사단/u.test(p) || !/비중|비율|반영/u.test(p) || /전문가|심사위원/u.test(p)) return false;
+    const values = [...p.matchAll(/(지난해|전년|올해)(?:에는|은|는|의)?\s*(\d+)\s*%/gu)];
+    return values.length === 2 && values.filter(m => m[1] === '올해').length === 1
+      && values.every(m => m[2] === (m[1] === '올해' ? current : last));
+  }));
+  return correct ? null : '국민심사단 평가 반영 비율을 다른 심사 주체와 나누고, 전년과 올해 두 수치를 같은 문단에 명시하세요.';
 }

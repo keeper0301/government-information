@@ -1,5 +1,5 @@
-import { restoreSourcePeriod } from './source-period';
-import { awardRewrite, awardRewriteIssue, CONTENT_GENERATION_GUIDANCE, CONTENT_REVIEW_GUIDANCE, contentDepthSchema, contentDepthIssue } from './content-depth';
+import { restoreSourcePeriod, savingsIssue } from './source-period';
+import { awardRatioIssue, awardRewrite, awardRewriteIssue, CONTENT_GENERATION_GUIDANCE, CONTENT_REVIEW_GUIDANCE, contentDepthSchema, contentDepthIssue } from './content-depth';
 import { callLLM, parseJSONResponse } from '@/lib/llm/text';
 import type { OfficialNewsSource } from './source';
 import { newsDraftIssue, type NewsDraft } from './validation';
@@ -80,7 +80,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     audit.nextAttempt();
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
       maxTokens: copyRepair ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
-      prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 이전 초안의 잘못된 표현을 그대로 옮기지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
+      prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 핵심 답변과 본문 모두 원문의 조건과 수치를 보존하되, 문장 순서와 구조를 새로 구성하세요. 어미만 바꾸거나 원문을 50자 이상 이어 쓰지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
         + (attempt ? `\n${newsRetryGuidance(issue, caseIndexes)}` : '') });
     const response = parseJSONResponse(raw);
     const repaired = plannedRepair ? applyPlannedRepair(value, response, plannedRepair) : copyRepair ? applyCopyRepair(value, response, copyRepair) : response;
@@ -95,6 +95,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
       ?? (reportCore && !reportAnalysisParagraphs(reportCore, value).length ? '원문 사례를 비교한 키피오의 해설 본문이 필요합니다.' : null);
     audit.pass('generation'); audit.start('draft');
     issue = prepared.issue ?? coreIssue ?? newsDraftIssue(value, source.body, source.publishedAt, issue => audit.sourceState(issue), reviewDate)
+      ?? savingsIssue(value as NewsDraft, source.body) ?? awardRatioIssue(source.title, source.body, value as NewsDraft)
       ?? awardRewriteIssue(previous, value as NewsDraft) ?? '';
     draft = issue ? null : value as NewsDraft;
     if (issue) audit.hold('draft', issue); else audit.pass('draft');
