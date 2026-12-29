@@ -16,27 +16,7 @@ import {
 import { isOutdatedByTitle, currentMinAllowedYear } from "@/lib/utils";
 import * as cheerio from "cheerio";
 
-const BASE = "https://www.nhis.or.kr";
-// 국민건강보험공단 새소식 · 주요공지 게시판
-const LIST_URLS = [
-  `${BASE}/nhis/together/retrieveReference.do`,   // 공지사항
-  `${BASE}/nhis/together/retrieveNewsListView.do`, // 새소식
-];
-const UA =
-  "Mozilla/5.0 (compatible; keepio-bot/1.0; +https://www.keepioo.com)";
-
-async function tryFetch(url: string): Promise<string | null> {
-  try {
-    const res = await fetchWithTimeout(url, {
-      headers: { "User-Agent": UA },
-    });
-    if (!res.ok) return null;
-    return await res.text();
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("429")) throw err;
-    return null;
-  }
-}
+const LIST = new URL("https://www.nhis.or.kr/nhis/together/wbhaea01000m01.do");
 
 function isSupportRelated(title: string): boolean {
   return /지원|혜택|감면|환급|바우처|할인|면제|장기요양|건강검진|의료비|상한|급여|수혜|보조/.test(
@@ -52,66 +32,54 @@ const collector: Collector = {
   async *fetch() {
     const minYear = currentMinAllowedYear();
     const seen = new Set<string>();
+    const response = await fetchWithTimeout(LIST.href, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; keepio-bot/1.0; +https://www.keepioo.com)" },
+    });
+    if (!response.ok) throw new Error("건강보험공단 공지 조회 실패 " + response.status);
+    const $ = cheerio.load(await response.text());
+    const links = $("tbody tr a.a-link[href]");
+    if (!links.length) throw new Error("건강보험공단 공지 목록을 찾지 못했습니다.");
 
-    for (const url of LIST_URLS) {
-      const html = await tryFetch(url);
-      if (!html) continue;
+    for (const link of links.toArray()) {
+      const href = $(link).attr("href")!;
+      if (!URL.canParse(href, LIST)) continue;
+      const url = new URL(href, LIST);
+      const sourceId = url.searchParams.get("articleNo");
+      if (url.origin !== LIST.origin || url.pathname !== LIST.pathname ||
+          url.searchParams.get("mode") !== "view" || !sourceId || !/^\d+$/.test(sourceId)) continue;
+      const title = $(link).text().replace(/\s+/g, " ").trim().replace(/^\[공지\]\s*/, "");
+      if (!isSupportRelated(title) || isOutdatedByTitle(title, minYear)) continue;
+      if (/보험료율|지급예정일|서비스 중단|시스템 점검/.test(title) || seen.has(sourceId)) continue;
+      seen.add(sourceId);
 
-      const $ = cheerio.load(html);
+      // 제목에 적힌 시행일과 게시판 등록일을 분리합니다.
+      const row = $(link).closest("tr");
+      const rowText = row.text().replace(/\s+/g, " ").trim();
+      const publishedAt = row.children("td").map((_, cell) => $(cell).text().trim()).get()
+        .find(value => /^20\d\d[.-]\d\d[.-]\d\d$/.test(value))?.replaceAll(".", "-") ?? null;
+      const detailUrl = LIST.href + "?mode=view&articleNo=" + sourceId;
 
-      // 건보공단 게시판 일반적인 구조: table.board > tbody > tr > td.title > a
-      const rows = $("table tbody tr, ul.list li, .notice-list li");
-
-      for (const row of rows.toArray()) {
-        const $row = $(row);
-        const titleEl = $row.find("a").first();
-        const title = titleEl.text().trim();
-        if (!title || title.length < 5) continue;
-        if (seen.has(title)) continue;
-        seen.add(title);
-
-        // 지원·혜택 관련만 수집 (단순 발표·보도자료 제외)
-        if (!isSupportRelated(title)) continue;
-        if (isOutdatedByTitle(title, minYear)) continue;
-
-        const href = titleEl.attr("href") || "";
-        const detailUrl = href.startsWith("http")
-          ? href
-          : href.startsWith("/")
-          ? `${BASE}${href}`
-          : null;
-
-        const rowText = $row.text().replace(/\s+/g, " ").trim();
-        const dateMatch = rowText.match(/(20\d{2})[-.](\d{1,2})[-.](\d{1,2})/);
-        const publishedAt = dateMatch
-          ? `${dateMatch[1]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[3].padStart(2, "0")}`
-          : null;
-
-        const sourceId = (href.match(/(?:bbsId|seq|id|no)=(\d+)/)?.[1]) || title.substring(0, 100);
-        const textBlob = title;
-
-        yield {
-          sourceCode: "nhis",
-          sourceId,
-          table: "welfare",
-          title,
-          category: "의료",
-          target: "건강보험 가입자",
-          description: `국민건강보험공단 공지 - ${title}`,
-          applyUrl: detailUrl,
-          source: "국민건강보험공단",
-          sourceUrl: detailUrl,
-          publishedAt,
-          regionTags: ["전국"],
-          ageTags: extractAgeTags(textBlob),
-          occupationTags: extractOccupationTags(textBlob),
-          benefitTags: Array.from(
-            new Set(["의료", ...extractBenefitTags(textBlob)]),
-          ),
-          householdTags: extractHouseholdTags(textBlob),
-          rawPayload: { href, rowText: rowText.substring(0, 500) },
-        };
-      }
+      yield {
+        sourceCode: "nhis",
+        sourceId,
+        table: "welfare",
+        title,
+        category: "의료",
+        target: "건강보험 가입자",
+        description: `국민건강보험공단 공지 - ${title}`,
+        applyUrl: detailUrl,
+        source: "국민건강보험공단",
+        sourceUrl: detailUrl,
+        publishedAt,
+        regionTags: ["전국"],
+        ageTags: extractAgeTags(title),
+        occupationTags: extractOccupationTags(title),
+        benefitTags: Array.from(
+          new Set(["의료", ...extractBenefitTags(title)]),
+        ),
+        householdTags: extractHouseholdTags(title),
+        rawPayload: { href, rowText: rowText.substring(0, 500) },
+      };
     }
   },
 };
