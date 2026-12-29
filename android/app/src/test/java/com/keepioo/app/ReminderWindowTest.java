@@ -4,6 +4,20 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 public class ReminderWindowTest {
+    @Test public void sameDayCutoff() {
+        String day = "2027-01-07";
+        long cutoff = ApplicationStage.calendarDay(day) + 8 * 3600000L;
+        assertEquals(false, ReminderWindow.timedOut(day, cutoff, cutoff - 1));
+        assertEquals(true, ReminderWindow.timedOut(day, cutoff, cutoff));
+        assertEquals(false, ReminderWindow.timedOut(day, 0, cutoff));
+        assertEquals(false, ReminderWindow.timedOut(day, cutoff - 86400000L, cutoff));
+        assertEquals(false, ReminderWindow.timedOut(null, cutoff, cutoff));
+        assertEquals(true, ReminderWindow.replaceTime(day, cutoff, 0));
+        assertEquals(false, ReminderWindow.replaceTime(day, cutoff, -1));
+        assertEquals(false, ReminderWindow.replaceTime(day, cutoff, cutoff + 86400000L));
+        assertEquals(true, ReminderWindow.replaceTime(day, cutoff, cutoff + 3600000L));
+    }
+
     @Test public void missingDateIsDifferentFromDamagedText() {
         String next = "2026-12-24";
         assertEquals(true, ReminderWindow.canRefresh("", "", next, true, false));

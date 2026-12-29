@@ -1,3 +1,4 @@
+import { applicationCloseTime } from "@/lib/policy/application-deadline";
 import { officialUrl } from "@/lib/collectors/local-welfare-source";
 import { createHash } from "node:crypto";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -96,12 +97,14 @@ function verifiedRiceLink(id: string, old: Row, main: Row) {
 }
 
 export async function GET(request: Request) {
-  const path = new URL(request.url).searchParams.get("path") ?? "";
+  const params = new URL(request.url).searchParams;
+  const path = params.get("path") ?? "";
+  const includeTime = params.get("includeTime") === "1";
   const match = /^\/(welfare|loan)\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(path);
   if (!match) return new Response(null, { status: 400 });
   const loan = match[1].toLowerCase() === "loan";
   try {
-    const fields = "apply_start,apply_end,target,eligibility,required_documents,";
+    const fields = "apply_start,apply_end,apply_method,target,eligibility,required_documents,";
     const client = createPublicClient();
     async function read(id: string) {
       const { data, error } = await client.from(loan ? "loan_programs" : "welfare_programs")
@@ -128,7 +131,7 @@ export async function GET(request: Request) {
       if (!loan && verifiedRiceLink(match[2].toLowerCase(), row, main)) {
         quarterly = quarterlyPeriods(row.duplicate_of_id, main);
         // 출처 사이의 표현 차이로 기존 저장자에게 금액·조건 변경 알림을 보내지 않습니다.
-        row = { ...row, apply_start: main.apply_start, apply_end: main.apply_end,
+        row = { ...row, apply_start: main.apply_start, apply_end: main.apply_end, apply_method: main.apply_method,
           primary_period: null, period: null };
       } else {
         if (!finance && !reverse && main.source_code !== row.source_code) return new Response(null, { status: 404 });
@@ -142,7 +145,11 @@ export async function GET(request: Request) {
     const closed = !loan && verifiedClosure(match[2], row.source_code, row.source_id);
     const dates = !loan && row.apply_start === null && row.apply_end === null
       ? legacyPeriod(row.source_code, row.primary_period, row.period) ?? row : row;
+    // 시각 보완만으로 기존 일정 변경 알림을 다시 보내지 않습니다.
+    const time = includeTime && !closed && !quarterly && dates.apply_end
+      ? { closesAt: applicationCloseTime(dates.apply_end, row.apply_method) } : {};
     return Response.json({
+      ...time,
       // 시작일 변경만으로 마감 알림을 취소하지 않도록 공개 마감일을 따로 보냅니다.
       deadline: closed ? null : dates.apply_end || null,
       // 일회성 알림과 공고 변경 비교값은 유지하고 반복 접수 정보만 별도로 제공합니다.

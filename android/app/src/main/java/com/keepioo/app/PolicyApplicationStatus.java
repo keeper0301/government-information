@@ -44,8 +44,10 @@ final class PolicyApplicationStatus {
     }
 
     static boolean closed(String address, JSONObject facts) {
-        return ReminderWindow.closed(address, facts.optString("deadline", ""), facts.optBoolean("closed"),
-            ApplicationStage.today(System.currentTimeMillis()));
+        long now = System.currentTimeMillis();
+        String date = facts.optString("deadline", "");
+        return ReminderWindow.closed(address, date, facts.optBoolean("closed"), ApplicationStage.today(now))
+            || ReminderWindow.timedOut(date, facts.optLong("closesAt", 0), now);
     }
 
     static String sortKey(SharedPreferences details, String address, JSONObject facts) {
@@ -57,8 +59,14 @@ final class PolicyApplicationStatus {
 
     static void calendar(Context context, SavedPolicyShelf.Entry item, String date) {
         long start = ApplicationStage.calendarDay(date);
-        if (start < 0 || ReminderWindow.closed(item.address(), date, false,
-            ApplicationStage.today(System.currentTimeMillis()))) return;
+        // 저장함을 열어 둔 사이에 마감되거나 일정이 바뀔 수 있습니다.
+        String raw = context.getSharedPreferences("policy_shelf_details", Context.MODE_PRIVATE)
+            .getString(item.address(), null);
+        if (start < 0 || raw == null) return;
+        try {
+            JSONObject facts = new JSONObject(raw);
+            if (!date.equals(facts.optString("deadline")) || closed(item.address(), facts)) return;
+        } catch (org.json.JSONException ignored) { return; }
         Intent add = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             .putExtra(CalendarContract.Events.TITLE, "신청 마감 · " + item.title())
             .putExtra(CalendarContract.Events.DESCRIPTION, item.address())

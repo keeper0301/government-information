@@ -191,3 +191,10 @@ it("서울 자기돌봄비 네 보도를 합치고 다른 회차는 보존한다
       .toEqual([ids[0], ids[4], ids[5]].map(id => "/welfare/" + id));
   } finally { await act(async () => root.unmount()); }
 });
+it("추천은 마감 순간부터 제외하고 시각 미확인 공고는 유지한다", () => {
+  const end = card.apply_end!, closesAt = Date.parse(end + "T17:00:00+09:00");
+  const count = () => rankPolicies([{...card, closesAt}, card], {지역:"서울"}, end).length;
+  vi.useFakeTimers().setSystemTime(closesAt - 1);
+  try { expect(count()).toBe(2); vi.setSystemTime(closesAt); expect(count()).toBe(1); }
+  finally { vi.useRealTimers(); }
+});

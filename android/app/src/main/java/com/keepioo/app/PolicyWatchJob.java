@@ -69,7 +69,8 @@ public final class PolicyWatchJob extends JobService {
                     if (!after.matches("[a-f0-9]{64}(:[a-f0-9]{64}){2}")) continue;
                     main.post(() -> {
                         if (!ReminderWindow.sameReservation(reservation, PolicyReminder.reservation(this, link))) return;
-                        compare(job, link, before, after, saved, data.optString("deadline"),
+                        long cutoff = data.has("closesAt") && data.isNull("closesAt") ? 0 : data.optLong("closesAt", -1);
+                        compare(job, link, before, after, saved, data.optString("deadline"), cutoff,
                             Boolean.TRUE.equals(data.opt("closed")) && data.has("deadline") && data.isNull("deadline"));
                     });
                 } catch (Exception ignored) { /* 통신 오류는 변경으로 안내하지 않습니다. */ }
@@ -94,7 +95,7 @@ public final class PolicyWatchJob extends JobService {
 
     private JSONObject fetch(String link) throws Exception {
         var url = Uri.parse(PolicyLinks.SITE + "/api/app-policy-updates/change").buildUpon()
-            .appendQueryParameter("path", Uri.parse(link).getPath()).build();
+            .appendQueryParameter("path", Uri.parse(link).getPath()).appendQueryParameter("includeTime", "1").build();
         var connection = (HttpsURLConnection) new java.net.URL(url.toString()).openConnection();
         connection.setConnectTimeout(6000);
         connection.setReadTimeout(6000);
@@ -107,7 +108,7 @@ public final class PolicyWatchJob extends JobService {
         } finally { connection.disconnect(); }
     }
 
-    private String updateDeadline(String link, String saved, String next) {
+    private String updateDeadline(String link, String saved, String next, long cutoff) {
         String current = details().getString(link, null);
         if (saved == null || current == null) return null;
         try {
@@ -117,11 +118,17 @@ public final class PolicyWatchJob extends JobService {
             String old = original.isNull("deadline") ? null : original.optString("deadline");
             String date = facts.isNull("deadline") ? null : facts.optString("deadline");
             String enabled = PolicyReminder.enabledDate(this, link);
-            if (facts.optBoolean("closed") || facts.optBoolean("unavailable")
-                || !ReminderWindow.canRefresh(old, date, next, saved.equals(current),
-                    enabled != null)) return null;
+            if (facts.optBoolean("closed") || facts.optBoolean("unavailable") || !saved.equals(current)) return null;
+            boolean changed = ReminderWindow.canRefresh(old, date, next, saved.equals(current), enabled != null);
+            boolean timed = ReminderWindow.validTime(next, cutoff);
+            // 날짜가 같으면 시각만 보완합니다. 알림 예약과 신청 단계는 그대로 둡니다.
+            if (!changed && (!next.equals(date) || !ReminderWindow.replaceTime(date,
+                facts.optLong("closesAt", 0), cutoff))) return null;
+            if (timed) facts.put("closesAt", cutoff);
+            else facts.remove("closesAt");
             details().edit().putString(link, facts.put("deadline", next).toString()).apply();
             PolicyWidget.refresh(this);
+            if (!changed) return null;
             if (old == null || old.isEmpty() || !old.equals(PolicyReminder.enabledDate(this, link))) return null;
             return PolicyReminder.checkChange(this, link, facts);
         } catch (org.json.JSONException ignored) { return null; }
@@ -142,13 +149,13 @@ public final class PolicyWatchJob extends JobService {
         } catch (org.json.JSONException ignored) { return null; }
     }
 
-    private void compare(JobParameters job, String link, String before, String after, String saved, String deadline, boolean closed) {
+    private void compare(JobParameters job, String link, String before, String after, String saved, String deadline, long cutoff, boolean closed) {
         if (active != job || !before.equals(watches(this).getString(link, null)) || !allowed(this)) return;
         if (!getSharedPreferences("saved_policies", MODE_PRIVATE).contains(link)) {
             disable(this, link);
             return;
         }
-        String reminder = closed ? closeVerified(link, saved) : updateDeadline(link, saved, deadline);
+        String reminder = closed ? closeVerified(link, saved) : updateDeadline(link, saved, deadline, cutoff);
         if (before.equals(after) && reminder == null) return;
         String[] old = before.split(":"), next = after.split(":");
         if (old.length == 3 || reminder != null) {

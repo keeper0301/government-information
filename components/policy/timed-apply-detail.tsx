@@ -25,5 +25,5 @@ export function TimedApplyDetail({ closesAt, ...props }: Props) {
       window.removeEventListener("pageshow", check);
     };
   }, [closesAt, props.isClosed]);
-  return <ApplyActionDetail {...props} isClosed={closed} dday={closed ? null : props.dday} />;
+  return <ApplyActionDetail {...props} appClosesAt={closesAt} isClosed={closed} dday={closed ? null : props.dday} />;
 }
