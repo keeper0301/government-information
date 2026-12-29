@@ -82,11 +82,26 @@ it.each([
 // 나이 범위는 양 끝이 같은 한 쌍이어야 합니다. 다른 조건의 숫자를 빌리지 않습니다.
 const ageSource = source + ' 신청 대상은 15~69세입니다. 별도 교육 대상은 18세부터 34세까지입니다.';
 const youthSource = source + ' 청년 근로자의 나이 요건은 만 15세 이상부터 34세 이하까지입니다.';
-it.each(['15세부터 34세까지', '15~34세', '15세 이상부터 34세 이하까지'])('양끝을 포함한 연령 범위를 대조한다: %s', age => {
+it.each([
+  '15세부터 34세까지', '15~34세', '15세 이상부터 34세 이하까지',
+  '15세 이상 34세 이하', '15세 이상, 34세 이하', '15세 이상이고 34세 이하',
+  '15세부터 만 34세까지', '15세 이상부터 만 34세 이하까지', '15세 이상 만 34세 이하',
+])('양끝을 포함한 연령 범위를 대조한다: %s', age => {
   expect(newsDraftIssue({ ...draft(), audience: '대상은 만 ' + age + '입니다.' }, youthSource)).toBeNull();
 });
-it.each(['15세 이상부터 34세 미만까지', '15세 초과부터 34세 이하까지', '15~35세', '15세 이상', '34세 이하'])('다른 범위는 보류한다: %s', age => {
+it.each([
+  '15세 이상부터 34세 미만까지', '15세 초과부터 34세 이하까지', '15~35세', '15세 이상', '34세 이하',
+  '15세 이상 만 34세 미만', '15세 초과, 34세 이하', '15세 이상 또는 34세 이하',
+  '15세 이상이고 35세 이하', '15세 이상인 신청자와 만 34세 이하인 배우자',
+  '15세 이상, 34세 이하 중 하나', '15세 이상 34세 이하가 아닌 사람', '15세 이상 34세 이하 제외',
+])('다른 범위는 보류한다: %s', age => {
   expect(newsDraftIssue({ ...draft(), audience: '대상은 만 ' + age + '입니다.' }, youthSource)).toContain('숫자');
+});
+it('원문이 짧은 연령 표기여도 범위를 통째로 비교하고 서로 다른 대상의 나이를 합치지 않는다', () => {
+  const candidate = { ...draft(), audience: '대상은 만 15세 이상 만 34세 이하입니다.' };
+  expect(newsDraftIssue({ ...candidate, audience: '대상은 15~34세입니다.' }, source + ' 만 15세 이상 34세 이하입니다.')).toBeNull();
+  expect(newsDraftIssue(candidate, source + ' 자녀는 15세 이상, 부모는 34세 이하입니다.')).toContain('숫자');
+  expect(newsDraftIssue(candidate, ageSource)).toContain('숫자');
 });
 it('청약저축의 원문 기간만 복원하고 다른 공제와 다른 조건은 그대로 보류한다', async () => {
   const { restoreSourcePeriod } = await import('@/lib/news-publication/source-period');
