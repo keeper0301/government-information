@@ -149,6 +149,9 @@ it.each([
   ['148978205', '수도권 주택연금과 전월세 안심신탁 연계', 'pension-housing', '최광모'],
   ['148977410', '2009년생 청년 첫 연금보험료 지원 사전 신청 안내', 'first-pension', 'Reaedna'],
   ['148976475', '청년 경제·금융 강연회에서 프리랜서가 상담받은 비상금', 'finance-lecture', 'RaahilK'],
+  ['148978010', '소형주택 공급 비중이 높은 정비사업, 공원·녹지 기준 완화안 입법예고', 'housing-park', 'Ox1997cow'],
+  ['148976227', '서울 동자동 공공주택지구 지정…2150호 공급 계획과 기존 주민 이주 대책', 'seoul-station', 'Striker9498'],
+  ['148974473', '경복궁 고결 첫 예식…마이 부부가 전한 무료 대관 범위와 야외 결혼식 준비', 'traditional-wedding', 'Matt and Nayoung Wilson'],
 ])('%s 목록과 상세에 같은 자료사진과 출처를 표시한다', async (id, title, file, author) => {
   const article = { ...automatic, slug: 'policy-brief-' + id, title };
   const photo = getEditorialNewsPhoto(article)!;
