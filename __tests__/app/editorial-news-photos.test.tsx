@@ -144,3 +144,20 @@ describe("자동 뉴스 자료사진", () => {
 it('코로나 피해 금융 기사는 백신 사진으로 분류하지 않는다', () => {
   expect(getEditorialNewsPhoto({ slug: 'covid-loan', title: '코로나 피해 소상공인 대출 신청 안내' })?.url).toBe('/images/news/calculator.webp');
 });
+
+it.each([
+  ['148978205', '수도권 주택연금과 전월세 안심신탁 연계', 'pension-housing', '최광모'],
+  ['148977410', '2009년생 청년 첫 연금보험료 지원 사전 신청 안내', 'first-pension', 'Reaedna'],
+  ['148976475', '청년 경제·금융 강연회에서 프리랜서가 상담받은 비상금', 'finance-lecture', 'RaahilK'],
+])('%s 목록과 상세에 같은 자료사진과 출처를 표시한다', async (id, title, file, author) => {
+  const article = { ...automatic, slug: 'policy-brief-' + id, title };
+  const photo = getEditorialNewsPhoto(article)!;
+  expect(photo.url).toBe('/images/news/' + file + '.webp');
+  expect(getEditorialNewsPhoto({ ...article, title: '금융 정책' })).toBeNull();
+  expect(getEditorialNewsPhoto({ ...article, photoPolicy: 'official-only' })).toBeNull();
+  const card = renderToStaticMarkup(<EditorialNewsCards articles={[{ ...article, sections: [] }]} />);
+  const detail = renderToStaticMarkup(await EditorialNewsDetail({ article }));
+  for (const html of [card, detail]) {
+    for (const value of [file + '-', author, '자료사진', photo.sourceUrl, photo.licenseUrl]) expect(html).toContain(value);
+  }
+});

@@ -1,7 +1,7 @@
 import { decemberPhotos } from './editorial-news-december-images';
 import { extraPhotos, communityPhoto } from './editorial-news-community-images';
 import type { EditorialNews } from "@/lib/editorial-news-data";
-import { NEWS_TOPIC_PHOTOS } from './editorial-news-topic-images';
+import { getReviewedTopicPhoto, NEWS_TOPIC_PHOTOS } from './editorial-news-topic-images';
 import { NEWS_PLACE_PHOTOS } from './editorial-news-place-images';
 import { NEWS_FAMILY_PHOTOS } from './editorial-news-family-images';
 import { NEWS_ADDITIONAL_PHOTOS } from './editorial-news-additional-images';
@@ -114,26 +114,10 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
     return { ...calculator, caption: calculator.caption + ' · 실제 세금 계산 내역이 아닙니다 · 크기·형식 변경' };
   if (article.slug === 'policy-brief-148978733' && /새도약\s*기금|연체\s*채권/.test(article.title))
     return { ...calculator, caption: calculator.caption + ' · 실제 채무자의 기록이 아닙니다 · 크기·형식 변경' };
-  if (article.slug === 'policy-brief-148978735' && /잊힐\s*권리|자녀\s*사진/.test(article.title)) {
-    const alt = '스마트폰 사용 모습 · 2018년 자료사진';
-    return { ...extraPhotos['mobile-chat'], alt, caption: alt + ' · 실제 삭제 요청 화면이 아닙니다 · 크기·형식 변경' };
-  }
-  if (article.slug === 'policy-brief-148978839' && /쇼핑몰/.test(article.title) && /취소|탈퇴/.test(article.title))
-    return { ...jobSearch, caption: '노트북 사용 모습 · 2026년 자료사진 · 실제 구매자가 아닙니다 · 크기·형식 변경' };
-  // 재작성으로 제목이 달라져도 검토한 원문 번호와 주제가 함께 맞아야 합니다.
-  if (article.slug === 'policy-brief-148978843' && /내일\s*배움\s*카드/.test(article.title)
-    && /직업\s*훈련|(?:AI|인공지능)\s*훈련/i.test(article.title)) return jobSearch;
-  if (article.slug === 'policy-brief-148978853' && /공무원\s*(?:채용\s*)?시험/.test(article.title)
-    && /금속\s*탐지|부정\s*행위|통신\s*기기/.test(article.title)) {
-    const alt = '통신기기의 예시인 스마트폰 · 2018년 자료사진';
-    return { ...extraPhotos['mobile-chat'], alt,
-      caption: alt + ' · 실제 시험장이나 부정행위 장면이 아닙니다 · 크기와 형식 변경' };
-  }
+  const reviewed = getReviewedTopicPhoto(article.slug, article.title);
+  if (reviewed !== undefined) return reviewed;
   if (article.slug === 'policy-brief-148977310' && /국민\s*취업\s*지원\s*제도|구직\s*촉진\s*수당/.test(article.title))
     return jobSearch;
-  if (article.slug === 'policy-brief-148977837'
-    && /채무\s*(?:상담|조정)|빚(?:을|이|으로|에)?(?![가-힣])|(?<!\d)1375(?!\d|\s*년)/.test(article.title))
-    return { ...calculator, caption: calculator.caption + ' · 실제 상담 현장과 무관합니다 · 크기와 형식 변경' };
   if (/청소년/.test(article.title) && /디지털\s*안전|Digital\s*SAFE/i.test(article.title)) {
     const alt = '스마트폰으로 대화하는 모습 · 2018년 자료사진';
     return { ...extraPhotos['mobile-chat'], alt, caption: alt + ' · 실제 행사 사진이 아닙니다 · 크기와 형식 변경' };

@@ -4,10 +4,11 @@ import { getEditorialNewsPhoto } from '@/lib/editorial-news-images';
 import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 const cases = [
-  ['148978843', '내년 내일배움카드 AI 직업훈련 대폭 확대…비수도권 지원 강화', 'job-search'],
-  ['148978853', '공무원 시험 전원 금속탐지…AI 적발시 최대 10년 응시제한', 'mobile-chat'],
+  ['148978843', '내년 내일배움카드 AI 직업훈련 대폭 확대…비수도권 지원 강화', 'training-lab'],
+  ['148978853', '공무원 시험 전원 금속탐지…AI 적발시 최대 10년 응시제한', 'exam-hall'],
   ['148977310', "'국민취업지원제도'와 함께라면 든든한 취업 준비가 가능해요!", 'job-search'],
-  ['148977837', "'빚', 혼자 고민하지 마세요…'1375'로 전화하면 '빛'을 드려요", 'calculator'],
+  ['148977837', "'빚', 혼자 고민하지 마세요…'1375'로 전화하면 '빛'을 드려요", 'debt-headset'],
+  ['148978737', '피치, 한국 신용 등급 유지', 'yeouido-finance'],
   ['148978630', '3개월 이상 빈 공적임대, 소득·자산 상관없이 무주택자도 입주 가능', 'housing-apartments'],
   ['148977958', '전국 26곳으로 넓어진 노동자 건강 안전망, 김포 현장에서 확인한 희망', 'blood-pressure'],
   ['148977959', '김포체력인증센터, 첨단 장비와 맞춤 처방으로 주민 건강 챙겨', 'hand-dynamometer'],
@@ -22,14 +23,14 @@ const cases = [
 
 describe('사진 부족으로 보류된 기사', () => {
   it.each([
-    ['148978843', '국민내일배움카드 인공지능 훈련', 'Shixart1985', 'by/2.0', '내일배움카드 발급 방법'],
-    ['148978853', '국가공무원 채용시험 부정행위 방지', 'Santeri Viinamäki', 'by-sa/4.0', '공무원 시험 일정'],
+    ['148978843', '국민내일배움카드 인공지능 훈련', 'ManoBV16', 'publicdomain/zero/1.0', '내일배움카드 발급 방법'],
+    ['148978853', '국가공무원 채용시험 부정행위 방지', 'Snooze123', 'licenses/by-sa/4.0', '공무원 시험 일정'],
   ])('%s는 원문 번호와 주제가 맞아야 하고 실제 현장으로 설명하지 않는다', (id, title, author, license, other) => {
     const article = { slug: 'policy-brief-' + id, title };
     const photo = getEditorialNewsPhoto(article);
     expect(photo?.author).toBe(author);
     expect(photo?.sourceUrl).toContain('commons.wikimedia.org/wiki/File:');
-    expect(photo?.licenseUrl).toContain('/licenses/' + license + '/');
+    expect(photo?.licenseUrl).toBe('https://creativecommons.org/' + license + '/deed.ko');
     expect(photo?.caption).toContain('실제');
     expect(getEditorialNewsPhoto({ ...article, photoPolicy: 'official-only' })).toBeNull();
     expect(getEditorialNewsPhoto({ ...article, title: other })).toBeNull();
@@ -37,16 +38,16 @@ describe('사진 부족으로 보류된 기사', () => {
   });
   it.each(['전통 장인이 빚어낸 도자기', '1375년의 기록'])('채무와 무관한 제목을 구분한다: %s', title => {
     const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977837', title });
-    expect(photo?.url).not.toBe('/images/news/calculator.webp');
+    expect(photo).toBeNull();
   });
   it.each([
-    ['148977310', '국민 취업 지원 제도와 구직촉진수당', 'Shixart1985', 'by/2.0'],
-    ['148977837', '1375 채무 상담 전화', 'Smorgasbord', 'by-sa/3.0'],
+    ['148977310', '국민 취업 지원 제도와 구직촉진수당', 'Shixart1985', 'licenses/by/2.0'],
+    ['148977837', '1375 채무 상담 전화', 'Антон Пищулин', 'licenses/by-sa/4.0'],
   ])('%s의 출처를 밝히고 공식 사진 전용 조건을 지킨다', (id, title, author, license) => {
     const article = { slug: 'policy-brief-' + id, title };
     const photo = getEditorialNewsPhoto(article);
     expect(photo?.author).toBe(author);
-    expect(photo?.licenseUrl).toContain('/licenses/' + license + '/');
+    expect(photo?.licenseUrl).toBe('https://creativecommons.org/' + license + '/deed.ko');
     expect(photo?.sourceUrl).toContain('commons.wikimedia.org/wiki/File:');
     expect(getEditorialNewsPhoto({ ...article, photoPolicy: 'official-only' })).toBeNull();
     expect(getEditorialNewsPhoto({ ...article, title: '가을 공연 일정' })).toBeNull();
@@ -119,4 +120,19 @@ describe('사진 부족으로 보류된 기사', () => {
     const photo = getEditorialNewsPhoto({ slug: 'new-article', title: '아동학대 전담의료기관 지원' });
     expect(photo?.caption).toContain('병원 현장이나 피해 아동을 촬영한 사진이 아닙니다');
   });
+});
+
+it('공개 세 편과 후보 아홉 편에 서로 다른 사진을 쓴다', () => {
+  const articles = [...cases.slice(0, 5),
+    ['148978205', '수도권 주택연금과 전월세 안심신탁'],
+    ['148977410', '청년 첫 연금보험료 지원'],
+    ['148976475', '청년 경제·금융 강연회'],
+    ['148978735', '아동의 잊힐 권리'],
+    ['148978839', '온라인 쇼핑몰 구매 취소'],
+    ['148978733', '새도약기금 연체채권 매각'],
+    ['148977158', '청소년 디지털 안전 포럼']];
+  const photos = articles.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title }));
+  expect(photos.every(Boolean)).toBe(true);
+  expect(new Set(photos.map(photo => photo?.url)).size).toBe(12);
+  expect(new Set(photos.map(photo => photo?.sourceUrl)).size).toBe(12);
 });
