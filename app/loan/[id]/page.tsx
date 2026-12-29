@@ -234,7 +234,8 @@ export default async function LoanDetailPage({ params }: Props) {
 
         <div className="mb-8 mt-4 flex flex-wrap items-center gap-3">
           <ShareButton />
-          <BookmarkButton programType="loan" programId={program.id} />
+          <BookmarkButton programType="loan" programId={program.id}
+            reminderDate={isClosed || dday == null ? null : program.apply_end} />
           <Link
             href={`/loan/${program.id}/draft`}
             className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-blue-50 px-5 text-[15px] font-semibold text-blue-700 no-underline"
