@@ -31,8 +31,64 @@ export async function financeDuplicates(db: SupabaseClient, source: string, item
   return held;
 }
 
+// 타 기관이 별도 번호로 게시한 동일 연도 공고의 확인된 표기 차이만 대조합니다.
+function sbizTitles(title: string) {
+  const titles = [title];
+  if (/^20\d\d년 소상공인 정책자금 융자계획 공고\(수정\)$/.test(title)) {
+    titles.push(title.replace("년 ", "년도 "));
+  }
+  const lips = title.match(/^「(20\d\d년 소상공인 투자연계 지원사업)」 립스\(LIPS\) 프로그램 소상공인 모집 공고$/);
+  if (lips) titles.push(lips[1] + " 립스 프로그램 참여 소상공인 모집 공고");
+  return titles;
+}
+
+async function sbizCandidates(db: SupabaseClient, items: CollectedItem[]) {
+  const fields = "source_code,source_id,title,source,region,apply_start,apply_end";
+  const titles = items.flatMap(item => sbizTitles(item.title));
+  // 기존 번호는 제목이나 설명이 교정됐어도 원래 행과 연결을 유지합니다.
+  const [own, welfare, loan] = await Promise.all([
+    db.from("welfare_programs").select(fields).eq("source_code", "sbiz24")
+      .in("source_id", items.map(item => item.sourceId)),
+    db.from("welfare_programs").select(fields).in("title", titles),
+    db.from("loan_programs").select(fields).in("title", titles),
+  ]);
+  if ([own, welfare, loan].some(result => result.error || !Array.isArray(result.data))) {
+    throw new Error("소상공인24 공고 중복 확인 실패");
+  }
+  const other = [...welfare.data!, ...loan.data!];
+  return items.filter(item => {
+    if (own.data!.some(row => row.source_id === item.sourceId)) return false;
+    const names = sbizTitles(item.title);
+    return !other.some(row => {
+      if (!names.includes(row.title) || row.source_code === "sbiz24") return false;
+      if (row.source_code === "mss" && /^20\d\d년 (중소기업 수출지원사업|중소벤처기업부 소상공인 지원사업) 통합\s?공고$/.test(item.title)) return true;
+      if (row.source_code === "semas-policy-fund" && /^20\d\d년도? 소상공인 정책자금 융자계획 공고\(수정\)$/.test(item.title)) return true;
+      const region = item.region ?? (item.regionTags?.length === 1 ? item.regionTags[0] : null);
+      if (!region || row.region !== region || !item.source || row.source !== item.source ||
+          !item.applyEnd || row.apply_end !== item.applyEnd) return false;
+      return (row.apply_start ?? null) === (item.applyStart ?? null) ||
+        (row.source_code === "kstartup" && names.length === 2 && item.title.includes("립스(LIPS)"));
+    });
+  });
+}
+
 // 원본 번호와 연결은 그대로 두고, 새 공고가 확실히 겹칠 때만 저장을 건너뛴다.
 export function noticeGuard(db: SupabaseClient, source: string) {
+  if (source === "sbiz24") {
+    const seen = new Set<string>();
+    return async (items: CollectedItem[]) => {
+      const unique = items.filter(item => {
+        if (seen.has(item.sourceId)) return false;
+        seen.add(item.sourceId);
+        return true;
+      });
+      const ready: CollectedItem[] = [];
+      for (let i = 0; i < unique.length; i += 10) {
+        ready.push(...await sbizCandidates(db, unique.slice(i, i + 10)));
+      }
+      return ready;
+    };
+  }
   if (!["employment", "bizinfo", "smes", "kstartup"].includes(source)) return null;
   const seen = new Set<string>();
   return async (items: CollectedItem[]) => {
