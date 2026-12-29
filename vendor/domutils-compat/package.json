@@ -1,0 +1,10 @@
+{
+  "name": "@keepioo/domutils-compat",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "dependencies": {
+    "domhandler": "5.0.3",
+    "domutils-secure": "npm:domutils@4.1.2"
+  }
+}
