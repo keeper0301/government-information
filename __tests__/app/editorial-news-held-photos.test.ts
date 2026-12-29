@@ -16,7 +16,7 @@ const cases = [
   ['148977850', "생활공간에서 받는 의료서비스 전국 최초 의료집중형 장애인거주시설 '로뎀'", 'blood-pressure'],
   ['148974407', '창덕궁 성정각에서 만나는 왕세자의 하루', 'seongjeonggak'],
   ['148974379', "전통공예품을 우리 집에! 'K-CRAFT, 일상이 되다'", 'korean-pottery'],
-  ['148974473', "에스토니아의 신부 마이, '고결' 제1호 부부 됐다!", 'palace-museum'],
+  ['148974473', "에스토니아의 신부 마이, '고결' 제1호 부부 됐다!", 'traditional-wedding'],
   ['148974454', '양육비 선지급제 소득기준 폐지', 'calculator'],
   ['148974391', "새싹을 지켜나가는 따스한 연결고리 '새싹지킴이병원'", 'child-blocks'],
 ];
@@ -64,12 +64,31 @@ describe('사진 부족으로 보류된 기사', () => {
       expect((await sharp(`public/images/news/${file}-${width}.webp`).metadata()).width).toBe(width);
     }
   });
-  it('전시와 결혼식에 같은 박물관 사진을 쓰되 설명은 구분한다', () => {
+  it('전시와 결혼식에 다른 사진을 쓰고 실제 예식과 구분한다', () => {
     const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977311', title: '예비 문화유산 사진전' });
     expect(photo?.caption).toContain('국립고궁박물관');
     expect(photo?.caption).not.toContain('결혼식');
     expect(photo?.sourceUrl).toContain('National_Palace_Museum_of_Korea');
-    expect(getEditorialNewsPhoto({ slug: 'policy-brief-148974473', title: '고결' })?.caption).toContain('결혼식');
+    const wedding = getEditorialNewsPhoto({ slug: 'policy-brief-148974473', title: '고결 첫 예식' });
+    expect(wedding?.caption).toContain('실제 고결 결혼식이 아닙니다');
+    expect(wedding?.sourceUrl).not.toBe(photo?.sourceUrl);
+  });
+  it('녹지 기준과 동자동 지정, 전국 공급 계획에 다른 주택 자료사진을 쓴다', () => {
+    const photos = [
+      ['148978010', '소형주택 공급 시 공원·녹지 기준 완화'],
+      ['148976227', '동자동 2150호 공공주택으로 바뀐다'],
+      ['148974822', '2030년 공적주택 119만 호 공급 목표'],
+    ].map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title }));
+    expect(photos.map(p => p?.url)).toEqual([
+      '/images/news/housing-park.webp', '/images/news/seoul-station.webp', '/images/news/housing-apartments.webp',
+    ]);
+    expect(new Set(photos.map(p => p?.sourceUrl)).size).toBe(3);
+  });
+  it.each([
+    ['148978010', '소형주택 공급 목표'], ['148976227', '동자동 버스 노선'],
+    ['148974473', '고결'], ['148974473', '고결한 결혼 문화'], ['148974473', '국립고궁박물관 결혼식과 무관한 전시'],
+  ])('%s 원문 번호만 일치하면 사진을 보류한다', (id, title) => {
+    expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })).toBeNull();
   });
   it('혈압계의 촬영자와 사용 조건을 밝히고 실제 시설 장비와 구분한다', () => {
     const photo = getEditorialNewsPhoto({ slug: 'policy-brief-148977850', title: '로뎀의 의료 지원' });

@@ -2,6 +2,27 @@ import type { EditorialNewsPhoto } from './editorial-news-images';
 
 // 이용 조건을 직접 확인한 주제별 자료사진입니다. 기사 현장이나 정책 대상을 뜻하지 않습니다.
 export const NEWS_TOPIC_PHOTOS: Record<string, EditorialNewsPhoto> = {
+  housingPark: {
+    url: '/images/news/housing-park.webp', width: 1200, height: 1600,
+    alt: '서울 도봉구 중랑천 공원과 주변 아파트 · 자료사진', author: 'Ox1997cow',
+    caption: '서울 도봉구 중랑천 공원과 주변 아파트 · 2023년 자료사진 · 완화안 적용 단지를 뜻하지 않습니다 · 크기·형식 변경',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Dobong-gu_Jungnangcheon_Park.jpg',
+    licenseName: '저작자 표시·동일조건 변경 허락 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko',
+  },
+  seoulStation: {
+    url: '/images/news/seoul-station.webp', width: 1200, height: 1600,
+    alt: '서울역 외관 · 자료사진', author: 'Striker9498',
+    caption: '서울역 외관 · 2025년 자료사진 · 동자동 공공주택 사업지나 조감도가 아닙니다 · 크기·형식 변경',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:20250429_%EC%84%9C%EC%9A%B8%EC%97%AD.jpg',
+    licenseName: '저작자가 제한 없이 이용 허락 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/deed.ko',
+  },
+  traditionalWedding: {
+    url: '/images/news/traditional-wedding.webp', width: 1200, height: 900,
+    alt: '용인 한국민속촌 전통 혼례상 · 자료사진', author: 'Matt and Nayoung Wilson',
+    caption: '용인 한국민속촌 전통 혼례상 · 2007년 자료사진 · 실제 고결 결혼식이 아닙니다 · 크기·형식 변경',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Korean_traditional_wedding_ceremony-02.jpg',
+    licenseName: '저작자 표시 2.0', licenseUrl: 'https://creativecommons.org/licenses/by/2.0/deed.ko',
+  },
   palace: {
     url: '/images/news/deoksugung.webp', width: 1200, height: 912,
     alt: '덕수궁 돈덕전 외관 — 2024년 자료사진, 특별전 내부 사진이 아닙니다',

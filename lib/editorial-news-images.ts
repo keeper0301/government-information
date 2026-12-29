@@ -116,6 +116,14 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
     return { ...calculator, caption: calculator.caption + ' · 실제 채무자의 기록이 아닙니다 · 크기·형식 변경' };
   const reviewed = getReviewedTopicPhoto(article.slug, article.title);
   if (reviewed !== undefined) return reviewed;
+  // 제목이 달라진 지정 기사에 일반 아파트나 박물관 사진이 붙지 않도록 먼저 판정합니다.
+  if (article.slug === 'policy-brief-148978010')
+    return /소형\s*주택/.test(article.title) && /공원|녹지/.test(article.title) ? NEWS_TOPIC_PHOTOS.housingPark : null;
+  if (article.slug === 'policy-brief-148976227')
+    return /동자동/.test(article.title) && /공공\s*주택/.test(article.title) ? NEWS_TOPIC_PHOTOS.seoulStation : null;
+  if (article.slug === 'policy-brief-148974473')
+    return /고결(?![가-힣])/.test(article.title) && /신부|부부|결혼|예식|혼례/.test(article.title)
+      ? NEWS_TOPIC_PHOTOS.traditionalWedding : null;
   if (article.slug === 'policy-brief-148977310' && /국민\s*취업\s*지원\s*제도|구직\s*촉진\s*수당/.test(article.title))
     return jobSearch;
   if (/청소년/.test(article.title) && /디지털\s*안전|Digital\s*SAFE/i.test(article.title)) {
@@ -147,9 +155,7 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (article.slug === 'policy-brief-148974407'
     || (/창덕궁/.test(article.title) && /성정각|왕세자의 하루/.test(`${article.title} ${article.answer ?? ''}`)))
     return NEWS_ADDITIONAL_PHOTOS.seongjeonggak;
-  // 원문을 확인한 고결 기사와 명시적으로 박물관을 다룬 결혼식만 연결합니다.
-  if (article.slug === 'policy-brief-148974473'
-    || (/고궁박물관/.test(article.title) && /결혼|예식/.test(article.title))) return NEWS_ADDITIONAL_PHOTOS.museum;
+  if (/고궁박물관/.test(article.title) && /결혼|예식/.test(article.title)) return NEWS_ADDITIONAL_PHOTOS.museum;
   if (/전통공예품|전승공예품|K-CRAFT/i.test(article.title)) return NEWS_ADDITIONAL_PHOTOS.pottery;
   if (/새싹지킴이병원|아동학대/.test(article.title)) return NEWS_ADDITIONAL_PHOTOS.childProtection;
   if (/양육비\s*선지급/.test(article.title)) return calculator;
