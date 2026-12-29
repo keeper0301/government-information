@@ -103,13 +103,13 @@
     "knip": "^6.16.0",
     "playwright": "^1.59.1",
     "pptxgenjs": "^4.0.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.2.4",
     "typescript": "^5",
     "vitest": "^4.1.5"
   },
   "overrides": {
-    "postcss": "8.5.10",
+    "postcss": "8.5.23",
     "vite": "8.1.7",
     "dompurify": "3.5.2"
   }
