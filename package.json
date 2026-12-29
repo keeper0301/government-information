@@ -115,6 +115,11 @@
     "dompurify": "3.5.2",
     "parse5": "8.1.1",
     "image-size": "2.4.0",
-    "domutils": "$domutils"
+    "domutils": "$domutils",
+    "satori": {
+      "fflate": "0.7.5"
+    },
+    "glob": "14.0.6",
+    "css-what@^6.1.0": "8.1.0"
   }
 }
