@@ -4,7 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { usePathname } from "next/navigation";
 import { AppInvite } from "@/components/app-invite";
 
-vi.mock("next/navigation", () => ({ usePathname: vi.fn() }));
+import { BookmarkButton } from "@/components/bookmark-button";
+import { readFileSync } from "node:fs";
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ usePathname: vi.fn(), useRouter: () => ({ push }) }));
+vi.mock("@/lib/bookmarks", () => ({}));
+vi.mock("@/lib/supabase/client", () => ({}));
 afterEach(() => {
   localStorage.removeItem("keepioo:install:hide-until");
   vi.unstubAllGlobals();
@@ -93,11 +98,10 @@ it("저장소가 차단돼도 현재 기사를 앱으로 열고 화면에서 안
 });
 
 it("없는 정책의 오류 화면까지 감싸는 공통 영역에서는 설치를 유도하지 않는다", async () => {
-  const { readFileSync } = await import("node:fs");
   expect(readFileSync("app/layout.tsx", "utf8").includes("<AppInvite")).toBe(false);
 });
 
-it.each(["welfare", "loan", "news"])("%s 상세 하단은 연관 자료가 없어도 안내를 구분한다", async kind => {
+it.each(["welfare", "loan", "news"])("%s 연관 자료에는 안내를 넣지 않고 정책 저장 영역에만 표시한다", async kind => {
   const { RelatedPrograms } = await import("@/components/related-programs");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("navigator", { userAgent: "Android Chrome" });
@@ -105,11 +109,32 @@ it.each(["welfare", "loan", "news"])("%s 상세 하단은 연관 자료가 없�
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
-    act(() => root.render(<RelatedPrograms programs={[]} />));
+    const related = <RelatedPrograms programs={[]} />;
+    act(() => root.render(related));
+    expect(host.querySelector("aside")).toBeNull();
+    if (kind !== "welfare" && kind !== "loan") return;
+    const page = readFileSync("app/" + kind + "/[id]/page.tsx", "utf8");
+    expect(page).toMatch(/<BookmarkButton[^>]*reminderDate=/);
+    const render = (date: string | null, loggedIn = false) => act(() => root.render(<>
+      <BookmarkButton key={String(loggedIn)} programType={kind} programId="abc-123" isLoggedIn={loggedIn} reminderDate={date} />
+      {related}
+    </>));
+    render(null);
+    expect(host.textContent).toContain("로그인 없이");
+    expect(host.textContent).not.toContain("마감 전날");
+    act(() => host.querySelector("button")!.click());
+    expect(push).toHaveBeenCalledWith("/login?next=" + encodeURIComponent("/" + kind + "/abc-123"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2027-01-01T08:59:59+09:00"));
+    try {
+      render("2027-01-02", true);
+      expect(host.textContent).toContain("마감 전날");
+      expect(host.textContent).not.toContain("로그인 없이");
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(host.textContent).not.toContain("마감 전날");
+    } finally { vi.useRealTimers(); }
     const links = host.querySelectorAll("a");
-    // 검수 뉴스 안내는 기사 본문에서 따로 표시한다.
-    expect(links.length).toBe(kind === "news" ? 0 : 2);
-    if (kind === "news") return;
+    expect(links.length).toBe(2);
     const store = new URL(links[1].href);
     expect(store.searchParams.get("id")).toBe("com.keepioo.app");
     expect(store.searchParams.get("referrer")).toBe("utm_source=keepioo&utm_medium=web&utm_campaign=policy");
@@ -118,7 +143,6 @@ it.each(["welfare", "loan", "news"])("%s 상세 하단은 연관 자료가 없�
 });
 
 it("공개 홈에는 설치 안내를 한 번만 넣는다", async () => {
-  const { readFileSync } = await import("node:fs");
   const page = readFileSync("app/page.tsx", "utf8");
   expect(page.match(/<AppInvite home\s*\/>/g)).toHaveLength(1);
   expect(page).toMatch(/<HomeEditorialShell\s*\/>\s*<AppInvite home\s*\/>\s*<\/main>/);

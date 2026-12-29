@@ -12,10 +12,12 @@ import { useRouter, usePathname } from "next/navigation";
 import { toggleBookmark, isBookmarked } from "@/lib/bookmarks";
 import { createClient } from "@/lib/supabase/client";
 import type { ProgramType } from "@/lib/bookmarks";
+import { AppInvite } from "./app-invite";
 
 type Props = {
   programType: ProgramType;
   programId: string;
+  reminderDate?: string | null;
   // 2026-06-13 — 정적 ISR 페이지(welfare 상세)는 서버에서 쿠키를 안 읽으므로 이 두 값을
   // 생략한다. 생략 시(undefined) 컴포넌트가 mount 후 클라이언트에서 직접 로그인·북마크
   // 상태를 self-fetch 한다. 동적 페이지(loan 상세 등)는 기존대로 props 전달 → self-fetch 안 함.
@@ -26,6 +28,7 @@ type Props = {
 export function BookmarkButton({
   programType,
   programId,
+  reminderDate,
   initialBookmarked,
   isLoggedIn: isLoggedInProp,
 }: Props) {
@@ -84,7 +87,7 @@ export function BookmarkButton({
     });
   };
 
-  return (
+  return <>
     <div className="inline-flex flex-col items-end gap-1">
       <button
         type="button"
@@ -109,5 +112,6 @@ export function BookmarkButton({
         </p>
       )}
     </div>
-  );
+    <AppInvite loggedIn={isLoggedIn} reminderDate={reminderDate} />
+  </>;
 }

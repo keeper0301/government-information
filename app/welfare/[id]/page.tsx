@@ -171,7 +171,8 @@ export default async function WelfareDetailPage({ params }: Props) {
 
       <div className="mb-8 mt-4 flex flex-wrap gap-3">
         <ShareButton />
-        <BookmarkButton programType="welfare" programId={program.id} />
+        <BookmarkButton programType="welfare" programId={program.id}
+          reminderDate={isClosed || dday == null ? null : quarterly ? quarterly.deadline.endDate : program.apply_end} />
         <Link
           href={`/welfare/${program.id}/draft`}
           className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-blue-50 px-5 text-[15px] font-semibold text-blue-700 no-underline"
