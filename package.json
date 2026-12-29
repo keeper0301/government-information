@@ -36,8 +36,8 @@
     "app:verify:android": "npm run app:sync:android && npm run app:doctor:android && git diff --exit-code -- android/app/capacitor.build.gradle android/capacitor.settings.gradle"
   },
   "dependencies": {
-    "@capacitor/android": "^8.4.0",
-    "@capacitor/core": "^8.4.0",
+    "@capacitor/android": "8.4.3",
+    "@capacitor/core": "8.4.3",
     "@capacitor/share": "^8.0.1",
     "@capacitor/splash-screen": "^8.0.1",
     "@google/genai": "^1.0.0",
@@ -109,6 +109,8 @@
     "vitest": "^4.1.5"
   },
   "overrides": {
-    "postcss": "8.5.10"
+    "postcss": "8.5.10",
+    "vite": "8.1.7",
+    "dompurify": "3.5.2"
   }
 }
