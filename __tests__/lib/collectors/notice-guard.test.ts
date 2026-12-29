@@ -3,7 +3,7 @@ import employment from "@/lib/collectors/employment";
 import bizinfo from "@/lib/collectors/bizinfo";
 import smes from "@/lib/collectors/smes";
 import kinfa from "@/lib/collectors/kinfa";
-import { financeDuplicates } from "@/lib/collectors/notice-guard";
+import { financeDuplicates, noticeGuard } from "@/lib/collectors/notice-guard";
 import { runOneCollector, type CollectedItem } from "@/lib/collectors";
 
 it("타 기관의 같은 번호·상품·제공처만 보류한다", async () => {
@@ -146,4 +146,40 @@ it("기업마당 신규 수집 시 접수 방법과 원문을 함께 보존한�
   expect((await bizinfo.fetch(opts).next()).value).toMatchObject({
     sourceId:original.pblancId, applyMethod:"방문, 이메일, 팩스 접수\n팩스 후 전화", rawPayload:original,
   });
+});
+
+const sbiz = { ...row, sourceCode:"sbiz24", source:"소상공인시장진흥공단", region: "전국" };
+function guardFor(saved: Record<string, unknown>[], error = false) {
+  const db = { from: (store: string) => {
+    const query = { select:()=>query, eq:()=>query, in:async (field:string, values:string[])=>({
+      error, data:saved.filter(r=>r.store===store && values.includes(String(r[field]))) }) };
+    return query;
+  }};
+  return noticeGuard(db as never,"sbiz24")!;
+}
+
+it("소상공인24는 제목이 바뀐 기존 번호를 덮지 않고 새 번호만 한 번 전달한다", async () => {
+  const guard = guardFor([{store:"welfare_programs",source_code:"sbiz24",source_id:"7",title:"검수 완료"}]);
+  const fresh = {...sbiz,sourceId:"8"};
+  expect(await guard([sbiz,fresh,fresh])).toEqual([fresh]);
+});
+
+it("타 기관의 연도별 통합공고와 융자계획은 대출 자료까지 대조한다", async () => {
+  const title = "2026년 중소기업 수출지원사업 통합공고";
+  const guard = guardFor([{store:"loan_programs",source_code:"mss",title},
+    {store:"loan_programs",source_code:"semas-policy-fund",title:"2026년도 소상공인 정책자금 융자계획 공고(수정)"}]);
+  const next = {...sbiz,sourceId:"9",title:title.replace("2026","2027")};
+  expect(await guard([{...sbiz,title},{...sbiz,sourceId:"8",title:"2026년 소상공인 정책자금 융자계획 공고(수정)"},next])).toEqual([next]);
+});
+
+it("립스 표기 차이는 같은 기관과 마감일에서만 보류한다", async () => {
+  const title = "「2026년 소상공인 투자연계 지원사업」 립스(LIPS) 프로그램 소상공인 모집 공고";
+  const guard = guardFor([{store:"welfare_programs",source_code:"kstartup",source:sbiz.source,
+    title:"2026년 소상공인 투자연계 지원사업 립스 프로그램 참여 소상공인 모집 공고",apply_end:sbiz.applyEnd,region:"전국"}]);
+  const next = {...sbiz,title,sourceId:"9",applyEnd:"2027-12-02"};
+  expect(await guard([{...sbiz,title},next])).toEqual([next]);
+});
+
+it("기존 자료 조회 실패 시 소상공인24 저장을 중단한다",async()=>{
+  await expect(guardFor([],true)([sbiz])).rejects.toThrow(/중복/);
 });
