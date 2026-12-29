@@ -141,3 +141,27 @@ it.each([undefined, { ...depth(), missingFacts: ['원문의 체험 내용을 빠
   await expect(prepare(review)).rejects.toThrow(/내용 충실도|중요한 내용/);
   expect(mock.call).toHaveBeenCalledTimes(2);
 });
+it('심사 반영 비율은 전년과 올해의 수치를 같은 설명에서 대조한다', async () => {
+  const { awardRatioIssue } = await import('@/lib/news-publication/content-depth');
+  const body = '국민심사단을 선발해 평가했으며, 평가 결과의 반영 비율도 지난해 10%에서 올해 20%로 확대됐다.';
+  const check = (p: string) => awardRatioIssue('방송대상 시상식', body, { sections: [{ paragraphs: [p] }] });
+  expect(check('국민심사단의 최종 선정 반영 비율도 20%로 확대되었습니다.')).toContain('전년');
+  expect(check('국민심사단 반영 비중은 지난해 20%에서 올해 10%로 바뀌었다.')).toContain('전년');
+  expect(check('전문가 심사 반영 비율은 지난해 10%에서 올해 20%로 올랐다.')).toContain('전년');
+  expect(check('국민심사단이 참여했다. 전문가 심사 비율은 지난해 10%에서 올해 20%로 올랐다.')).toContain('전년');
+  expect(check('국민심사단의 평가 비중은 지난해 10%에서 올해 20%로 올랐다.')).toBeNull();
+  expect(check('국민심사단 평가에 올해 20%를 반영했다. 지난해에는 10%였다.')).toBeNull();
+  expect(awardRatioIssue('채용', body, awardDraft)).toBeNull();
+});
+it('방송대상 전년 수치를 빠뜨린 초안은 사실 검사 전에 한 번만 재작성한다', async () => {
+  const source = { ...awardSource, body: awardSource.body + ' 국민심사단의 평가 반영 비율도 지난해 10%에서 올해 20%로 확대됐다.' };
+  const corrected = structuredClone(awardDraft);
+  corrected.sections[1].paragraphs = ['국민심사단의 평가가 차지하는 비중은 지난해 10%에서 올해 20%로 커졌습니다. 본심에서 시청자의 의견을 반영하는 방식입니다.'];
+  mock.call.mockResolvedValueOnce(JSON.stringify({ ...awardDraft, sections: awardDraft.sections.map(({heading, paragraphs}, quoteIndex) =>
+    ({ heading, paragraphs, quoteIndex, caseIndex: -1 })) }));
+  enqueue(awardReview(true), corrected);
+  const result = await generateVerifiedNews(source);
+  expect(result.sections[1].paragraphs).toEqual(corrected.sections[1].paragraphs);
+  expect(mock.call).toHaveBeenCalledTimes(3);
+  expect(mock.call.mock.calls[1][0].prompt).toContain('전년과 올해');
+});

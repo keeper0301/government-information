@@ -182,3 +182,9 @@ it.each(['해설 근거', '일반 요약'])('판정 후보에서 해설 근거�
   return choice === '해설 근거' ? expect(result).resolves.toHaveProperty('editorialReview')
     : expect(result).rejects.toThrow('별도 해설 본문으로 입증되지');
 });
+it('핵심 답변과 문단이 모두 복사됐으면 부분 수정 대신 전체 재작성한다', () => {
+  const answer = '감면 대상 중소기업에 취업한 청년은 취업한 날부터 5년 동안 연간 200만 원 한도에서 소득세의 90%를 감면받을 수 있다.';
+  const input = { answer, sections: [{ paragraphs: [copied] }] };
+  expect(makeCopyRepair(input, answer + ' ' + copied)).toBeNull();
+  expect(makeCopyRepair({ ...input, answer: '별도 답변입니다.' }, copied)?.targets).toHaveLength(1);
+});

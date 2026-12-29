@@ -51,6 +51,14 @@ export function makeCopyRepair(value: unknown, body: string, issue = '', publish
     record(section) && Array.isArray(section.paragraphs) && section.paragraphs.every(text => typeof text === 'string')))
     return null;
   const source = normalizeSourceText(body);
+  // 부분 수정은 제목·답변·소제목을 바꿀 수 없습니다. 이곳에도 복사가 있으면 전체를 다시 씁니다.
+  const labels = [value.title, value.question, value.answer, value.audience, ...value.sections.map(section => section.heading)];
+  for (const label of labels) {
+    if (typeof label !== 'string') continue;
+    for (let i = 0; i + 50 <= label.length; i++) {
+      if (source.includes(label.slice(i, i + 50))) return null;
+    }
+  }
   let original: string;
   try { original = JSON.stringify(value); } catch { return null; }
   // 원문 표기를 하나로 특정한 숫자 오류만 함께 수정합니다. 추측한 숫자는 쓰지 않습니다.

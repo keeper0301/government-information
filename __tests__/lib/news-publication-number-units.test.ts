@@ -93,7 +93,8 @@ it('청약저축의 원문 기간만 복원하고 다른 공제와 다른 조건
   const original = '총급여 7000만 원 이하인 근로자가 1월 1일부터 12월 31일까지 계속 무주택인 세대주로서 본인 명의 주택청약종합저축에 납입했다면 납입액(연간 300만 원 한도)의 40%를 소득공제받는다.';
   const text = '총급여 7000만 원 이하이면서 1년 내내 무주택을 유지한 세대주가 본인 이름으로 청약저축에 부은 금액의 40%를 공제해 줍니다.';
   const input = { sections: [{ paragraphs: [text], quote: text }] };
-  expect(restoreSourcePeriod(input, original)).toEqual({ sections: [{ paragraphs: [text.replace('1년 내내', '1월 1일부터 12월 31일까지')], quote: text }] });
+  expect(restoreSourcePeriod(input, original)).toEqual({ sections: [{ paragraphs: [expect.stringContaining('연간 300만 원')], quote: text }] });
+  expect(JSON.stringify(restoreSourcePeriod(input, original))).toContain('1월 1일부터 12월 31일까지');
   expect(input.sections[0].paragraphs[0]).toBe(text);
   expect(restoreSourcePeriod(input, original + ' ' + original.replace('12월', '11월'))).toEqual(input);
   const value = draft();
@@ -127,4 +128,22 @@ it('연령 범위가 같으면 금액만 고치고, 범위가 다르면 부분 �
   expect(makeCopyRepair(value, ageSource, issue)?.targets.map(target => target.sectionIndex)).toEqual([0]);
   value.sections[1].paragraphs[1] = '별도 교육은 15~34세를 대상으로 합니다.';
   expect(makeCopyRepair(value, ageSource, issue)).toBeNull();
+});
+it('실제 청약 문장의 누락 한도를 원문에서 복원하되 다른 조건은 덮어쓰지 않는다', async () => {
+  const { restoreSourcePeriod, savingsIssue } = await import('@/lib/news-publication/source-period');
+  const rule = '총급여 7000만 원 이하인 근로자가 1월 1일부터 12월 31일까지 계속 무주택인 세대주로서 본인 명의 주택청약종합저축에 납입했다면 납입액(연간 300만 원 한도)의 40%를 소득공제받는다.';
+  const text = rule.replace('(연간 300만 원 한도)', '').replace('받는다.', '받을 수 있습니다.');
+  const input = { sections: [{ paragraphs: [text] }] };
+  const result = restoreSourcePeriod(input, rule) as typeof input;
+  expect(result.sections[0].paragraphs[0]).toContain('연간 300만 원');
+  expect(savingsIssue(result, rule)).toBeNull();
+  expect(savingsIssue(input, rule)).toContain('청약');
+  expect(makeCopyRepair(result, rule)).toBeNull();
+  expect(restoreSourcePeriod(input, rule + ' ' + rule)).toEqual(input);
+  for (const extra of ['월세 연간 300만 원 한도.', '월세는 연간 300만 원 한도입니다.']) {
+    expect(savingsIssue({ sections: [{ paragraphs: [text + ' ' + extra] }] }, rule)).toContain('청약');
+  }
+  const wrong = { sections: [{ paragraphs: [text.replace('7000', '6000')] }] };
+  expect(restoreSourcePeriod(wrong, rule)).toEqual(wrong);
+  expect(savingsIssue({ sections: [{ paragraphs: ['월세 연간 300만 원 한도', text] }] }, rule)).toContain('청약');
 });
