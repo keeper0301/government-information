@@ -20,6 +20,49 @@ it('이전 단계 실패를 상태 검사 통과로 기록하지 않는다', asy
   expect(error.evidence.draft.title).toBe('보존');
   expect(error.evidence.reviewAudit.events.some((event: ReviewEvent) => event.stage === 'sourceState')).toBe(false);
 });
+it('마지막 보류의 예외 처리만 중복 제거하고 이전 시도와 다른 단계의 보류는 남긴다', async () => {
+  const error = await withNewsReviewAudit(async audit => {
+    for (let i = 0; i < 2; i++) {
+      audit.nextAttempt(); audit.start('draft'); audit.sourceState('같은 사유'); audit.hold('draft', '같은 사유');
+    }
+    throw new NewsDraftError('같은 사유', {});
+  }).catch(error => error);
+  const held = error.evidence.reviewAudit.events.filter((event: ReviewEvent) => event.status === 'held');
+  expect(held.map((event: ReviewEvent) => [event.attempt, event.stage])).toEqual([
+    [1, 'sourceState'], [1, 'draft'], [2, 'sourceState'], [2, 'draft'],
+  ]);
+});
+
+it('앞 240자가 같아도 원래 사유가 다르면 따로 남긴다', async () => {
+  const prefix = '가'.repeat(240);
+  const error = await withNewsReviewAudit(async audit => {
+    audit.nextAttempt(); audit.start('draft'); audit.hold('draft', prefix + '첫째');
+    throw new NewsDraftError(prefix + '둘째', {});
+  }).catch(error => error);
+  expect(error.evidence.reviewAudit.events.filter((event: ReviewEvent) => event.status === 'held')).toHaveLength(2);
+});
+
+it('교정 도구 실패는 요청만 기록하고 실제 문단 수정으로 세지 않는다', async () => {
+  const error = await withNewsReviewAudit(async audit => {
+    audit.nextAttempt(); audit.hold('draft', '중복');
+    audit.nextAttempt('copy');
+    throw new Error('응답 없음');
+  }).catch(error => error);
+  expect(error.evidence.reviewAudit.repairs).toEqual([{ attempt: 2, method: 'copy' }]);
+});
+
+it('예정 상태 교정은 바뀐 문단만 세고 문구는 저장하지 않는다', async () => {
+  const result = await withNewsReviewAudit(async audit => {
+    audit.nextAttempt(); audit.nextAttempt('planned');
+    const before = { answer: '그대로', sections: [{ paragraphs: ['초안', '유지'] }] };
+    audit.recordChanges(before, { ...before, sections: [{ paragraphs: ['시행 예정', '유지'] }] });
+    return {};
+  });
+  expect(result.reviewAudit.repairs).toEqual([
+    { attempt: 2, method: 'planned', changes: { answerChanged: false, changedParagraphs: 1 } },
+  ]);
+});
+
 it('도구의 원시 오류는 저장하지 않는다', async () => {
   const error = await withNewsReviewAudit(async () => { throw new Error('비밀이 든 오류'); }).catch(error => error);
   expect(JSON.stringify(error.evidence)).not.toContain('비밀');
