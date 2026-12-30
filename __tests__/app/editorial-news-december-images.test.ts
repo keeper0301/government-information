@@ -5,6 +5,10 @@ import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 // 운영에 저장된 제목을 그대로 사용해 기사 번호와 주제를 독립적으로 확인합니다.
 const cases = [
+  ['148978942', "양극화 해소에 현장 목소리 반영…대통령 직속 '민생대전환위' 설치", 'dec-148978942'],
+  ['148978934', "청소년쉼터 퇴소 후 지원 '1년 이상'으로 확대…보호 공백 해소", 'dec-148978934'],
+  ['148977721', '새 학년 앞둔 우리 아이, 겨울방학에 함께 찾아보는 진로', 'dec-148977721'],
+  ['148978926', '직장인 세부담 줄인다…소득세 과표구간 상향·식대 비과세 확대', 'dec-148978926'],
   ['148978935', "정부, '휴머노이드 로봇 안전 가이드' 마련…국제표준보다 앞서", 'dec-148978935'],
   ['148978954', '재생에너지 6.8GW 전력망 접속 앞당긴다…이르면 내년', 'dec-148978954'],
   ['148978759', '[정책 바로보기] 한은 이익금 활용·지방 이전 논란…사실은?', 'dec-148978759'],
@@ -78,10 +82,16 @@ it.each([
   expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url).toBe('/images/news/' + file + '.webp');
 });
 
-it('25개 기사에 서로 다른 자료사진과 원본 출처를 제공한다', () => {
+it('29개 기사에 서로 다른 자료사진과 원본 출처를 제공한다', () => {
   const urls = cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url);
-  expect(new Set(urls).size).toBe(25);
-  expect(new Set(cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.sourceUrl)).size).toBe(25);
+  expect(new Set(urls).size).toBe(29);
+  expect(new Set(cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.sourceUrl)).size).toBe(29);
+});
+it.each([
+  ['148978942', '민생 지원금 신청 안내'], ['148978934', '청소년 학습 지원 확대'],
+  ['148977721', '진로 변경을 원하는 직장인'], ['148978926', '사업자 소득세 신고 기간'],
+])('%s는 비슷한 단어만으로 사진을 배정하지 않는다', (id, title) => {
+  expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })).toBeNull();
 });
 it('대학 등록금 인상 한도 자료사진은 특정 대학의 인상을 뜻하지 않는다', () => {
   const photo = (title: string) => getEditorialNewsPhoto({ slug: 'policy-brief-148978745', title });
@@ -95,6 +105,10 @@ it('대학 등록금 인상 한도 자료사진은 특정 대학의 인상을 �
 
 it.each([
   ['148978749', '작업 전 과정 공유하는 철도 안전 대책'],
+  ['148978942', '민생 대전환 위원회 출범과 현장 의견 수렴'],
+  ['148978934', '퇴소 청소년 지원 기간 늘리는 청소년 쉼터'],
+  ['148977721', '주니어커리어넷으로 알아보는 자녀 진로'],
+  ['148978926', '식대 비과세 확대와 근로소득세 과세표준 조정'],
   ['148978935', '안전 지침을 마련한 휴머노이드 로봇'],
   ['148978954', '전력망 연결 앞당기는 재생 에너지 설비'],
   ['148978759', '한국은행 이익금 활용 방안 해설'],

@@ -2,6 +2,14 @@ import type { EditorialNewsPhoto } from './editorial-news-images';
 
 // 원문 번호, 제목 조건, 설명, 크기, 촬영자, 허가 조건, 공용 저장소 원본 파일명 순서입니다.
 const sources: [string, RegExp, string, number, number, string, string, string][] = [
+  ['148978942', /민생\s*대전환\s*위/, '행사 준비 중인 회의장 · 2023년', 1200, 900,
+    'LingLass', 'zero', 'Conference_preparations.jpg'],
+  ['148978934', /^(?=.*청소년\s*쉼터)(?=.*퇴소)/, '인도 하이데라바드의 상담실 · 2020년', 1200, 898,
+    'Adbh266', 'by-sa/4.0', 'Counselling_rooms_.jpg'],
+  ['148977721', /^(?=.*진로)(?=.*(?:겨울\s*방학|새\s*학년|주니어\s*커리어넷))/, '미국 카페에서 책과 노트북으로 공부하는 모습 · 2025년', 900, 675,
+    'Punker1999', 'zero', 'Studying_at_a_cafe.jpg'],
+  ['148978926', /^(?=.*소득세)(?=.*(?:과표|과세\s*표준|식대\s*비과세))/, '세금 계산 기능이 있는 계산기 · 2016년', 1200, 720,
+    'Joe lope', 'by-sa/4.0', 'Tax_calculator.jpg'],
   ['148978935', /^(?=.*휴머노이드)(?=.*안전)/, '미국 로봇 경진대회에 참가한 카이스트 휴보 · 2015년', 1200, 799,
     'John F. Williams / Office of Naval Research', 'by/2.0', '150605-N-PO203-881_(18507339756).jpg'],
   ['148978954', /^(?=.*재생\s*에너지)(?=.*전력망)/, '충남 아산시 345kV 송전탑 · 2019년', 1024, 768,
