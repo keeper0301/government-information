@@ -199,6 +199,31 @@ it.each([
   expect([corrected === before, changes.includes(before)]).toEqual([true, false]);
 });
 
+it.each([
+  ["270","kinfa","혁신성장촉진자금","소상공인시장진흥공단",
+    "https://mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310","3.91% (변동금리)","정책자금 기준금리 + 0.4%p (변동금리)"],
+  ["270","fsc","혁신성장촉진자금 (소상공인시장진흥공단)","소상공인시장진흥공단",
+    "https://mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310","3.91% (변동금리)","정책자금 기준금리 + 0.4%p (변동금리)"],
+  ["303","kinfa","창원시 희망더드림 특별자금","경남신용보증재단",
+    "https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103","2.5%","취급 금융기관에 확인 (2025년 공고 기준 1년간 연 2.5% 이자 지원)"],
+  ["303","fsc","창원시 희망더드림 특별자금 (경남신용보증재단)","경남신용보증재단",
+    "https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103","2.5%","취급 금융기관에 확인 (2025년 공고 기준 1년간 연 2.5% 이자 지원)"],
+  ["305","kinfa","햇살론 플러스(자영업자)","새마을금고중앙회",
+    "https://www.kfcc.co.kr/newsCenter/newsCenterDetail.do?no=2285","기준금리 + 2.5%","기준금리 + 가산금리 최대 2.5%p"],
+])("금리 안내 교정은 같은 상품과 원문에서만 기존 알림값을 유지한다 %s %s",async(source_id,source_code,title,source,source_url,old,rate)=>{
+  const row = {source_id,source_code,title,source,source_url,loan_amount:"5000만원",interest_rate:rate};
+  async function read(change: Partial<typeof row>) {
+    result.mockResolvedValueOnce({data:{...row,...change}});
+    const response = await request("loan");
+    expect(response.status).toBe(200);
+    return (await response.json()).amount;
+  }
+  const before = await read({interest_rate:old});
+  expect(await read({})).toBe(before);
+  for (const change of [{source_id:"999"},{source_code:"other"},{title:"다른 상품"},{source:"다른 기관"},
+    {source_url:source_url+"1"},{interest_rate:rate.replace(/\d+\.\d+/, "3.7")},{loan_amount:"5100만원"}])
+    expect(await read(change)).not.toBe(before);
+});
 const riceOld = { source_code: "local-welfare", source_id: "WLF00006804",
   source_url: "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00006804&wlfareInfoReldBztpCd=02",
   duplicate_of_id: "f8a186dc-6972-4dd8-bfe6-b6d3f2567acb", benefits: "현물지급", target: "다자녀" };
