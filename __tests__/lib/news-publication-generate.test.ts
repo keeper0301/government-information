@@ -78,7 +78,6 @@ it('긴 문단은 문장 내용을 보존해 나누며 별도 사실 검사를 �
   expect(paragraph).toHaveLength(244);
   const formattedDraft = { ...draft, sections: draft.sections.map((section, index) =>
     index === 0 ? { ...section, paragraphs: [paragraph] } : section) };
-  mock.call.mockReset();
   mock.call.mockImplementation(async input => JSON.stringify(input.prompt.startsWith('작성자와 분리된 정책 사실 검증 역할')
     ? { supported: true, originalValue: true, contentDepth: contentDepthFixture(3), quality: quality(), issues: [],
       checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })) } : formattedDraft));
@@ -120,7 +119,6 @@ it('최소 구성 예시는 세 부분이며 한 부분 초안은 보류한다',
 it('선택한 근거 번호를 원문 그대로 연결하고 별도 사실 검사에도 전달한다', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-10-06T16:00:00Z'));
-  mock.call.mockReset();
   mock.call.mockResolvedValueOnce(JSON.stringify({ ...draft, question: '2026년 발표된 지원의 대상과 지급 결정은 어떻게 구분하나요?' }))
     .mockResolvedValueOnce(JSON.stringify({ supported: true, originalValue: true, contentDepth: contentDepthFixture(3), quality: quality(), issues: [], checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })) }));
   const result = await generateVerifiedNews(source());
@@ -132,7 +130,6 @@ it('선택한 근거 번호를 원문 그대로 연결하고 별도 사실 검�
   expect(mock.call).toHaveBeenCalledTimes(2);
 });
 it.each(['누락', '원문 밖 인용', '개별 불일치'])('전체 합격이어도 개별 근거 검사 %s은 보류한다', async kind => {
-  mock.call.mockReset();
   const checks = kind === '누락' ? [] : [0, 1, 2, 3].map(part => ({ part,
     supported: !(kind === '개별 불일치' && part === 2), quoteIndex: kind === '원문 밖 인용' ? -1 : 0 }));
   mock.call.mockResolvedValueOnce(JSON.stringify(draft)).mockResolvedValueOnce(JSON.stringify({ supported: true, originalValue: true, contentDepth: contentDepthFixture(3), issues: [], checks }));
@@ -141,19 +138,12 @@ it.each(['누락', '원문 밖 인용', '개별 불일치'])('전체 합격이�
   expect(error.evidence.reviewAudit.events).toContainEqual(expect.objectContaining({ stage: 'facts', status: 'held' }));
   expect(error.evidence.reviewAudit.events).not.toContainEqual(expect.objectContaining({ stage: 'contentDepth' }));
 });
-it('사실 합격이어도 독자 품질 검사에서 범위 확대를 판정하면 공개하지 않는다', async () => {
-  mock.call.mockReset();
-  mock.call.mockResolvedValueOnce(JSON.stringify(draft)).mockResolvedValueOnce(JSON.stringify({ supported: true, originalValue: true, contentDepth: contentDepthFixture(3),
-    issues: [], checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })), quality: { ...quality(), scope: { passed: false } } }));
-  await expect(generateVerifiedNews(source())).rejects.toThrow('독자 관점 품질');
-});
 it('활용 정보가 없는 후보는 불필요한 작성 재시도나 판정 호출 없이 보류한다', async () => {
   mock.call.mockReset(); mock.call.mockResolvedValueOnce(JSON.stringify({ skip: true }));
   await expect(generateVerifiedNews(source(quote, '행사 후기'))).rejects.toThrow('핵심 정보가 부족');
   expect(mock.call).toHaveBeenCalledTimes(1);
 });
 it.each(['전체 대조', '마지막 부분 누락', '부분 번호 중복'])('여섯 부분 기사도 모든 부분을 사실 대조한다: %s', async kind => {
-  mock.call.mockReset();
   const extended = { ...draft, sections: [...draft.sections,
     { heading: '현장에서 질문한 내용', paragraphs: ['현장에서 나온 질문은 본인의 준비 상황을 비교할 때 참고할 수 있습니다. 개인의 사례를 다른 사람의 지원 결과로 확장해 해석하지 않습니다.'], quoteIndex: 0, caseIndex: -1 },
     { heading: '지원과 상담의 관계', paragraphs: ['상담에서 받는 정보와 담당 기관이 실제로 결정하는 지원 결과는 구분됩니다. 안내를 읽은 뒤 본인의 상황과 비교하는 과정이 필요합니다.'], quoteIndex: 0, caseIndex: -1 },
@@ -170,12 +160,22 @@ it.each(['전체 대조', '마지막 부분 누락', '부분 번호 중복'])('�
   const example = JSON.parse(mock.call.mock.calls[1][0].prompt.split('검사 응답 형식: ')[1]);
   expect(example.checks.map((check: { part: number }) => check.part)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 });
-it('원문 문장을 품질 근거로 대신 쓰거나 초안 밖 번호를 선택하면 보류한다', async () => {
-  mock.call.mockReset();
+it.each([
+  ['scope', false, -1, '품질 기준 미달'], ['coverage', true, 999, '근거 누락'],
+  ['nonRepetition', false, 2, '반복 여부 품질 기준 미달'], ['nonRepetition', true, 4, '근거 누락'],
+  ['nonRepetition', true, -1, '반복 여부 근거 누락'], ['nonRepetition', undefined, -1, '반복 여부 근거 누락'],
+  ['nonRepetition', true, undefined, '반복 여부 근거 누락'],
+] as const)('%s 판정 %s와 근거 %s를 구분해 보류한다', async (key, passed, excerptIndex, reason) => {
   mock.call.mockResolvedValueOnce(JSON.stringify(draft)).mockResolvedValueOnce(JSON.stringify({ supported: true,
     originalValue: true, contentDepth: contentDepthFixture(3), issues: [], checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: 0 })),
-    quality: { ...quality(), coverage: { passed: true, reason: '원문의 중요한 내용을 보존했다고 주장합니다.', excerpt: quote, excerptIndex: -1 } } }));
-  await expect(generateVerifiedNews(source())).rejects.toThrow('독자 관점 품질');
+    quality: { ...quality(), [key]: { ...quality()[key], passed, excerpt: quote, excerptIndex } } }));
+  const error = await generateVerifiedNews(source()).catch(error => error);
+  expect(error.message).toContain(reason);
+  expect(error.evidence.reviewAudit.events.at(-1)).toMatchObject({ stage: 'quality', status: 'held', reason: error.message });
+  const { anyOf } = mock.call.mock.calls[1][0].responseSchema.schema.properties.quality.properties.nonRepetition;
+  expect(anyOf[0].properties.excerptIndex.enum).toEqual([0, 1, 2, 3]);
+  expect(anyOf[1].properties.passed).toBeUndefined(); expect(anyOf[1].properties.excerptIndex.enum).toEqual([-1]);
+  expect(mock.call).toHaveBeenCalledTimes(2);
 });
 it('형식을 요구해도 근거 번호가 없는 응답은 기존 검사에서 보류한다', async () => {
   const missingEvidence = { ...draft, sections: draft.sections.map((section, index) =>
