@@ -1,6 +1,6 @@
 import { ApplicationDocumentChecklist } from "@/components/policy/application-document-checklist";
 import { ApplyClickTracker } from "@/components/analytics/apply-click-tracker";
-import { sanitizeApplyUrl } from "@/lib/utils/apply-url";
+import { isDeepLink, sanitizeApplyUrl } from "@/lib/utils/apply-url";
 import type { ApplyActionModel } from "@/lib/policy/apply-action-model";
 
 type Props = {
@@ -11,6 +11,16 @@ type Props = {
   documents: string[];
   sourceUrl: string | null;
 };
+
+// 첫 화면에 방문 경로 표시만 붙은 경우에도 개별 공고라고 안내하지 않는다.
+function sourceLabel(source: string) {
+  const url = new URL(source);
+  if (url.pathname === "/" && !url.hash &&
+      Array.from(url.searchParams.keys()).every(key => key.startsWith("utm_"))) {
+    return "기관 홈페이지 보기";
+  }
+  return isDeepLink(source) ? "공식 공고 보기" : "기관 안내 보기";
+}
 
 export function ApplySummary({ model, documents, sourceUrl, ...tracking }: Props) {
   const { summary, primary, secondary } = model;
@@ -41,7 +51,7 @@ export function ApplySummary({ model, documents, sourceUrl, ...tracking }: Props
         </ApplyClickTracker>
       ) : source && (
         <a href={source} target="_blank" rel="noopener noreferrer" className={actionClass}>
-          공식 공고 보기
+          {sourceLabel(source)}
         </a>
       )}
       {documents.length > 0 && (
