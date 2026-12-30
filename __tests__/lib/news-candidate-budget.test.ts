@@ -12,6 +12,24 @@ it('관리자 안내는 새 후보 12건과 공개 3편을 구분한다', () => 
   expect(existsSync(priorityPath)).toBe(true);
 });
 
+it.runIf(process.env.KEEP_IO_SQL === '1')('마지막 재검수도 공개·진행 중 3건과 하루 12건, 회차 6건을 넘지 않는다', () => {
+  const lines = runQueue(`
+    set timezone='Asia/Seoul'; ${readFileSync('supabase/migrations/20261230000000_news_expiry_retry.sql', 'utf8').replace(':= clock_timestamp();', ":= current_date + time '08:10';")}
+    insert into news_posts(source_id,source_url,published_at,is_hidden,category)
+      select (100000000+i)::text,'https://www.korea.kr/news/policyNewsView.do?newsId='||(100000000+i),
+        current_date - 7 + time '09:00',false,'news' from generate_series(1,13) i;
+    insert into editorial_news_publications(source_id,news_id,status,attempted_at,next_retry_at)
+      select source_id,id,'held',current_date-1,current_date from news_posts;
+    update editorial_news_publications set attempted_at=current_date+time '08:10' where source_id <= '100000012';
+    select screen_expiring_editorial_news('preview')->>'stopReason';
+    update editorial_news_publications set attempted_at=current_date-1 where source_id > '100000006';
+    select screen_expiring_editorial_news('preview')->>'stopReason';
+    update editorial_news_publications set status='processing' where source_id <= '100000003';
+    select screen_expiring_editorial_news('preview')->>'stopReason';
+    update editorial_news_publications set status='published',published_at=current_date where status='processing';
+    select screen_expiring_editorial_news('preview')->>'stopReason';`);
+  expect(lines).toEqual(['attempt_limit','candidate_limit','processing','daily_limit']);
+}, 50000);
 // 외부 연결이 없는 일회용 저장소에서 실제 예약 함수와 대기 화면의 집계를 대조합니다.
 function runQueue(scenario: string) {
   const read = (name: string) => readFileSync('supabase/migrations/' + name + '.sql', 'utf8');
@@ -35,7 +53,6 @@ function runQueue(scenario: string) {
   expect(result.status, result.stderr).toBe(0);
   return result.stdout.trim().split(/\r?\n/);
 }
-
 it.runIf(process.env.KEEP_IO_SQL === '1')('만료 임박과 최신을 교대로 뽑고 공개·처리 중 건수를 함께 제한한다', () => {
   const lines = runQueue(`
     insert into news_posts(source_id,source_url,published_at,is_hidden,category,body)

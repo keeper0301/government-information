@@ -2,6 +2,73 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 
+// 실제 함수의 시계만 고정합니다. 운영 함수에 기준 시각을 넘기는 우회 경로를 만들지 않습니다.
+it.runIf(process.env.KEEP_IO_SQL === '1')('전날 보류된 만료 임박 기사만 한 번 예약하고 원문과 기한을 재확인한다', () => {
+  const read = (name: string) => readFileSync('supabase/migrations/' + name + '.sql', 'utf8');
+  const sql = read('20261230000000_news_expiry_retry').replace(':= clock_timestamp();', ":= current_setting('test.clock')::timestamptz;");
+  const result = spawnSync('docker', ['run', '--pull=never', '--rm', '-i', '--network', 'none',
+    '--user', 'postgres', 'postgres:17.11-alpine3.24', 'sh', '-ec',
+    'initdb -A trust -D /tmp/db >/dev/null; pg_ctl -D /tmp/db -o "-k /tmp" -l /tmp/log start >/dev/null; psql -X -h /tmp -v ON_ERROR_STOP=1 -qAt'],
+  { encoding: 'utf8', timeout: 45000, input: `
+    create role anon; create role authenticated; create role service_role;
+    create table news_posts(id uuid primary key default gen_random_uuid(), source_id text,
+      source_url text, published_at timestamptz, is_hidden boolean, category text, body text,
+      title text default '제목', updated_at timestamptz);
+    ${read('20261007002000_editorial_news_automation')}
+    ${migration()}
+    ${readFileSync(shortPath, 'utf8')}
+    ${read('20261228030000_news_source_screen')}
+    select public.editorial_news_retry_at('2026-12-30 17:11+09','2026-12-24 09:00+09')
+      > '2026-12-31 09:00+09'::timestamptz;
+    ${sql}
+    select public.editorial_news_retry_at('2026-12-30 17:11+09','2026-12-24 09:00+09')
+      = '2026-12-31 08:10+09'::timestamptz;
+    select public.editorial_news_retry_at('2026-12-30 11:11+09','2026-12-24 09:00+09')
+      = '2026-12-30 17:10+09'::timestamptz;
+    set timezone='UTC';
+    set test.clock='2026-12-31 08:09:59+09';
+    select screen_expiring_editorial_news('preview')->>'stopReason';
+    set test.clock='2026-12-31 08:10+09';
+    insert into news_posts(source_id,source_url,published_at,is_hidden,category)
+      select (100000000+i)::text,'https://www.korea.kr/news/policyNewsView.do?newsId='||(100000000+i),
+        '2026-12-24 09:00+09'::timestamptz + case i when 1 then interval '-50 minutes'
+          when 2 then interval '3 hours' when 7 then interval '1 hour' else interval '0' end,
+        i=3,'news' from generate_series(1,7) i;
+    insert into editorial_news_publications(source_id,news_id,status,attempted_at,next_retry_at)
+      select source_id,id,'held','2026-12-30 17:11+09','2026-12-31 16:11+09' from news_posts where source_id<>'100000004';
+    update editorial_news_publications set attempted_at='2026-12-31 08:01+09' where source_id='100000005';
+    create temp table seen as select screen_expiring_editorial_news('preview') item;
+    select item->>'source_id' from seen;
+    update news_posts set title='변경' where source_id='100000006';
+    select screen_expiring_editorial_news('claim',item)->>'changed' from seen;
+    update seen set item=screen_expiring_editorial_news('preview');
+    select screen_expiring_editorial_news('claim',item)->>'source_id' from seen;
+    select screen_expiring_editorial_news('claim',item)->>'changed' from seen;
+    update editorial_news_publications set status='held' where status='processing';
+    update seen set item=screen_expiring_editorial_news('preview');
+    select item->>'source_id' from seen;
+    select screen_expiring_editorial_news('short',item)->>'skipped' from seen;
+    select screen_expiring_editorial_news('preview')->>'stopReason';
+    select count(*) from editorial_news_publications where attempted_at='2026-12-31 08:10+09';
+    update news_posts set title='보완' where source_id='100000007';
+    update seen set item=screen_expiring_editorial_news('preview');
+    set test.clock='2026-12-31 10:00+09';
+    select screen_expiring_editorial_news('claim',item)->>'stopReason' from seen;
+    select has_function_privilege('authenticated','public.screen_expiring_editorial_news(text,jsonb)','execute');
+    -- 웹에서 검사한 후 저장 직전에 기한이 지나도 공개하지 않습니다.
+    update editorial_news_publications set status='processing',attempted_at=now() where source_id='100000006';
+    update news_posts set published_at=now()-interval '168 hours' where source_id='100000006';
+    select finish_editorial_news(p.source_id,p.lease_token,'{}',null,null,null,n.title,n.source_url,n.updated_at)
+      from editorial_news_publications p join news_posts n on n.id=p.news_id where p.source_id='100000006';
+    update news_posts set published_at=now()-interval '167 hours' where source_id='100000006';
+    select finish_editorial_news(p.source_id,p.lease_token,'{}',null,null,null,n.title,n.source_url,n.updated_at)
+      from editorial_news_publications p join news_posts n on n.id=p.news_id where p.source_id='100000006';
+  ` });
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim().split(/\r?\n/)).toEqual(['t','t','t','outside_window','100000006','true','100000006','true',
+    '100000007','true','no_candidates','1','no_candidates','f','f','t']);
+}, 50000);
+
 const migration = () => readFileSync('supabase/migrations/20261216000000_news_retry.sql', 'utf8');
 const shortPath = 'supabase/migrations/20261228000000_news_short_source_retry.sql';
 it('분량 부족만 별도 처리하고 후보 선택 한도는 변경하지 않는다', () => {

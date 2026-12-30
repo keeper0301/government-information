@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   attempt_limit: '오늘 새 후보 검사 한도 12건을 채웠습니다.',
   retry_wait: '보류 후보의 재시도 시각을 기다리고 있습니다.',
   no_candidates: '현재 조건에 맞는 새 후보가 없습니다.',
+  outside_window: '만료 전 재검수 시간이 아닙니다.',
   time_budget: '이번 실행의 처리 시간을 사용해 다음 정상 실행으로 넘겼습니다.',
   candidate_limit: '이번 실행의 후보 처리 횟수를 채웠습니다.',
   failed: '실행 중 오류가 발생했습니다. 처리된 기사와 서버 기록을 확인해 주세요.',
@@ -28,10 +29,17 @@ export function sharedNewsFailure(evidence: unknown): string | null {
     ? failure.kind : null;
 }
 
+// 오전 호출이 늦어져도 정기 회차 전까지 일반 후보를 소비하지 않습니다.
+export function isExpiryRun(now = new Date()) {
+  const local = new Date(now.getTime() + 9 * 3600000);
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+  return minutes >= 8 * 60 && minutes < 11 * 60 + 10;
+}
+
 // 서버의 지역 설정과 무관하게 한국 시간의 고정 예약 시각을 계산합니다.
 export function nextNewsRun(now = new Date()): string {
   const day = new Date(now.getTime() + 9 * 3600000).toISOString().slice(0, 10);
-  const slots = ['11:10', '17:10'].map(time => new Date(`${day}T${time}:00+09:00`));
+  const slots = ['08:10', '11:10', '17:10'].map(time => new Date(`${day}T${time}:00+09:00`));
   const next = slots.find(slot => slot > now) ?? new Date(slots[0].getTime() + 86400000);
   return next.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 }

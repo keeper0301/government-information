@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { checkNewsPhoto } from '@/lib/news-publication/photo-check';
 import { queueStatusLabel, sharedNewsFailure, nextNewsRun } from '@/lib/news-publication/queue-status';
@@ -6,6 +7,17 @@ import { newsRetryGuidance } from '@/lib/news-publication/retry-guidance';
 import type { EditorialNews } from '@/lib/editorial-news-data';
 import { classifyEditorialNews } from '@/lib/news-publication/classification';
 import { publicNewsArticles } from '@/lib/news-publication/search';
+import { GET } from '@/app/api/cron/editorial-news-publish/route';
+
+const job = vi.hoisted(() => ({ rpc: vi.fn(), save: vi.fn(), read: vi.fn(), generate: vi.fn() }));
+vi.mock('@/lib/news-publication/generate', () => ({ generateVerifiedNews: job.generate }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/cron-auth', () => ({ authorizeCronRequest: () => null }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: job.rpc }) }));
+vi.mock('@/lib/news-publication/source', () => ({ readOfficialNews: job.read }));
+vi.mock('@/lib/news-publication/run-log', async original => ({
+  ...await original<typeof import('@/lib/news-publication/run-log')>(), saveNewsRun: job.save,
+}));
 
 vi.mock('@/lib/news-publication/search', () => ({ publicNewsArticles: vi.fn(async () => []) }));
 
@@ -14,7 +26,48 @@ const article: EditorialNews = { slug: '검사용', title: '한복문화주간 �
   sourceUrl: 'https://www.korea.kr/news/policyNewsView.do?newsId=148973768', sourcePublishedAt: '2026-10-19',
   updatedAt: '2026-10-20', guideSlug: '',
   sections: [], classification: { benefits: ['문화'], regions: ['unclassified'] } };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); vi.clearAllMocks(); });
+it.each([
+  ['2026-12-30T23:10:00Z', 'expiry'], ['2026-12-31T00:00:00Z', 'expiry'],
+  ['2026-12-31T02:10:00Z', 'regular'], ['2026-12-31T08:10:00Z', 'regular'],
+])('예약 시각 %s에는 한 종류의 후보만 조회하고 짧은 기사는 한도에서 제외한다', async (time, mode) => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(time));
+  vi.stubEnv('GEMINI_API_KEY', '시험용');
+  const rpc = mode === 'expiry' ? 'screen_expiring_editorial_news' : 'screen_editorial_news';
+  const candidate = { source_id: '148978745', source_url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148978745' };
+  job.read.mockRejectedValueOnce(new Error('공식 기사 본문이 700자 미만입니다.'));
+  job.rpc.mockResolvedValueOnce({ data: candidate }).mockResolvedValueOnce({ data: { skipped: true } })
+    .mockResolvedValueOnce({ data: { stopReason: 'no_candidates' } });
+  job.save.mockResolvedValueOnce(true);
+  const response = await GET(new Request('https://www.keepioo.com/api/cron/editorial-news-publish'));
+  expect(await response.json()).toMatchObject({ attempted: 0, published: 0, shortSources: [candidate.source_id] });
+  expect(job.save).toHaveBeenCalledWith(expect.objectContaining({ mode, stopReason: 'no_candidates' }));
+  expect(job.rpc.mock.calls.map(([name, args]) => [name, args.p_mode])).toEqual([
+    [rpc, 'preview'], [rpc, 'short'], [rpc, 'preview'],
+  ]);
+});
+it.each([false, true])('만료 전 재검수는 전체 검사를 거치고 기한을 넘기면 공개하지 않는다: %s', async expired => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-30T23:10:00Z'));
+  vi.stubEnv('GEMINI_API_KEY', '시험용');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { headers: { 'content-type': 'image/webp' } })));
+  const row = { id: '기사', source_id: '148973768', source_url: article.sourceUrl, published_at: '2026-12-24T00:00:00Z' };
+  job.rpc.mockResolvedValueOnce({ data: row }).mockResolvedValueOnce({ data: { ...row, lease_token: '시험' } })
+    .mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: { stopReason: 'no_candidates' } });
+  job.read.mockResolvedValue({ title: article.title, url: article.sourceUrl, body: '공식 원문', hash: '동일', publishedAt: '2026-12-24' });
+  const events = ['generation', 'draft', 'sourceState', 'facts', 'quality', 'contentDepth']
+    .flatMap(stage => ['started', 'passed'].map(status => ({ stage, status, attempt: 1 })));
+  job.generate.mockImplementationOnce(async () => {
+    if (expired) vi.setSystemTime(new Date('2026-12-31T00:00:00Z'));
+    return { ...article, reviewAudit: { status: 'passed', events } };
+  });
+  const response = await GET(new Request('https://www.keepioo.com/api/cron/editorial-news-publish'));
+  expect(await response.json()).toMatchObject({ attempted: 1, published: expired ? 0 : 1, held: expired ? 1 : 0 });
+  expect(job.read).toHaveBeenCalledTimes(2);
+  expect(job.generate).toHaveBeenCalledTimes(1);
+  expect(job.rpc.mock.calls[1][0]).toBe('screen_expiring_editorial_news');
+  expect(job.rpc.mock.calls[2][0]).toBe('finish_editorial_news');
+  expect(job.rpc.mock.calls[2][1].p_article).toEqual(expired ? null : expect.objectContaining({ slug: 'policy-brief-148973768' }));
+});
 it('같은 사진을 쓰는 다른 공개 글만 기록하고 발행을 막지 않는다', async () => {
   const candidate = { ...article, slug: 'policy-brief-148990001' };
   const other = { ...article, slug: 'policy-brief-148990002', title: '한복 문화 행사' };
@@ -57,7 +110,12 @@ it('한국 시간 예약 경계와 다음 날짜를 계산한다', () => {
   expect(nextNewsRun(new Date('2026-10-26T02:10:00Z'))).toContain('5:10');
   const tomorrow = nextNewsRun(new Date('2026-10-26T08:10:00Z'));
   expect(tomorrow).toContain('27');
-  expect(tomorrow).toContain('11:10');
+  expect(tomorrow).toContain('8:10');
+  expect(nextNewsRun(new Date('2026-12-30T23:09:59Z'))).toContain('8:10');
+  expect(nextNewsRun(new Date('2026-12-30T23:10:00Z'))).toContain('11:10');
+  const jobs = JSON.parse(readFileSync('vercel.json', 'utf8')).crons;
+  expect(jobs.filter((job: { path: string }) => job.path === '/api/cron/editorial-news-publish'))
+    .toEqual([{ path: '/api/cron/editorial-news-publish', schedule: '10 2,8,23 * * *' }]);
 });
 it('원본과 두 반응형 사진을 모두 확인하며 한 파일 실패도 보류한다', async () => {
   const request = vi.fn().mockResolvedValue(new Response(null, { headers: { 'content-type': 'image/webp' } }));
