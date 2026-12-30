@@ -30,11 +30,19 @@ export async function GET(request: Request) {
   if (denied) return denied;
   try {
     const result = await runNewsPublication();
-    const runRecorded = await saveNewsRun(result);
+    // 일부 화면 갱신이 실패해도 다른 주소와 이미 공개한 결과를 잃지 않습니다.
+    const failedPaths: string[] = [];
     if (result.published) {
-      for (const path of ['/', '/news', ...result.slugs.map(slug => `/news/${slug}`)]) revalidatePath(path);
+      for (const path of ['/', '/news', ...result.slugs.map(slug => `/news/${slug}`)]) {
+        try { revalidatePath(path); } catch { failedPaths.push(path); }
+      }
     }
-    return NextResponse.json({ ...result, runRecorded }, { status: result.stopReason === 'failed' ? 500 : 200 });
+    const runRecorded = await saveNewsRun(failedPaths.length ? { ...result, failedPaths } : result);
+    // 내부 시도 내역과 보류 사유는 응답에서 제외합니다.
+    const { shortSources, attempted, published, held, conflicts, slugs, stopReason } = result;
+    return NextResponse.json({ shortSources, attempted, published, held, conflicts, slugs, stopReason, runRecorded,
+      ...(failedPaths.length ? { refreshFailed: true } : {}) },
+    { status: stopReason === 'failed' || failedPaths.length ? 500 : 200 });
   } catch {
     await saveNewsRun({ stopReason: 'failed' });
     return NextResponse.json({ error: '정책뉴스 자동 발행 작업에 실패했습니다.' }, { status: 500 });

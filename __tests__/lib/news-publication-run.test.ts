@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ rpc: vi.fn(), read: vi.fn(), generate: vi.fn() }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: (name: string, args: { p_mode?: string; p_seen?: unknown }) =>
+const mock = vi.hoisted(() => ({ insert: vi.fn(), refresh: vi.fn(), rpc: vi.fn(), read: vi.fn(), generate: vi.fn() }));
+vi.mock('next/cache', () => ({ revalidatePath: mock.refresh }));
+vi.mock('@/lib/cron-auth', () => ({ authorizeCronRequest: () => null }));
+import { GET } from '@/app/api/cron/editorial-news-publish/route';
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ insert: mock.insert }), rpc: (name: string, args: { p_mode?: string; p_seen?: unknown }) =>
   args.p_mode === 'claim' ? Promise.resolve({ data: args.p_seen }) : mock.rpc(name, args) }) }));
 vi.mock('@/lib/news-publication/source', () => ({ readOfficialNews: mock.read }));
 vi.mock('@/lib/news-publication/generate', () => ({ generateVerifiedNews: mock.generate }));
@@ -23,14 +26,14 @@ beforeEach(() => {
     ? { data: claimed ? null : (claimed = true, row), error: null } : { data: true, error: null });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-it.each(['credit_exhausted', 'insufficient_quota', 'authentication', 'permission'])
+it.each(['credit_exhausted', 'insufficient_quota', 'authentication', 'permission', 'rate_or_quota'])
 ('공통 장애 %s는 근거를 저장하고 다음 후보를 예약하지 않는다', async kind => {
-  const evidence = { toolFailure: { kind }, reviewAudit: { events: [{ stage: 'generation', status: 'held' }] } };
+  const evidence = { toolFailure: { kind, ...(kind === 'rate_or_quota' ? { httpStatus: 429 } : {}) }, reviewAudit: { events: [{ stage: 'generation', status: 'held' }] } };
   mock.generate.mockRejectedValueOnce(new NewsDraftError('작성 서비스 공통 장애', evidence));
   expect(await runNewsPublication()).toMatchObject({ attempted: 1, held: 1, published: 0, stopReason: kind });
   expect(mock.rpc.mock.calls.filter(([name]) => name === 'screen_editorial_news')).toHaveLength(1);
-  expect(mock.rpc.mock.calls.find(([name]) => name === 'finish_editorial_news')?.[1].p_evidence)
-    .toMatchObject({ ...evidence, preflight: { photo: { status: 'passed' } } });
+  expect(mock.rpc.mock.calls[1][1].p_evidence).toEqual({ ...evidence, preflight: {
+    sourceHash: '같은본문', photo: expect.objectContaining({ status: 'passed' }) } });
 });
 it('공통 장애 보류 저장이 충돌해도 다음 후보를 소비하지 않는다', async () => {
   mock.generate.mockRejectedValueOnce(new NewsDraftError('잔액 소진', { toolFailure: { kind: 'credit_exhausted' } }));
@@ -42,17 +45,15 @@ it('첫 글 공개 후 공통 장애가 발생하면 이미 공개한 주소와 
   mock.generate.mockReset().mockResolvedValueOnce({ reviewAudit: passedAudit, title: '한복문화주간 행사', sections: [] })
     .mockRejectedValueOnce(new NewsDraftError('잔액 소진', { toolFailure: { kind: 'credit_exhausted' } }));
   mock.rpc.mockImplementation(async name => ({ data: name === 'screen_editorial_news' ? row : true }));
-  expect(await runNewsPublication()).toMatchObject({ attempted: 2, published: 1, held: 1,
+  mock.insert.mockResolvedValueOnce({ error: null });
+  const response = await (await GET(new Request('https://www.keepioo.com'))).json();
+  expect(response).toMatchObject({ attempted: 2, published: 1, held: 1, runRecorded: true,
     stopReason: 'credit_exhausted', slugs: [`policy-brief-${row.source_id}`] });
+  expect(JSON.stringify(response)).not.toMatch(/attempts|예약번호|검증할 원문/);
+  expect(mock.insert.mock.calls[0][0].result.attempts).toMatchObject([
+    { sourceId: row.source_id, status: 'published' }, { sourceId: row.source_id, status: 'held', reason: 'credit_exhausted' }]);
 });
-it('작성 서비스의 429 응답을 저장하고 다음 후보를 예약하지 않는다', async () => {
-  const evidence = { toolFailure: { kind: 'rate_or_quota', httpStatus: 429 } };
-  mock.generate.mockRejectedValueOnce(new NewsDraftError('요청 제한', evidence));
-  expect(await runNewsPublication()).toMatchObject({ attempted: 1, published: 0, held: 1, stopReason: 'rate_or_quota' });
-  expect(mock.rpc.mock.calls.filter(([name]) => name === 'screen_editorial_news')).toHaveLength(1);
-  expect(mock.rpc.mock.calls[1][1].p_evidence).toEqual({ ...evidence, preflight: {
-    sourceHash: '같은본문', photo: expect.objectContaining({ status: 'passed' }) } });
-});
+const finished = () => mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
 it('후보가 없을 때 예약 잠금 안에서 반환된 종료 이유를 보존한다', async () => {
   mock.rpc.mockResolvedValueOnce({ data: { stopReason: 'daily_limit' }, error: null });
   expect(await runNewsPublication()).toMatchObject({ attempted: 0, published: 0, stopReason: 'daily_limit' });
@@ -61,7 +62,13 @@ it('후보가 없을 때 예약 잠금 안에서 반환된 종료 이유를 보�
 it('한 편 공개 후 다음 예약이 실패해도 공개 건수와 주소를 보존한다', async () => {
   mock.rpc.mockResolvedValueOnce({ data: row }).mockResolvedValueOnce({ data: true })
     .mockResolvedValueOnce({ error: { message: '비공개 내부 오류' } });
-  expect(await runNewsPublication()).toMatchObject({ published: 1, stopReason: 'failed', slugs: [`policy-brief-${row.source_id}`] });
+  mock.refresh.mockImplementationOnce(() => { throw Error('홈 갱신 실패'); });
+  mock.insert.mockRejectedValueOnce(Error('기록 실패'));
+  const response = await GET(new Request('https://www.keepioo.com'));
+  expect(await response.json()).toMatchObject({ published: 1, runRecorded: false, refreshFailed: true, stopReason: 'failed', slugs: [`policy-brief-${row.source_id}`] });
+  expect(mock.refresh.mock.calls.flat()).toEqual(['/', '/news', '/news/policy-brief-148972915']);
+  expect(mock.insert).toHaveBeenCalledTimes(1);
+  expect(mock.insert.mock.calls[0][0].result.failedPaths).toEqual(['/']);
 });
 it('검사 뒤 원문 변경으로 보류돼도 완료된 검수 근거를 보존한다', async () => {
   const reviewAudit = { version: '검사용', status: 'passed', events: [{ attempt: 1, stage: 'contentDepth', status: 'passed' }] };
@@ -69,10 +76,7 @@ it('검사 뒤 원문 변경으로 보류돼도 완료된 검수 근거를 보�
   mock.read.mockResolvedValueOnce({ title: row.title, hash: '처음', publishedAt: '2026-10-06' })
     .mockResolvedValueOnce({ title: row.title, hash: '바뀜', publishedAt: '2026-10-06' });
   expect(await runNewsPublication()).toMatchObject({ held: 1, published: 0 });
-  const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
-  expect(saved.p_evidence.reviewAudit).toEqual(reviewAudit);
-  expect(saved.p_reason).toContain('원문이 변경');
-  expect(saved.p_article).toBeNull();
+  expect(finished()).toMatchObject({ p_article: null, p_reason: expect.stringContaining('원문이 변경'), p_evidence: { reviewAudit } });
 });
 it('100초를 사용했으면 다음 후보를 예약하지 않고 현재 결과를 돌려준다', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(100000);
@@ -89,10 +93,9 @@ it('작성 도구 설정이 없으면 후보 예약 전에 멈춰 하루 한도�
 it('원문을 두 번 읽고 같은 경우에만 자동 확인 표시와 함께 공개한다', async () => {
   expect(await runNewsPublication()).toMatchObject({ published: 1, held: 0 });
   expect(mock.read).toHaveBeenCalledTimes(2);
-  const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
+  const saved = finished();
   expect(saved.p_article.title).toBe('전역 후 청년 보험 지원 변경');
-  expect(saved.p_evidence.editorialReview.scope.passed).toBe(true);
-  expect(saved.p_evidence.contentDepth).toEqual({ missingFacts: [], sections: [] });
+  expect(saved.p_evidence).toMatchObject({ editorialReview: { scope: { passed: true } }, contentDepth: { missingFacts: [], sections: [] } });
   expect(saved.p_article).not.toHaveProperty("contentDepth");
   expect(saved.p_article).not.toHaveProperty('reviewAudit');
   expect(saved.p_evidence.listProof).toMatch(/^[a-f0-9]{64}$/);
@@ -101,8 +104,7 @@ it('원문을 두 번 읽고 같은 경우에만 자동 확인 표시와 함께 
     status: 'passed', url: expect.stringMatching(/^\/images\/news\/.+\.webp$/),
     sourceUrl: expect.stringMatching(/^https:\/\//), licenseUrl: expect.stringMatching(/^https:\/\//),
   });
-  expect(saved.p_article.automaticPublication.sourceHash).toBe('같은본문');
-  expect(saved.p_article.classification.regions).toEqual(['unclassified']);
+  expect(saved.p_article).toMatchObject({ automaticPublication: { sourceHash: '같은본문' }, classification: { regions: ['unclassified'] } });
   expect(saved.p_evidence.sections[0].quote).toBe('근거');
 });
 it('원문이 바뀌거나 날짜가 다르면 공개하지 않는다', async () => {
@@ -118,7 +120,7 @@ it('주소가 있는 원문 근거는 비공개 자료에만 저장하고 공개
     answer: '공식 참여 방법을 확인하세요.', audience: '참여를 준비하는 청년',
     sections: [{ heading: '참여 방법 확인', paragraphs: ['기관의 참여 안내를 확인합니다.'], quote }] });
   expect(await runNewsPublication()).toMatchObject({ published: 1, held: 0 });
-  const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
+  const saved = finished();
   expect(saved.p_evidence.sections[0].quote).toBe(quote);
   expect(saved.p_article.sections).toEqual([{ heading: '참여 방법 확인', paragraphs: ['기관의 참여 안내를 확인합니다.'] }]);
   expect(JSON.stringify(saved.p_article)).not.toContain('example.go.kr');
@@ -128,18 +130,21 @@ it('사진 없는 신규 주제는 공개하지 않고 기존 검수와 사진 �
   const original = await mock.generate();
   mock.generate.mockResolvedValue({ ...original, title: '새 행정 체계 개편 안내' });
   expect(await runNewsPublication()).toMatchObject({ published: 0, held: 1 });
-  const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
-  expect(saved.p_article).toBeNull();
-  expect(saved.p_evidence.editorialReview.scope.passed).toBe(true);
-  expect(saved.p_evidence.photoReview.status).toBe('held');
-  expect(saved.p_reason).toContain('자료사진');
+  expect(finished()).toMatchObject({ p_article: null, p_reason: expect.stringContaining('자료사진'),
+    p_evidence: { editorialReview: { scope: { passed: true } }, photoReview: { status: 'held' } } });
 });
 it('한 후보가 실패해도 다음 후보를 처리하며 저장 충돌을 발행으로 세지 않는다', async () => {
-  mock.generate.mockRejectedValueOnce(new Error('근거 불충분'));
+  const events = [{ attempt: 1, stage: 'draft', status: 'held', reason: '연도는 원문 기준' },
+    { attempt: 2, stage: 'draft', status: 'held', reason: '원문 문장을 길게 그대로 옮겼습니다.' }];
+  mock.generate.mockRejectedValueOnce(new NewsDraftError('근거 불충분', { reviewAudit: { events } }));
   let count = 0;
   mock.rpc.mockImplementation(async (name) => name === 'screen_editorial_news'
     ? { data: count++ < 2 ? row : null } : { data: count === 1 });
-  expect(await runNewsPublication()).toMatchObject({ attempted: 2, held: 1, published: 0, conflicts: 1 });
+  const result = await runNewsPublication();
+  expect(result).toMatchObject({ attempted: 2, held: 1, published: 0, conflicts: 1,
+    attempts: [{ status: 'held', stage: 'generation', review: [{ attempt: 1, reason: 'year' }, { attempt: 2, reason: 'source_copy' }] },
+      { status: 'conflict', stage: 'publish' }] });
+  expect(JSON.stringify(result)).not.toMatch(/근거 불충분|검증할 원문|예약번호|연도는 원문 기준/);
 });
 it('예약할 자료가 없으면 작성 도구를 부르지 않는다', async () => {
   mock.rpc.mockResolvedValue({ data: null });
@@ -149,16 +154,13 @@ it('예약할 자료가 없으면 작성 도구를 부르지 않는다', async (
 it('수집 태그와 전국 순위 표현을 공개 분류에 복사하지 않는다', async () => {
   mock.generate.mockResolvedValueOnce({ reviewAudit: passedAudit, title: '부산 동래온천, 전국 네 번째 온천도시', sections: [] });
   await runNewsPublication();
-  const saved = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
-  expect(saved.p_article.classification).toEqual({ benefits: ['문화'], regions: ['busan'] });
+  expect(finished().p_article.classification).toEqual({ benefits: ['문화'], regions: ['busan'] });
 });
 it('검사에 걸린 실제 초안과 이유는 비공개 저장소에만 남긴다', async () => {
   mock.generate.mockRejectedValueOnce(new NewsDraftError('설명 분량이 기준 밖입니다: 400자.', { draft: { answer: '공개하면 안 되는 초안' } }));
   expect(await runNewsPublication()).toMatchObject({ published: 0, held: 1, slugs: [] });
-  const held = mock.rpc.mock.calls.find(call => call[0] === 'finish_editorial_news')![1];
-  expect(held.p_article).toBeNull();
-  expect(held.p_reason).toContain('400자');
-  expect(held.p_evidence.draft.answer).toBe('공개하면 안 되는 초안');
+  expect(finished()).toMatchObject({ p_article: null, p_reason: expect.stringContaining('400자'),
+    p_evidence: { draft: { answer: '공개하면 안 되는 초안' } } });
 });
 it('오전 전부 보류 후에도 오후 여섯 후보를 검토할 수 있다', async () => {
   mock.rpc.mockImplementation(async name => ({ data: name === 'screen_editorial_news' ? row : true }));
