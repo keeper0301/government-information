@@ -50,6 +50,27 @@ it('원문 검수값이 일치하는 네 편만 목록에 추가하고 변조·�
   expect((await searchPublishedNews({})).allCount).toBe(1);
 });
 
+it('한은 기사 교정본만 목록과 상세에 남기고 다른 원본은 교정하지 않는다', async () => {
+  const { canShowNews } = await import('@/lib/news-publication/approved-list');
+  const { reviewedCopy } = await import('@/lib/news-publication/reviewed-copy');
+  const slug = 'policy-brief-148978759';
+  const article = { ...EDITORIAL_NEWS[0], slug, editorialCorrection: undefined,
+    automaticPublication: { checkedAt: '2026-12-30', sourceHash: '검사' } };
+  articleRows.mockResolvedValue({ data: [{ source_id: '148978759', article }] });
+  snapshot.mockImplementation(a => a.editorialCorrection
+    ? '04376338b5f915e442f0fba161cdedc4f67e56ef99e9fb7e239226a6835034ac'
+    : '0acfef2a229f4e096127903cad540fcec1106f4f7bba6301994aa5751b92d08f');
+  const copy = reviewedCopy(article);
+  expect(copy?.answer).toContain('권고');
+  expect(JSON.stringify(copy?.sections)).toContain('전자송달에 동의');
+  expect(JSON.stringify(copy?.sections)).toContain('2026년 12월 24일');
+  expect(JSON.stringify(copy?.sections)).not.toContain('오늘부터');
+  expect((await searchPublishedNews({})).articles).toContainEqual(copy);
+  expect(await canShowNews(copy!, slug)).toBe(true);
+  expect(await canShowNews(article, slug)).toBe(false);
+  snapshot.mockReturnValue('다른 원본');
+  expect(reviewedCopy(article)).toBeNull();
+});
 it('12월 원본이 바뀌면 교정본을 사용하지 않는다', async () => {
   const { reviewedCopy } = await import('@/lib/news-publication/reviewed-copy');
   const article = {...EDITORIAL_NEWS[0], editorialCorrection: undefined, slug:'policy-brief-148976913', automaticPublication:{checkedAt:'2026-12-25',sourceHash:'검사'}};

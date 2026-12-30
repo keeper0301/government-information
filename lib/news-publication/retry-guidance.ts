@@ -1,5 +1,34 @@
+// 원문과 다른 시점으로 읽히는 문장을 보류하고 같은 이유를 재작성에도 전달합니다.
+const dateGuide = '발표일과 발행일이 다릅니다. 오늘·어제·내일 대신 발표 당시 기준으로 설명하고 날짜는 추측하지 마세요.';
+const noticeGuide = '모바일 전자고지는 시스템 구축 후 전자송달에 동의해야 이용할 수 있다는 조건을 명시하세요.';
+export function timingIssue(parts: string[], source: string, publishedAt: string | undefined, reviewDate: string) {
+  const planned = /(?:모바일|스마트폰|알림톡)/u.test(source) && /전자\s*고지/u.test(source)
+    && /시스템(?:이|을)?\s*구축(?:되면|한\s*뒤|하기로)[^.!?。]{0,100}동의/u.test(source);
+  for (const part of parts) {
+    if (publishedAt && publishedAt < reviewDate && /(?:오늘|어제|내일)(?:부터|까지|로부터|에|\s+(?:본격|시행|시작|개시|마감|접수))/u.test(part))
+      return dateGuide;
+    if (!planned) continue;
+    for (const sentence of part.split(/[.!?。\n]/u)) {
+      if (!/(?:모바일|스마트폰|알림톡|전자\s*고지)/u.test(sentence)
+        || !/(?:과태료|고지서|전자\s*고지|모바일\s*고지)/u.test(sentence)) continue;
+      const available = /(?:받아\s*볼|받을|열람할|납부할|확인할|이용할|조회할)\s*수\s*있|(?<!불)가능(?:합니다|하다|해요)/u.exec(sentence);
+      if (!available) continue;
+      // 뒤늦게 붙은 단서와 ‘동의 없이’는 이용 가능 조건으로 인정하지 않습니다.
+      const before = sentence.slice(0, available.index);
+      const built = /구축(?:되면|한\s*(?:뒤|후)|\s*후)|도입되면/u.test(before);
+      const consent = /동의(?:하면|한\s*(?:뒤|후|경우)|해야|해\s|를?\s*거쳐|\s*후)/u.test(before);
+      if (!built || !consent) return noticeGuide;
+    }
+  }
+  return null;
+}
+
 // 알려진 실패의 수정 방향만 안내합니다. 원문 대조와 공개 기준은 완화하지 않습니다.
 export function newsRetryGuidance(reason: string, caseIndexes: number[] = [-1]) {
+  if (reason === dateGuide || reason === noticeGuide) return reason;
+  if (reason.startsWith('게시물 작성 당시 연령 조건') || reason.includes('원문 문장을 길게 그대로'))
+    return (reason.startsWith('게시물 작성 당시') ? '게시물 작성 당시 연령과 법정대리인 동의 연령을 별개로 설명하세요. ' : '')
+      + '필요한 문장만 고치고 답변과 모든 문단을 다시 비교하세요. 원문과 50자 이상 연속해 겹치면 수치와 조건을 보존하고 문장 구조를 바꾸세요.';
   if (reason.includes('사례 번호') || reason.includes('해당 사람의 원문 근거 번호'))
     return `허용 사례 번호: ${caseIndexes.join(', ')}. ` + (caseIndexes.length === 1
       ? '연결할 사례 근거가 없으므로 모든 부분에 caseIndex=-1을 사용하세요. 원문에 없는 인물이나 사례를 만들지 마세요.'
@@ -33,6 +62,8 @@ export const newsDraftResponse = (caseIndexes: number[]) => ({ name: 'policy_new
 
 // 초안과 재작성에서 동일한 기준을 사용합니다.
 export const draftRules = `먼저 기사 종류를 구분하세요: application=현재 신청 안내, change=제도 변경, report=행사·사례 소개.
+오늘·어제·내일은 발표 시점 기준으로 설명하세요. 시스템 구축이나 동의가 필요한 기능은 해당 조건을 함께 쓰고 현재 이용 가능한 것처럼 단정하지 마세요.
+제목·답변·모든 문단을 원문과 비교해 50자 이상 이어지는 동일 문구는 수치·대상·조건을 유지하면서 문장 구조를 바꾸세요.
 이미 끝난 행사를 모집 중인 사업으로 바꾸지 마세요. 원문에 명시된 참여자 대상 후속 지원을 일반 구직자·시민에게 확대하지 마세요.
 원문의 '10월 중'을 '10월 한 달간·내내'로 늘리지 마세요. 참여자 대상이라는 안내를 '참여자만 이용 가능'이라는 배제 조건으로 바꾸지 마세요. 일반 구직자의 이용 가능 여부는 원문으로 확인되지 않으면 미확인으로 구분하세요.
 기사 종류에 맞는 구체적인 제목을 80자 이내로 작성하세요. 원문의 제목을 그대로 붙이거나 일괄적으로 '조건과 준비 순서'를 덧붙이지 마세요.
