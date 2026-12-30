@@ -87,8 +87,36 @@ const corrections: Record<string, Correction> = {
   },
 };
 
+// 2026년 공식 발표와 대조한 다섯 원본만 교정합니다. 출처의 제목과 발행 시각은 바꾸지 않습니다.
+const yearOriginals = new Map([
+  ['policy-brief-148977311', '0bbaa135cbee98c35ed940fe67cc9379639b626fb82b5e16387424e74f714143'],
+  ['policy-brief-148977736', 'e9d0f5d07e062dddcf944004b0edf261ca9b037a1c0f5a08a4dda07249d86d2b'],
+  ['policy-brief-148978740', '27856a1fc8c4476a0a3380b29206db2bec2d003180f76178da7dce263ca61409'],
+  ['policy-brief-148978849', 'c5cba16407c7707e38f30e5d1497aa8187d4c2e725d78f549548ec6302dd823f'],
+  ['policy-brief-148978943', '399e700641c9c9187228510211bc31c44bb4fe9ec2420f52cbe735f5f2d35d40'],
+]);
+
+function correctYears(article: EditorialNews): EditorialNews {
+  const dated = (text: string) => text.replaceAll('내년', '2027년').replaceAll('올해', '2026년').replaceAll('지난해', '2025년');
+  const previous = article.editorialCorrection;
+  const summary = '발표 시점에 맞춰 연도를 명시했습니다.';
+  return {
+    ...article, title: dated(article.title), question: dated(article.question), answer: dated(article.answer),
+    sections: article.sections.map(section => ({
+      ...section, heading: dated(section.heading), paragraphs: section.paragraphs.map(dated),
+    })),
+    updatedAt: '2026-12-30',
+    editorialCorrection: {
+      correctedAt: '2026-12-30',
+      summary: previous ? summary + ' ' + previous.correctedAt + ' 교정 내용: ' + dated(previous.summary) : summary,
+    },
+  };
+}
+
 export function decemberCopy(article: EditorialNews): EditorialNews | null {
   if (!article.automaticPublication) return null;
+  const originalYearCopy = yearOriginals.get(article.slug);
+  if (originalYearCopy) return getNewsSnapshot(article) === originalYearCopy ? correctYears(article) : null;
   if (article.slug === 'policy-brief-148978759') {
     // 원문 확인 당시의 기사에만 적용하고 나머지 두 주제와 출처는 보존합니다.
     if (getNewsSnapshot(article) !== '0acfef2a229f4e096127903cad540fcec1106f4f7bba6301994aa5751b92d08f') return null;

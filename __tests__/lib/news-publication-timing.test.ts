@@ -1,5 +1,34 @@
 import { expect, it } from 'vitest';
+import { draftRules, newsRetryGuidance, timingIssue } from '@/lib/news-publication/retry-guidance';
 import { newsDraftIssue } from '@/lib/news-publication/validation';
+
+it.each(['내년 1월부터 신청합니다.', '올해 선정된 사업입니다.', '지난해 6월에 도입됐습니다.', '작년부터 시행됐습니다.'])(
+  '공개 후 해가 바뀌면 혼동될 표현을 차단한다 %s', text => {
+    for (const day of ['2026-12-24', '2027-01-01']) {
+      const issue = check(text, day);
+      expect(issue).toContain('연도');
+      expect(newsRetryGuidance(issue!)).toContain('발표 다음 해');
+    }
+    expect(draftRules).toContain('발표 다음 해');
+  });
+it('연도 근거가 있는 표현과 고유명사는 유지하고 다른 문장의 날짜로 우회하지 못한다', () => {
+  const review = (text: string) => timingIssue([text], '', '2026-12-24', '2027-01-01');
+  expect(review('2027년 1월부터 시행할 예정입니다.')).toBeNull();
+  expect(review('발표 다음 해 1월부터 시행할 예정입니다.')).toBeNull();
+  expect(review('내일배움카드와 청년내일저축계좌')).toBeNull();
+  expect(review('2026년 정책 발표. 내년부터 시행됩니다.')).toContain('연도');
+});
+
+it('원문에서 인용한 퇴직 시점만 보존하고 별도 일정까지 허용하지 않는다', () => {
+  const text = "퇴직 시점은 '작년에'라고 설명합니다.";
+  const source = '이전 업무를 하다 작년에 퇴직했다는 참여자입니다.';
+  const review = (part: string, body = source) => timingIssue([part], body, '2026-12-24', '2027-01-01');
+  expect(review(text)).toBeNull();
+  expect(review(text, '올해에 퇴직했다는 참여자입니다.')).toContain('연도');
+  expect(review(text + ' 내년부터 신청하세요.')).toContain('연도');
+  expect(review('국민심사단의 비율은 지난해 10%에서 올해 20%로 올랐다. 내년에는 모집한다.', '국민심사단')).toContain('연도');
+  expect(review('작년이 아닌 올해부터 모집합니다.')).toContain('연도');
+});
 
 const body = '지방정부에 제도개선을 권고했습니다. 모바일 전자고지 시스템을 구축하기로 했습니다. 시스템이 구축되면 전자송달에 동의한 뒤 납부할 수 있게 됩니다. 비대면진료가 오늘부터 본격 시행됩니다.';
 function check(answer: string, date = '2026-12-30', source = body) {
