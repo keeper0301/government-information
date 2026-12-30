@@ -5,6 +5,9 @@ import { safeNewsThumbnailUrl } from '@/lib/news-thumbnail';
 
 // 운영에 저장된 제목을 그대로 사용해 기사 번호와 주제를 독립적으로 확인합니다.
 const cases = [
+  ['148978935', "정부, '휴머노이드 로봇 안전 가이드' 마련…국제표준보다 앞서", 'dec-148978935'],
+  ['148978954', '재생에너지 6.8GW 전력망 접속 앞당긴다…이르면 내년', 'dec-148978954'],
+  ['148978759', '[정책 바로보기] 한은 이익금 활용·지방 이전 논란…사실은?', 'dec-148978759'],
   ['148977302', "돌봄, 주거, 먹거리, 지역 소멸…한 사람의 노력만으로 풀기 어려워요", 'dec-148977302'],
   ['148978634', "'2027 코리아그랜드세일' 개막…숙박·쇼핑 등 할인권 35만 장 제공", 'dec-148978634'],
   ['148978638', "이 대통령 \"장병 생명·안전 지키는 것, 국가의 가장 중요한 책무\"", 'dec-148978638'],
@@ -75,9 +78,10 @@ it.each([
   expect(getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url).toBe('/images/news/' + file + '.webp');
 });
 
-it('22개 기사에 서로 다른 자료사진을 제공한다', () => {
+it('25개 기사에 서로 다른 자료사진과 원본 출처를 제공한다', () => {
   const urls = cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.url);
-  expect(new Set(urls).size).toBe(22);
+  expect(new Set(urls).size).toBe(25);
+  expect(new Set(cases.map(([id, title]) => getEditorialNewsPhoto({ slug: 'policy-brief-' + id, title })?.sourceUrl)).size).toBe(25);
 });
 it('대학 등록금 인상 한도 자료사진은 특정 대학의 인상을 뜻하지 않는다', () => {
   const photo = (title: string) => getEditorialNewsPhoto({ slug: 'policy-brief-148978745', title });
@@ -91,6 +95,9 @@ it('대학 등록금 인상 한도 자료사진은 특정 대학의 인상을 �
 
 it.each([
   ['148978749', '작업 전 과정 공유하는 철도 안전 대책'],
+  ['148978935', '안전 지침을 마련한 휴머노이드 로봇'],
+  ['148978954', '전력망 연결 앞당기는 재생 에너지 설비'],
+  ['148978759', '한국은행 이익금 활용 방안 해설'],
   ['148978760', '우박 피해로 서귀포 납세자 신고 기한 연장'],
   ['148978835', '29일 개통하는 전국 국도 42.1km'],
   ['148978841', '분리배출 방법이 달라지는 종이팩'],

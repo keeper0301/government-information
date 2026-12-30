@@ -60,14 +60,43 @@ it('응답 형식에서도 모든 본문 검사를 요구한다', () => {
   expect(Object.values(schema.properties.sections.properties).map(item => item.properties.paragraphIndex.enum)).toEqual([[0], [0], [0]]);
 });
 
-function enqueue(contentDepth: unknown, input = draft) {
+function enqueue(contentDepth: unknown, input = draft, originalValue = true) {
   const generated = { ...input, sections: input.sections.map(({ heading, paragraphs }, quoteIndex) => ({ heading, paragraphs, quoteIndex, caseIndex: -1 })) };
   const quality = Object.fromEntries(['scope', 'timeliness', 'usefulness', 'clarity', 'nonRepetition', 'coverage'].map(key =>
     [key, { passed: true, reason: '학습 자료와 디지털 체험을 구분하고 관람 시간의 확인 범위를 설명했습니다.', excerptIndex: 1 }]));
   mock.call.mockResolvedValueOnce(JSON.stringify(generated)).mockResolvedValueOnce(JSON.stringify({ supported: true,
-    originalValue: true, issues: [], quality, contentDepth,
+    originalValue, issues: [], quality, contentDepth,
     checks: [0, 1, 2, 3].map(part => ({ part, supported: true, quoteIndex: Math.max(0, part - 1) })) }));
 }
+// 특별재난지역 밖에서 납부기한과 압류 유예의 상한이 다릅니다.
+const taxSource = { title: '서귀포 우박 피해 납세자, 국세 신고·납부기한 최대 2년 연장',
+  url: 'https://www.korea.kr/news/policyNewsView.do?newsId=148978760', hash: '세정지원', publishedAt: '2026-12-24',
+  body: '특별재난지역은 국세 납부기한을 최대 2년까지 연장할 수 있다. 특별재난지역이 아닌 경우에는 최대 9개월까지 납부기한 연장을 신청할 수 있다. 체납액 압류유예나 압류 재산 매각유예는 최대 2년까지 가능하며 특별재난지역이 아닌 경우에는 최대 1년까지 신청할 수 있다.' };
+const taxDraft = (outside: string): NewsDraft => ({ kind: 'change', title: taxSource.title,
+  audience: '우박 피해를 입은 서귀포시 납세자', question: '세금 납부와 압류 유예의 신청 한도는 어떻게 다른가요?',
+  answer: '피해를 본 납세자는 국세 납부기한 연장과 압류 유예를 구분해 신청할 수 있습니다.',
+  sections: [
+    { heading: '특별재난지역의 지원', quote: '', paragraphs: ['특별재난지역에서는 납부기한 연장과 압류·매각 유예를 각각 최대 2년까지 신청할 수 있습니다. 신청 가능한 상한과 실제로 유예받는 기간은 구분해야 합니다.'] },
+    { heading: '납부기한 연장', quote: '', paragraphs: ['특별재난지역 밖의 피해 납세자는 납부기한 연장을 최대 9개월까지 신청할 수 있습니다. 세금을 내야 하는 날짜를 늦추는 조치입니다.'] },
+    { heading: '체납액과 압류 재산', quote: '', paragraphs: ['체납액 압류나 압류 재산 매각을 미루는 절차는 세금을 낼 기한 자체를 연장하는 것과 다릅니다. ' + outside] },
+  ] });
+it.each([true, false])('서귀포 해설과 핵심 조건이 함께 부족하면 한 번만 재작성하고 유예 한도를 재검사한다: %s', async fixed => {
+  const weak = taxDraft('재산을 매각하는 단계에 해당하는지 살펴야 합니다.');
+  enqueue({ ...depth(), missingFacts: ['지역별 유예 한도'] }, weak, false);
+  enqueue(depth(), fixed ? taxDraft('특별재난지역 밖에서는 압류·매각 유예를 최대 1년까지 신청할 수 있습니다.') : weak);
+  const result = generateVerifiedNews(taxSource);
+  if (fixed) await expect(result).resolves.toHaveProperty('contentDepth');
+  else await expect(result).rejects.toThrow('압류');
+  expect(mock.call.mock.calls[2][0].prompt).toContain('두 절차의 차이');
+  expect(mock.call).toHaveBeenCalledTimes(4);
+});
+it('기간을 한 문장에 뒤섞어도 잘못된 두 한도를 통과시키지 않는다', async () => {
+  const mixed = taxDraft('특별재난지역 밖은 납부기한 연장이 최대 1년, 압류·매각 유예가 최대 9개월입니다.');
+  mixed.sections[1].paragraphs[0] = mixed.sections[1].paragraphs[0].replace('9개월', '1년');
+  enqueue(depth(), mixed); enqueue(depth(), mixed);
+  await expect(generateVerifiedNews(taxSource)).rejects.toThrow('압류');
+  expect(mock.call).toHaveBeenCalledTimes(4);
+});
 function prepare(contentDepth: unknown) {
   enqueue(contentDepth);
   return generateVerifiedNews({ title: '한글 전시 안내', body: quotes.join(' '), hash: '원문식별값',
