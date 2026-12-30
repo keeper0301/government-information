@@ -42,7 +42,10 @@ export function timingIssue(parts: string[], source: string, publishedAt: string
 
 // 형식 검사가 끝난 초안에서 첫 오류에 가려진 위치만 알려줍니다. 인용문은 검사에서 제외합니다.
 export function combinedRetryGuidance(reason: string, draft: import('./validation').NewsDraft, source: string) {
-  if (reason !== yearGuide && !reason.startsWith('게시물 작성 당시 연령 조건')) return '';
+  const privacy = reason.startsWith('인터뷰 참여자의 개인정보를 빼고');
+  if (!privacy && reason !== yearGuide && !reason.startsWith('게시물 작성 당시 연령 조건')) return '';
+  // 개인정보 검사는 제목·답변 형식 검사보다 먼저 실행될 수 있습니다.
+  if (privacy && ![draft.title, draft.question, draft.answer, draft.audience].every(text => typeof text === 'string')) return '';
   const fields = [
     { label: '제목', text: draft.title }, { label: '질문', text: draft.question },
     { label: '핵심 답변', text: draft.answer }, { label: '대상', text: draft.audience },
@@ -68,6 +71,10 @@ export function combinedRetryGuidance(reason: string, draft: import('./validatio
       start = end + 1;
     }
   }
+  // 참여자 정보와 복사된 원문을 다시 인용하지 않고 위치만 전달합니다.
+  if (privacy) return copies.size
+    ? '원문 중복 위치: ' + [...copies].join(', ') + '. 실명·정확한 나이·거주 동네는 빼고 발언의 뜻을 유지하며 문장 구조를 바꾸세요.'
+    : '';
   return [
     years.length && '연도 확인 위치: ' + years.join(', '),
     copies.size && '원문 중복 위치: ' + [...copies].join(', ') + '. 수치와 조건을 유지하며 문장 구조를 바꾸세요.',
