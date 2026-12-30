@@ -12,10 +12,28 @@ function stamp(...values: unknown[]) {
   return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
+// 기존 알림과 비교할 때만 교정 전 금리 문구를 사용합니다. 한도는 별도로 비교합니다.
+function rateForComparison(row: Row) {
+  const rate = row.interest_rate;
+  if (row.source_code !== "kinfa" && row.source_code !== "fsc") return rate;
+  // 금융위 대표 상품의 제목에는 기관명이 붙습니다.
+  const title = (name: string) => row.source_code === "fsc" ? name + " (" + row.source + ")" : name;
+  if (row.source_id === "270" && row.source === "소상공인시장진흥공단" && row.title === title("혁신성장촉진자금")
+    && row.source_url === "https://mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310"
+    && rate === "정책자금 기준금리 + 0.4%p (변동금리)") return "3.91% (변동금리)";
+  if (row.source_id === "303" && row.source === "경남신용보증재단" && row.title === title("창원시 희망더드림 특별자금")
+    && row.source_url === "https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103"
+    && rate === "취급 금융기관에 확인 (2025년 공고 기준 1년간 연 2.5% 이자 지원)") return "2.5%";
+  if (row.source_code === "kinfa" && row.source_id === "305" && row.source === "새마을금고중앙회"
+    && row.title === "햇살론 플러스(자영업자)" && row.source_url === "https://www.kfcc.co.kr/newsCenter/newsCenterDetail.do?no=2285"
+    && rate === "기준금리 + 가산금리 최대 2.5%p") return "기준금리 + 2.5%";
+  return rate;
+}
+
 // 이미 저장한 알림 비교값을 유지하도록 확인된 표기만 과거 문자열로 환산합니다.
 // 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
 function loanStamp(row: Row) {
-  let amount = row.loan_amount, rate = row.interest_rate;
+  let amount = row.loan_amount, rate = rateForComparison(row);
   const key = row.source_code + "/" + row.source_id;
   // 은행동행론의 금리 유형 삭제만 이전 표시와 같은 값으로 비교합니다.
   if (key === "fsc/198" && row.title === "은행동행론 (신용회복위원회)" && rate === "2~4%")
