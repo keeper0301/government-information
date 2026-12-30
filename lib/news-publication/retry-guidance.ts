@@ -40,6 +40,42 @@ export function timingIssue(parts: string[], source: string, publishedAt: string
   return null;
 }
 
+// 형식 검사가 끝난 초안에서 첫 오류에 가려진 위치만 알려줍니다. 인용문은 검사에서 제외합니다.
+export function combinedRetryGuidance(reason: string, draft: import('./validation').NewsDraft, source: string) {
+  if (reason !== yearGuide && !reason.startsWith('게시물 작성 당시 연령 조건')) return '';
+  const fields = [
+    { label: '제목', text: draft.title }, { label: '질문', text: draft.question },
+    { label: '핵심 답변', text: draft.answer }, { label: '대상', text: draft.audience },
+    ...draft.sections.flatMap((section, index) => [
+      { label: `${index + 1}부 제목`, text: section.heading },
+      ...section.paragraphs.map((text, i) => ({ label: `${index + 1}부 ${i + 1}문단`, text })),
+    ]),
+  ];
+  const years = fields.filter(field => ambiguousYear(field.text, source)).map(field => field.label);
+  const copies = new Set<string>();
+  // 최종 검수와 같은 순서로 연결해 문단 경계에 걸친 50자도 양쪽 모두 표시합니다.
+  const prose = fields.map(field => field.text).join(' ');
+  if (prose.length <= 2600) {
+    let start = 0;
+    for (const { label, text } of fields) {
+      const end = start + text.length;
+      for (let i = Math.max(0, start - 49); i < end && i + 50 <= prose.length; i++) {
+        if (source.includes(prose.slice(i, i + 50))) {
+          copies.add(label);
+          break;
+        }
+      }
+      start = end + 1;
+    }
+  }
+  return [
+    years.length && '연도 확인 위치: ' + years.join(', '),
+    copies.size && '원문 중복 위치: ' + [...copies].join(', ') + '. 수치와 조건을 유지하며 문장 구조를 바꾸세요.',
+    reason === yearGuide && /지우개\s*서비스/u.test(source)
+      && '게시물 작성 당시 연령과 법정대리인 동의 연령을 구분하고 원문에 나온 조건만 설명하세요.',
+  ].filter(Boolean).join('\n');
+}
+
 // 알려진 실패의 수정 방향만 안내합니다. 원문 대조와 공개 기준은 완화하지 않습니다.
 export function newsRetryGuidance(reason: string, caseIndexes: number[] = [-1]) {
   if (reason === dateGuide || reason === noticeGuide || reason === yearGuide) return reason;

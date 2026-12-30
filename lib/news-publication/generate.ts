@@ -2,7 +2,7 @@ import { restoreSourcePeriod, savingsIssue } from './source-period';
 import { awardRatioIssue, awardRewrite, awardRewriteIssue, CONTENT_GENERATION_GUIDANCE, CONTENT_REVIEW_GUIDANCE, contentDepthSchema, contentDepthIssue } from './content-depth';
 import { callLLM, parseJSONResponse } from '@/lib/llm/text';
 import type { OfficialNewsSource } from './source';
-import { newsDraftIssue, officialNewsId, type NewsDraft } from './validation';
+import { newsDraftIssue, normalizeSourceText, officialNewsId, type NewsDraft } from './validation';
 import { withNewsReviewAudit, type NewsReviewAudit } from './audit';
 import { NewsDraftError } from './errors';
 import { EDITORIAL_QUALITY_KEYS, editorialQualityIssue, qualitySchema } from './quality';
@@ -15,7 +15,7 @@ import { reviewFixedClaims } from './claim-review';
 import { makePlannedRepair, applyPlannedRepair } from './planned-repair';
 import { restoreSourceAmounts } from './source-amounts';
 import { sourceCheckIssue, sourceAffinitySchema } from './source-check-issue';
-import { newsRetryGuidance, newsDraftResponse, explanationIssue, draftRules } from './retry-guidance';
+import { combinedRetryGuidance, newsRetryGuidance, newsDraftResponse, explanationIssue, draftRules } from './retry-guidance';
 export async function generateVerifiedNews(source: OfficialNewsSource) {
   return withNewsReviewAudit(async audit => {
     const first = await generateNews(source, audit);
@@ -77,7 +77,8 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     const raw = fixedCases ? JSON.stringify(fixedReportDraft(fixedCases, reportCore)) : await callLLM({ provider: 'gemini', responseSchema: plannedRepair?.responseSchema ?? copyRepair?.responseSchema ?? responseSchema,
       maxTokens: copyRepair && !copyRepair.answer ? 1800 : 3200, timeoutMs: attempt ? 25000 : 40000,
       prompt: (plannedRepair?.prompt ?? copyRepair?.prompt ?? (attempt ? `${prompt}\n이전 초안: ${JSON.stringify(value)}\n수정할 오류: ${issue}\n오류에 해당하는 답변과 본문 표현을 원문으로 다시 대조해 고치세요. 핵심 답변과 본문 모두 원문의 조건과 수치를 보존하되, 문장 순서와 구조를 새로 구성하세요. 어미만 바꾸거나 원문을 50자 이상 이어 쓰지 마세요. 원문에 없는 이용 제한·기간 확대·확정 계획을 추가하지 말고, 참가 사례를 보존한 기사 전체를 반환하세요.` : prompt))
-        + (attempt ? `\n${newsRetryGuidance(issue, caseIndexes)}` : '') });
+        + (attempt ? '\n' + [newsRetryGuidance(issue, caseIndexes),
+          !previous && combinedRetryGuidance(issue, value as NewsDraft, normalizeSourceText(source.body))].filter(Boolean).join('\n') : '') });
     const response = parseJSONResponse(raw);
     const repaired = plannedRepair ? applyPlannedRepair(value, response, plannedRepair) : copyRepair ? applyCopyRepair(value, response, copyRepair) : response;
     if (plannedRepair && !repaired) throw new NewsDraftError('예정 상태 수정 응답의 위치나 형식이 달라 보류했습니다.', { draft: value });

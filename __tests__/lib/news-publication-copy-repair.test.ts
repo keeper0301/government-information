@@ -6,7 +6,6 @@ const mock = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/lib/llm/text', () => ({ callLLM: mock.call, parseJSONResponse: JSON.parse }));
 import { generateVerifiedNews } from '@/lib/news-publication/generate';
 afterEach(() => mock.call.mockReset());
-
 it('응답의 문단 이름과 개수를 코드에서 고정하고 위치 번호를 다시 받지 않는다', () => {
   const input = { sections: [{ paragraphs: [copied, copied] }] };
   const plan = makeCopyRepair(input, copied)!;
@@ -18,7 +17,6 @@ it('응답의 문단 이름과 개수를 코드에서 고정하고 위치 번호
   expect(copyRepairIssue(input, { edits: { paragraph_0: replacement } }, plan)).toBe('수정할 문단이 누락됐습니다.');
   expect(applyCopyRepair(input, { edits: { paragraph_0: replacement, paragraph_1: replacement, paragraph_2: replacement } }, plan)).toBeNull();
 });
-
 const copied = '정부 발표는 청년 근로자를 대상으로 하는 상담과 신청 안내를 구분하여 제공하고 지원 확정 여부는 담당 기관이 별도로 판단한다고 설명했습니다.';
 const replacement = '청년 근로자를 위한 상담과 신청 안내가 발표됐습니다. 대상에 해당한다는 설명과 실제 지원 결정은 구분됩니다.';
 const draft = { title: '지원 안내와 지급 결정의 차이', answer: '지원은 별도 결정됩니다.',
@@ -26,20 +24,17 @@ const draft = { title: '지원 안내와 지급 결정의 차이', answer: '지�
     { heading: '안내의 범위', quote: copied, quoteIndex: 2, caseIndex: -1, paragraphs: [copied, '다른 정상 문단을 보존합니다.'] },
     { heading: '독자의 판단 기준', quote: '개별 지원 여부는 별도로 결정됩니다.', quoteIndex: 1, caseIndex: -1, paragraphs: ['정상인 다른 부분도 보존합니다.'] },
   ] };
-
 it('복사 오류가 있는 문단만 선택하고 제목이나 다른 정상 문단은 선택하지 않는다', () => {
   const plan = makeCopyRepair(draft, copied);
   expect(plan?.targets.map(target => [target.sectionIndex, target.paragraphIndex])).toEqual([[0, 0]]);
   expect(plan?.prompt).toContain(copied.slice(0, 50));
   expect(makeCopyRepair({ ...draft, sections: [] }, copied)).toBeNull();
 });
-
 it('긴 목록의 앞부분만 고치고 다른 복사 구절을 남기지 않도록 전체 구절을 알려준다', () => {
   const original = `${copied} 이어서 다른 직무 설명도 충분한 길이로 제공합니다. ${copied}`;
   const plan = makeCopyRepair({ sections: [{ paragraphs: [original] }] }, copied)!;
   expect(plan.targets[0].copied).toEqual([copied, copied]);
 });
-
 it('앞 구절 안에서 시작해 더 뒤로 뻗는 복사 구절도 전달한다', () => {
   const text = '가'.repeat(60) + '나'.repeat(40);
   const source = '가'.repeat(60) + ' 분리된 원문 구절 ' + '가'.repeat(20) + '나'.repeat(40);
@@ -47,7 +42,6 @@ it('앞 구절 안에서 시작해 더 뒤로 뻗는 복사 구절도 전달한�
   expect(spans).toContain(text.slice(0, 60));
   expect(spans).toContain(text.slice(40, 100));
 });
-
 it('지정 문단만 교체하며 제목·답변·인용·사례 번호와 원래 입력을 보존한다', () => {
   const before = structuredClone(draft);
   const plan = makeCopyRepair(draft, copied)!;
@@ -59,7 +53,6 @@ it('지정 문단만 교체하며 제목·답변·인용·사례 번호와 원�
   changed.sections[1].paragraphs[0] = '다른 정상 문단이 이미 바뀐 입력입니다.';
   expect(applyCopyRepair(changed, { edits: { paragraph_0: replacement } }, plan)).toBeNull();
 });
-
 it.each([
   { edits: [] },
   { edits: [{ sectionIndex: 1, paragraphIndex: 0, text: replacement }] },
@@ -70,7 +63,6 @@ it.each([
 ])('누락·잘못된 위치·다른 필드 변경 응답을 적용하지 않는다: %j', reply => {
   expect(applyCopyRepair(draft, reply, makeCopyRepair(draft, copied)!)).toBeNull();
 });
-
 it('여러 복사 문단은 모두 수정해야 하며 중복 위치나 바뀐 입력은 거절한다', () => {
   const original = { ...draft, sections: [{ ...draft.sections[0], paragraphs: [copied, copied] }] };
   const plan = makeCopyRepair(original, copied)!;
@@ -79,12 +71,10 @@ it('여러 복사 문단은 모두 수정해야 하며 중복 위치나 바뀐 �
   expect(applyCopyRepair(original, { edits: { paragraph_0: replacement, paragraph_1: replacement } }, plan)).not.toBeNull();
   expect(applyCopyRepair(draft, { edits: { paragraph_0: replacement, paragraph_1: replacement } }, plan)).toBeNull();
 });
-
 it.each([null, [], '문자열', { sections: [null] }, { sections: [{ paragraphs: [7] }] }])
 ('알 수 없는 초안 형식에서는 수정 위치를 추측하지 않는다: %j', value => {
   expect(makeCopyRepair(value, copied)).toBeNull();
 });
-
 const quote = '청년 근로자가 신청할 수 있습니다.';
 const article = { kind: 'application', title: '지원 신청과 실제 지원 결정을 구분하는 방법',
   question: '신청 대상이면 지원이 확정되나요?', answer: '신청 대상과 실제 지원 여부를 구분해야 합니다.', audience: '청년 근로자',
@@ -114,6 +104,18 @@ it('실제 작성 경로에서 복사 문단만 수정하고 나머지 글은 �
   expect(mock.call.mock.calls[2][0].prompt).toContain(JSON.stringify(result.sections));
 });
 
+it('연도 오류에 가려진 복사 위치와 작성 연령을 함께 안내하고 재작성도 다시 검사한다', async () => {
+  const body = source.body + ' 지우개 서비스는 만 19세 미만 시기에 자신이 작성한 글의 삭제를 돕는다.';
+  const first = { ...article, answer: '내년부터 게시물 삭제를 지원할 계획입니다.' };
+  const second = { ...article, answer: '만 19세 미만일 때 작성한 게시물의 삭제를 지원합니다.' };
+  mock.call.mockResolvedValueOnce(JSON.stringify(first)).mockResolvedValueOnce(JSON.stringify(second));
+  await expect(generateVerifiedNews({ ...source, body })).rejects.toThrow('원문 문장을 길게');
+  expect(mock.call).toHaveBeenCalledTimes(2);
+  const prompt = mock.call.mock.calls[1][0].prompt;
+  expect(prompt).toContain('연도 확인 위치: 핵심 답변');
+  expect(prompt).toContain('원문 중복 위치: 1부 1문단');
+  expect(prompt).toContain('게시물 작성 당시 연령과 법정대리인 동의 연령');
+});
 it('문단 수정에서 새 숫자를 만들어도 기존 전체 검사를 우회하지 못한다', async () => {
   mock.call.mockResolvedValueOnce(JSON.stringify(article)).mockResolvedValueOnce(JSON.stringify({
     edits: { paragraph_0: replacement + ' 지원금은 99만원입니다.' },
