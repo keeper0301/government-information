@@ -5,7 +5,7 @@ import type { OfficialNewsSource } from './source';
 import { newsDraftIssue, officialNewsId, type NewsDraft } from './validation';
 import { withNewsReviewAudit, type NewsReviewAudit } from './audit';
 import { NewsDraftError } from './errors';
-import { EDITORIAL_QUALITY_KEYS, validateEditorialQuality } from './quality';
+import { EDITORIAL_QUALITY_KEYS, editorialQualityIssue, qualitySchema } from './quality';
 import { collectSourceFacts, prepareSourceDraft } from './source-facts';
 import { collectReportCore, reportCoreIssue, reportAnalysisParagraphs } from './report-core';
 import { makeCopyRepair, applyCopyRepair, copyRepairIssue, type CopyRepairPlan } from './copy-repair';
@@ -116,10 +116,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
     required: ['supported', 'originalValue', 'issues', 'quality', 'checks', 'contentDepth'], properties: {
       contentDepth: contentDepthSchema(draft), supported: { type: 'boolean' }, originalValue: { type: 'boolean' }, issues: { type: 'array', items: { type: 'string' } },
       quality: { type: 'object', additionalProperties: false, required: [...EDITORIAL_QUALITY_KEYS],
-        properties: Object.fromEntries(EDITORIAL_QUALITY_KEYS.map(key => [key, { type: 'object', additionalProperties: false,
-          required: ['passed', 'reason', 'excerptIndex'], properties: { passed: { type: 'boolean' }, reason: { type: 'string' },
-            excerptIndex: { type: 'integer', enum: [-1, ...excerpts.flatMap((text, index) => key === 'scope' || index < scopeOnlyStart
-              && (key !== 'usefulness' || !reportCore || analysisParagraphs.some(paragraph => paragraph.includes(text))) ? [index] : [])] } } }])) },
+        properties: qualitySchema(excerpts, scopeOnlyStart, reportCore ? analysisParagraphs : null, !!fixedCases) },
       checks: { type: 'array', minItems: draft.sections.length + 1, maxItems: draft.sections.length + 1, items: { type: 'object', additionalProperties: false, required: ['part', 'supported', 'quoteIndex'],
         properties: { part: { type: 'integer', enum: Array.from({ length: draft.sections.length + 1 }, (_, part) => part) }, supported: { type: 'boolean' }, quoteIndex: { type: 'integer', enum: [-1, ...quotes.map((_, index) => index)] } } } },
     } } };
@@ -138,7 +135,7 @@ JSON 형식: {"skip":false, "kind":"application 또는 change 또는 report", "t
 한 부분에 사실과 추측이 섞이면 그 부분 전체를 supported=false로 판정하세요. 문장 중 하나라도 입증되지 않으면 공개하지 않습니다.
 참가자가 교육·인턴십 확대를 바란다는 발언은 기관의 확정 계획이 아닙니다. 발언 주체나 희망·제안·발표 상태를 바꾸거나 원문 기자의 취재를 키피오가 직접 만난 것처럼 표현하면 supported=false이며 해당 부분도 실패입니다.
 키피오의 제안은 정책 의무와 명확히 구분되어야 합니다. 해당 사업의 판단에 도움이 되는 설명이\n본문에 있고 단순 요약·재작성·일반 서류 준비 문구를 넘어설 때만 originalValue=true.
-사실 검사와 별도로 품질 여섯 항목을 각각 검사하세요. decision이 있으면 허용된 확인·미확인 중 하나만 선택하며 detail에 15~200자로 구체적인 판단 근거를 설명하세요. 미확인이면 누락·오류가 있는 실제 문장과 원문과의 차이를 detail과 issues에 기록하세요. 가명·출처 표시의 반복과 정보 내용의 반복을 구별하세요. passed·reason은 따로 쓰지 마세요. 그 외에는 passed, reason과 excerptIndex를 반환합니다. 모든 판정은 원문과 초안을 대조하며 미확인은 보류입니다.
+사실 검사와 별도로 품질 여섯 항목을 각각 검사하세요. decision이 있으면 허용된 확인·미확인 중 하나만 선택하며 detail에 15~200자로 구체적인 판단 근거를 설명하세요. 미확인이면 누락·오류가 있는 실제 문장과 원문과의 차이를 detail과 issues에 기록하세요. 가명·출처 표시의 반복과 정보 내용의 반복을 구별하세요. decision이 있는 경우 passed·reason은 따로 쓰지 마세요. 그 외에는 실제 근거가 있을 때 passed, reason과 excerptIndex를 반환합니다. 모든 판정은 원문과 초안을 대조하며 미확인은 보류입니다.
 품질 근거는 실제 핵심 답변이나 본문에서 선택하세요. evidenceIndexes가 있으면 timeliness의 followup은 답변, completed_event는 첫 현장 문단에서 선택합니다. coverage의 answer는 답변, section_1부터 section_${draft.sections.length}까지는 해당 본문 부분에서 각각 선택하세요. 항목을 빼거나 다른 부분의 번호로 바꾸지 마세요. 근거가 없으면 -1과 미확인 판정을 선택합니다. 대상 이름은 scope에만 사용할 수 있습니다. 모든 단정은 원문 전체와 별도로 대조합니다.
 선택 가능한 초안 문장: ${JSON.stringify(excerpts.map((excerpt, excerptIndex) => ({ excerptIndex, excerpt, scopeOnly: excerptIndex >= scopeOnlyStart,
         usefulnessEligible: excerptIndex < scopeOnlyStart && (!reportCore || analysisParagraphs.some(text => text.includes(excerpt))) })))}. scopeOnly=true인 문장은 scope에만 사용할 수 있습니다. usefulness는 usefulnessEligible=true인 해설 본문의 근거를 선택해야 합니다. 대상·기간 요약을 추가 해설의 근거로 대신 선택하지 마세요.
@@ -148,7 +145,8 @@ scope: 원문 지원 대상·범위를 확대하지 않았는가? '행사 참여
 timeliness: 종료 행사·예정 제도·진행 중 신청을 구분하고 제목과 기사 종류도 그 상태에 맞는가?
 usefulness: 취업 사례형은 경력·능력·직무의 비교 기준을, 문화·여행·행사형은 실제 공연·전시·체험 내용과 이용 판단에 필요한 차이를 검사하세요. 취업 사례가 없는 기사에 직무 비교를 요구하지 마세요. 후속 지원의 대상·기간 요약만으로 합격시키지 마세요. 신청·변경형은 구체적 이용 조건·절차·변경점이 필요합니다. 일반 문의·서류 준비 조언만으로는 합격할 수 없습니다.
 clarity: 첫 답변이 질문에 바로 답하고 문단이 짧고 이해하기 쉬운가? 작성자·개발자에게 내리는 작업 지시, 내부 검수용 설명, 작성 계획이 독자용 본문에 섞이면 실패입니다.
-nonRepetition: 표현만 바꾼 같은 설명이나 기사와 관련 없는 '확인 안 됨' 목록으로 분량을 채우지 않았는가?
+일반 품질 판정에서 passed=true에는 반드시 실제 근거 번호가 필요합니다. 근거가 없으면 excerptIndex=-1과 reason을 반환하세요. 이때 passed는 필수인 경우에만 false로 쓰고 그 외에는 생략하세요. 근거를 추측하지 마세요.
+nonRepetition: 표현만 바꾼 같은 설명이나 기사와 관련 없는 '확인 안 됨' 목록으로 분량을 채우지 않았는가? 합격이면 다른 부분과 구분되는 구체적인 정보를 담은 대표 본문 문장 번호를 고르세요.
 coverage: 원문의 핵심 내용을 보존했는가? 변경형은 주요 조치·구체적 차이·적용 상태, 신청형은 대상·지원·기간·경로, 행사형은 현장 활동·소개 직무·참가 사례·후속 지원 중 원문에 있는 중요한 내용을 대조하세요. 사례 경력의 '넘게'를 정확한 기간으로 바꾸거나 원문에 있는 교육·인턴십 희망을 누락했다면 실패입니다. 원문에 없는 항목을 필수로 요구하지 마세요. 일반적인 확인 조언만 남기고 주요 변화나 사례를 누락했다면 실패입니다. reason에 보존한 핵심 내용과 누락 여부를 구체적으로 쓰세요.
 문장 하나라도 대상·현재 가능 여부가 모호하거나 두 부분이 같은 내용을 반복하면 해당 품질 항목은 passed=false입니다.
 원문에 없는 신청 자격이나 서류는 추측하지 마세요. checks는 제목·질문·답변·대상(part=0)과 본문의 모든 부분(part=1부터 ${draft.sections.length}까지) 각각의 모든 사실을 대조한 결과이며 총 ${draft.sections.length + 1}개가 필요합니다. 아래 예시보다 본문이 많으면 검사 항목도 추가하세요.
@@ -167,8 +165,9 @@ coverage: 원문의 핵심 내용을 보존했는가? 변경형은 주요 조치
   if (sourceIssue || judgment.supported !== true || typeof judgment.originalValue !== 'boolean' || !Array.isArray(judgment.issues) || judgment.issues.length)
     throw new NewsDraftError(`별도 사실 대조에서 보류됐습니다.${sourceIssue ? ` ${sourceIssue}` : ''}`, { draft, judgment });
   audit.pass('facts'); audit.start('quality');
-  if (!validateEditorialQuality(judgment.quality, draft) || fixedCaseReviewIssue(judgment, fixedCases, draft))
-    throw new NewsDraftError('독자 관점 품질 검사에서 보류됐습니다.', { draft, judgment });
+  const qualityIssue = editorialQualityIssue(judgment.quality, draft);
+  if (qualityIssue || fixedCaseReviewIssue(judgment, fixedCases, draft))
+    throw new NewsDraftError('독자 관점 품질 검사에서 보류됐습니다. ' + (qualityIssue ?? '고정 사례 근거 불일치'), { draft, judgment });
   if (reportCore && !reportAnalysisParagraphs(reportCore, draft).some(text =>
     text.includes(quality.usefulness.excerpt ?? '근거 없는 판정')))
     throw new NewsDraftError('독자의 활용 가치가 별도 해설 본문으로 입증되지 않았습니다.', { draft, judgment });
