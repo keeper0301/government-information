@@ -2,6 +2,12 @@ import type { EditorialNewsPhoto } from './editorial-news-images';
 
 // 원문 번호, 제목 조건, 설명, 크기, 촬영자, 허가 조건, 공용 저장소 원본 파일명 순서입니다.
 const sources: [string, RegExp, string, number, number, string, string, string][] = [
+  ['148978935', /^(?=.*휴머노이드)(?=.*안전)/, '미국 로봇 경진대회에 참가한 카이스트 휴보 · 2015년', 1200, 799,
+    'John F. Williams / Office of Naval Research', 'by/2.0', '150605-N-PO203-881_(18507339756).jpg'],
+  ['148978954', /^(?=.*재생\s*에너지)(?=.*전력망)/, '충남 아산시 345kV 송전탑 · 2019년', 1024, 768,
+    '뭘로할까', 'by-sa/4.0', '송전탑1.jpg'],
+  ['148978759', /^(?=.*(?:한국은행|한은))(?=.*이익금)/, '서울 한국은행 본점 야경 · 2010년', 1200, 799,
+    '우한길(HK Woo)', 'by/3.0', '한국은행_본점_-_panoramio.jpg'],
   ['148977349', /자선\s*냄비|^(?=.*기부)(?=.*(?:연말|크리스마스|구세군))/, '미국 미시간주 구세군 자선냄비 · 2011년', 1200, 763,
     'Dwight Burdette', 'by/3.0',
     'Salvation_Army_red_kettle_at_supermarket_entrance_Ypsilanti_Michigan.JPG'],
