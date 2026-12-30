@@ -68,6 +68,19 @@ describe("ApplyActionDetail", () => {
     });
   });
 
+  it.each([
+    ["https://www.ttg.co.kr", "기관 홈페이지 보기"],
+    ["https://www.gjsinbo.or.kr/", "기관 홈페이지 보기"],
+    ["https://www.ttg.co.kr/?utm_source=test", "기관 홈페이지 보기"],
+    ["https://www.bizinfo.go.kr/detail.do?pblancId=123", "공식 공고 보기"],
+    ["https://www.kinfa.or.kr/financialProduct/hessalLoanGeneral.do", "기관 안내 보기"],
+  ])("요약의 출처 주소 %s에 맞는 버튼을 표시한다", (sourceUrl, label) => {
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} sourceUrl={sourceUrl} />);
+    const summary = html.split('id="apply-summary-title"')[1].split("</section>")[0];
+    expect(summary).toContain(`href="${sourceUrl}"`);
+    expect(summary).toContain(`>${label}</a>`);
+  });
+
   it("같은 기관의 일반 상품에는 신청 안내를 유지한다", () => {
     const html = renderToStaticMarkup(<ApplyActionDetail {...loan} title="미소금융 운영자금" />);
     expect(html).toContain("data-alarm-intent");
