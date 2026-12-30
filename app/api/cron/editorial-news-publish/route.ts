@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { authorizeCronRequest } from '@/lib/cron-auth';
 import { runNewsPublication } from '@/lib/news-publication/run';
+import { isExpiryRun } from '@/lib/news-publication/queue-status';
 import { saveNewsRun } from '@/lib/news-publication/run-log';
 import { callLLM } from '@/lib/llm/text';
 import { newsToolFailure } from '@/lib/news-publication/tool-failure';
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
   const denied = authorizeCronRequest(request);
   if (denied) return denied;
   try {
-    const result = await runNewsPublication();
+    const result = await runNewsPublication(isExpiryRun() ? 'expiry' : 'regular');
     // 일부 화면 갱신이 실패해도 다른 주소와 이미 공개한 결과를 잃지 않습니다.
     const failedPaths: string[] = [];
     if (result.published) {

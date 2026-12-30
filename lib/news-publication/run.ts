@@ -16,22 +16,23 @@ interface Candidate {
   updated_at: string | null; ministry: string | null; benefit_tags: string[] | null; lease_token: string;
 }
 
-// 오전과 오후 각 6건까지 검사합니다. 동시 실행을 포함한 하루 한도는 저장소에서도 확인합니다.
+// 만료 전 재검수를 포함해 회차당 6건, 하루 한도는 저장소에서 함께 확인합니다.
 const candidatesPerRun = 6;
 const publicationDate = (time: string) => new Date(time).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 
 // 한 글이 실패해도 다음 후보를 처리합니다. 시간·한도·중복은 저장소와 함께 제한합니다.
-export async function runNewsPublication() {
+export async function runNewsPublication(mode: 'regular' | 'expiry' = 'regular') {
   if (!process.env.GEMINI_API_KEY?.trim()) throw new Error('뉴스 작성 도구 설정이 없습니다.');
   const admin = createAdminClient();
-  const result = { attempts: [] as NewsAttempt[], shortSources: [] as string[], attempted: 0, published: 0, held: 0, conflicts: 0, slugs: [] as string[], stopReason: 'candidate_limit' };
+  const screen = mode === 'expiry' ? 'screen_expiring_editorial_news' : 'screen_editorial_news';
+  const result = { mode, attempts: [] as NewsAttempt[], shortSources: [] as string[], attempted: 0, published: 0, held: 0, conflicts: 0, slugs: [] as string[], stopReason: 'candidate_limit' };
   const started = Date.now();
   try {
     // 작성·재작성·검사 최대 90초와 원문 재확인 시간을 마지막 후보에도 남깁니다.
     // 짧은 글이나 경합이 많아도 후보 한 자리당 평균 세 번까지만 조회합니다.
     for (let scan = 0; scan < candidatesPerRun * 3 && result.attempted < candidatesPerRun && Date.now() - started < 100000; scan++) {
       // 외부 원문을 읽을 때는 예약과 잠금을 잡지 않습니다. 짧은 글은 검수 한도에서 제외합니다.
-      const preview = await admin.rpc('screen_editorial_news', { p_mode: 'preview' });
+      const preview = await admin.rpc(screen, { p_mode: 'preview' });
       if (preview.error) throw new Error('뉴스 후보를 읽지 못했습니다.');
       if (!preview.data) { result.stopReason = 'unknown'; break; }
       if (preview.data.stopReason) { result.stopReason = preview.data.stopReason; break; }
@@ -44,7 +45,7 @@ export async function runNewsPublication() {
         readFailure = error;
       }
       const short = readFailure instanceof Error && readFailure.message === '공식 기사 본문이 700자 미만입니다.';
-      const claim = await admin.rpc('screen_editorial_news', { p_mode: short ? 'short' : 'claim', p_seen: candidate });
+      const claim = await admin.rpc(screen, { p_mode: short ? 'short' : 'claim', p_seen: candidate });
       if (claim.error || !claim.data) throw new Error('뉴스 후보 확인 결과를 저장하지 못했습니다.');
       if (claim.data.stopReason) { result.stopReason = claim.data.stopReason; break; }
       if (claim.data.changed) continue;
@@ -102,6 +103,9 @@ export async function runNewsPublication() {
         if (!completedEvidence.listProof) throw new Error('목록 반영에 필요한 본문 또는 사진 검수 기록이 부족합니다.');
         completedEvidence.publicReview = PUBLIC_REVIEW;
         attempt.stage = 'publish';
+        // 검수 중 기한이 지난 글은 공개하지 않습니다.
+        if (mode === 'expiry' && !(Date.parse(item.published_at) + 168 * 3600000 > Date.now()))
+          throw new Error('재검수 중 원문 발표 후 7일이 지났습니다.');
         const saved = await admin.rpc('finish_editorial_news', { p_source_id: item.source_id, p_token: item.lease_token,
           p_article: article, p_hash: source.hash, p_evidence: completedEvidence, p_reason: null,
           p_title: item.title, p_url: item.source_url, p_updated_at: item.updated_at });
