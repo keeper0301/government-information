@@ -48,3 +48,42 @@ export function queueStatusLabel(value: unknown): string {
     || typeof value.reason !== 'string') return '현재 대기 이유를 확인하지 못했습니다.';
   return Object.hasOwn(LABELS, value.reason) ? LABELS[value.reason] : '현재 대기 이유를 확인하지 못했습니다.';
 }
+
+const attemptStates: Record<string, string> = {
+  published: '공개', held: '보류', conflict: '처리 충돌', interrupted: '처리 중단',
+};
+
+function sourceNumber(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{9}$/.test(value);
+}
+
+function countLabel(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value + '건' : '미확인';
+}
+
+// 저장된 회차만 해석합니다. 종료 시각이나 현재 기사 상태로 과거 결과를 추정하지 않습니다.
+export function newsRunSummary(result: unknown) {
+  const run = (result && typeof result === 'object' ? result : {}) as Record<string, unknown>;
+  const mode = run.mode === 'expiry' ? '만료 임박 재검수' : run.mode === 'regular' ? '정기 발행' : '회차 구분 미확인';
+  const counts = [
+    '시도 ' + countLabel(run.attempted), '공개 ' + countLabel(run.published),
+    '보류 ' + countLabel(run.held), '처리 충돌 ' + countLabel(run.conflicts),
+  ].join(' · ');
+  // 분량 미달은 예약 전 제외되므로 검수 순서나 보류 횟수에 더하지 않습니다.
+  const shorts = Array.isArray(run.shortSources) && run.shortSources.every(sourceNumber) ? run.shortSources : null;
+  const excluded = '700자 미만 제외 ' + countLabel(shorts?.length) + (shorts?.length ? ' · 원문 ' + shorts.join(', ') : '');
+  const stop = run.stopReason === 'no_candidates'
+    ? '이번 회차에 더 검수할 후보가 없습니다.' : queueStatusLabel({ reason: run.stopReason });
+
+  // 같은 번호가 여러 번 나와도 원래 순서를 보존하고 비공개 사유나 초안은 출력하지 않습니다.
+  const attempts = Array.isArray(run.attempts) ? run.attempts.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || !('sourceId' in item) || !sourceNumber(item.sourceId))
+      return '원문 번호와 상태 미확인';
+    const status = 'status' in item ? item.status : null;
+    const label = typeof status === 'string' && Object.hasOwn(attemptStates, status) ? attemptStates[status] : '상태 미확인';
+    return item.sourceId + ' · ' + label;
+  }) : [];
+  const incomplete = typeof run.attempted === 'number'
+    ? attempts.length !== run.attempted : attempts.length === 0;
+  return { mode, counts, excluded, stop, attempts, incomplete };
+}
