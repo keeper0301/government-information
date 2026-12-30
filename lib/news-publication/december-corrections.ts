@@ -88,7 +88,29 @@ const corrections: Record<string, Correction> = {
 };
 
 export function decemberCopy(article: EditorialNews): EditorialNews | null {
-  if (!article.automaticPublication || !Object.hasOwn(corrections, article.slug)) return null;
+  if (!article.automaticPublication) return null;
+  if (article.slug === 'policy-brief-148978759') {
+    // 원문 확인 당시의 기사에만 적용하고 나머지 두 주제와 출처는 보존합니다.
+    if (getNewsSnapshot(article) !== '0acfef2a229f4e096127903cad540fcec1106f4f7bba6301994aa5751b92d08f') return null;
+    return {
+      ...article,
+      answer: '한국은행 이익금 검토와 지방 이전은 무관하다는 게 정부 설명입니다. 삼성역 보강 공법은 확정됐고, 주정차 과태료 모바일 고지는 지방정부에 권고한 단계입니다. 비대면진료는 12월 24일 발표에 따르면 이날 본격 시행됐습니다.',
+      sections: [
+        ...article.sections.slice(0, 2),
+        { heading: '주정차 과태료 모바일 고지는 언제 가능한가요?', paragraphs: [
+          '국민권익위원회는 지방정부에 주정차 위반 과태료를 휴대전화로 알리도록 권고했습니다. 사전 통지와 부과·독촉 고지에 적용할 계획입니다.',
+          '해당 지방정부가 시스템을 구축한 뒤 알림톡에서 전자송달에 동의하면 고지서를 열람하고 과태료를 납부할 수 있습니다. 모바일 고지서를 열어보지 않으면 종이 고지서를 보내도록 했습니다.',
+        ] },
+        { heading: '비대면진료 이용 조건과 초진 시 제한', paragraphs: [
+          '2026년 12월 24일 정부 발표에 따르면 비대면진료는 이날 본격 시행됐습니다. 최근 6개월 안에 같은 의료기관에서 같은 증상으로 대면진료를 받은 경우에는 지역과 처방 일수에 별도 제한이 없습니다.',
+          '초진은 원칙적으로 주소지와 같은 시·도에서 받아야 하며 처방은 최대 7일분입니다. 비대면진료는 의원급 중심이며 병원급은 일정 요건을 충족해야 합니다. 참여 의료기관의 전화나 누리집, 중개 앱으로 신청할 수 있습니다.',
+        ] },
+      ],
+      updatedAt: '2026-12-30',
+      editorialCorrection: { correctedAt: '2026-12-30', summary: '모바일 고지 권고와 실제 이용 조건을 구분하고 비대면진료 시행일을 공식 발표일 기준으로 명시했습니다.' },
+    };
+  }
+  if (!Object.hasOwn(corrections, article.slug)) return null;
   const { original, summary, ...copy } = corrections[article.slug];
   if (getNewsSnapshot(article) !== original) return null;
   return { ...article, ...copy, updatedAt: '2026-12-28',

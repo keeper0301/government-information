@@ -1,4 +1,5 @@
 import { plannedStateIssue } from './planned-state';
+import { timingIssue } from './retry-guidance';
 import { debtConditionIssue } from './debt-condition';
 import { medicalConditionIssue } from './medical-condition';
 import { sourceAmountHint } from './source-amounts';
@@ -34,7 +35,7 @@ export const validSourceQuote = (text: unknown): text is string => typeof text =
   && text.trim().length >= 5 && text.length <= 300 && /[가-힣]/.test(text) && !/[<>]/.test(text);
 
 // 긴 단위를 먼저 읽어 보험 세대와 천만 원 금액을 나이·단위 없는 숫자로 자르지 않습니다.
-const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%|천만원|만원|억원|원|년|월|일|명|세대|세(?:(?:미만|이하|이상|초과)(?:[을를은는]?제외|[이가]?아닌)?)?|개월)?/g;
+const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%p?|천만원|만원|억원|원|년|월|일|명|세대|세(?:(?:미만|이하|이상|초과)(?:[을를은는]?제외|[이가]?아닌)?)?|개월)?/g;
 
 // 같은 숫자의 천 단위 쉼표만 지웁니다. 금액이나 단위 변환은 하지 않습니다.
 const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1,3}(?:,\d{3})+/g, value => value.replace(/,/g, ''));
@@ -45,7 +46,8 @@ export function newsNumbersOf(text: string): string[] {
   // ‘이상’과 ‘이하’가 직접 연결된 경우만 묶습니다. 다른 대상이나 ‘또는’은 건너뛰지 않습니다.
   const inclusive = /(?<![\d.,])(\d{1,3})\s*세\s*이상\s*(?:(?:부터|이고|,)\s*)?(?:만\s*)?(\d{1,3})\s*세\s*이하(?:\s*까지)?/gu;
   const ageRange = /(?<![\d.,])(\d{1,3})\s*(?:세\s*부터\s*(?:만\s*)?(\d{1,3})\s*세\s*까지|(?:세\s*)?~\s*(\d{1,3})\s*세(?!대))(?!\s*(?:미만|초과|이상|이하))/gu;
-  const normalized = text.replace(inclusive, '$1~$2세');
+  const normalized = text.replace(inclusive, '$1~$2세').replace(/(\d)\s*(?:퍼센트|%)\s*(?:포인트|[pP]\b)/gu, '$1%p')
+    .replace(/(\d)\s*퍼센트/gu, '$1%');
   const remaining = normalized.replace(ageRange, (match, start: string, through: string | undefined, end: string, offset: number) => {
     // 범위 밖을 가리키거나 두 조건 중 하나만 요구하는 표현은 같은 범위로 인정하지 않습니다.
     const after = normalized.slice(offset + match.length);
@@ -90,11 +92,10 @@ export function newsDraftIssue(value: unknown, body: string, publishedAt?: strin
   const proseParts = [draft.title, draft.question, draft.answer, draft.audience,
     ...draft.sections.flatMap(section => [section.heading, ...section.paragraphs])];
   const prose = proseParts.join(' ');
-  const plannedIssue = plannedStateIssue(draft, body);
-  if (plannedIssue) return plannedIssue;
-  const currentIssue = currentStateIssue(draft, body);
-  if (currentIssue) return currentIssue;
-  const sourceState = expiredEventIssue(draft, body, publishedAt, reviewDate) ?? sourceStateIssue(draft, body);
+  const stateIssue = plannedStateIssue(draft, body) ?? currentStateIssue(draft, body);
+  if (stateIssue) return stateIssue;
+  const sourceState = expiredEventIssue(draft, body, publishedAt, reviewDate) ?? sourceStateIssue(draft, body)
+    ?? timingIssue(proseParts, source, publishedAt, reviewDate);
   recordSourceState?.(sourceState);
   if (sourceState) return sourceState;
   const experienceIssue = reporterExperienceIssue(draft, body);
@@ -194,7 +195,6 @@ export function newsDraftIssue(value: unknown, body: string, publishedAt?: strin
   }
   return null;
 }
-
 export function validateNewsDraft(value: unknown, body: string, publishedAt?: string): NewsDraft | null {
   return newsDraftIssue(value, body, publishedAt) === null ? value as NewsDraft : null;
 }

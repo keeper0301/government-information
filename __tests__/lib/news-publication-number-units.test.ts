@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { newsDraftIssue } from '@/lib/news-publication/validation';
+import { newsDraftIssue, newsNumbersOf } from '@/lib/news-publication/validation';
 import { makeCopyRepair } from '@/lib/news-publication/copy-repair';
-
+it('퍼센트 표기만 통일하고 단위 누락·퍼센트포인트는 구분한다', () => {
+  expect(['20퍼센트 이상', '1.5 퍼센트', '20', '20퍼센트포인트', '20%p'].flatMap(newsNumbersOf)).toEqual(['20%', '1.5%', '20', '20%p', '20%p']);
+});
 const source = '의무복무 병사는 5000만 원 한도의 단체 보험을 지원합니다. 전역 이후에는 5세대 실손보험 수준을 기준으로 안내합니다.';
 const draft = (amount = '5000만 원', generation = '5세대') => ({
   kind: 'change', title: '군 복무 청년 보험 안내의 보장 기준 비교',
@@ -16,7 +18,6 @@ const draft = (amount = '5000만 원', generation = '5세대') => ({
       '키피오의 제안: 원문에서 확인한 보장 항목과 설명의 범위를 비교하세요. 이 글은 새로운 신청 조건을 만드는 안내가 아니며, 기관이 발표하지 않은 서류나 신청 절차를 추측해 추가하지 않습니다.'] },
   ],
 });
-
 it('원문의 보험 세대 숫자는 나이 단위와 구별한다', () => {
   expect(newsDraftIssue(draft(), source)).toBeNull();
   expect(newsDraftIssue(draft('5000만 원', '5세'), source)).toContain('확인하지 못한 숫자: 5세');

@@ -98,6 +98,12 @@ it('오래된 글과 일정은 재검토 대상으로만 분류하고 상태를 
   expect(compareNewsSource(article, '옛값', { hash: '새값', body: '원문' }).sourceState).toContain('바뀌');
   expect(compareNewsSource(article, '같음', { hash: '같음', body: '원문' }).sourceState).toContain('같습니다');
 });
+it('연령을 바로잡을 때 다른 문단의 복사를 예방한다', () => {
+  const guide = newsRetryGuidance('게시물 작성 당시 연령 조건(만 19세 미만)을 동의 조건과 구분해 설명하세요.');
+  expect(guide).toContain('작성 당시');
+  expect(guide).toContain('50자');
+  expect(newsRetryGuidance('원문 문장을 길게 그대로 옮겼습니다.')).toContain('문장 구조');
+});
 it('날짜와 지시문 수정은 사실을 추가하거나 핵심 조건을 삭제하도록 안내하지 않는다', () => {
   expect(newsRetryGuidance('원문에서 확인하지 못한 숫자: 10월')).toContain('덧붙이지');
   expect(newsRetryGuidance('작성·개발 작업 지시가 본문에 섞였습니다.')).toContain('핵심 조건');
