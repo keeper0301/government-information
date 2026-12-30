@@ -30,10 +30,28 @@ function rateForComparison(row: Row) {
   return rate;
 }
 
+// 광주 재단의 2025년 자료와 정확히 일치하는 안내 교정만 기존 알림값으로 비교한다.
+const gwangjuNotices = [
+  ["306", "2025 광산구 소상공인 상생 특례보증", "3852", "4.5%", "취급은행 확인 (첫 1년 이자 4.5% 지원)"],
+  ["307", "2025 남구 소상공인 특례보증", "3855", "4%", "취급은행 확인 (첫 1년 이자 연 4% 지원)"],
+  ["308", "2025 동구 소상공인 특례보증", "3854", "5.5%", "첫 1년 연 최대 5.5% (해당 기간 이자 전액 지원)"],
+  ["309", "2025 서구 영세 소상공인 특례보증", "3856", "중저신용 5% · 고신용 4%", "취급은행 확인 (첫 1년 이자 4~5% 지원)"],
+  ["310", "2025 북구 소상공인 디딤돌 특례보증", "3853", null, null],
+] as const;
+const gwangjuSource = "https://www.gjsinbo.or.kr/index/board/psd02?action=view&bbs_id=8&d=notification2&data_id=";
+const originalLimit = "최대 2000만원";
+const northLimit = "일반 최대 2,000만원 · 영세관광사업자·재창업 사업자 최대 3,000만원";
+
 // 이미 저장한 알림 비교값을 유지하도록 확인된 표기만 과거 문자열로 환산합니다.
 // 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
 function loanStamp(row: Row) {
   let amount = row.loan_amount, rate = rateForComparison(row);
+  if (row.source_code === "kinfa" && row.source === "광주신용보증재단") {
+    const notice = gwangjuNotices.find(([id, title, article]) =>
+      row.source_id === id && row.title === title && row.source_url === gwangjuSource + article);
+    if (notice && rate === notice[4] && amount === (notice[0] === "310" ? northLimit : originalLimit))
+      return stamp(originalLimit, notice[3]);
+  }
   const key = row.source_code + "/" + row.source_id;
   // 은행동행론의 금리 유형 삭제만 이전 표시와 같은 값으로 비교합니다.
   if (key === "fsc/198" && row.title === "은행동행론 (신용회복위원회)" && rate === "2~4%")
