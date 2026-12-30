@@ -34,7 +34,7 @@ export const validSourceQuote = (text: unknown): text is string => typeof text =
   && text.trim().length >= 5 && text.length <= 300 && /[가-힣]/.test(text) && !/[<>]/.test(text);
 
 // 긴 단위를 먼저 읽어 보험 세대와 천만 원 금액을 나이·단위 없는 숫자로 자르지 않습니다.
-const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%|천만원|만원|억원|원|년|월|일|명|세대|세|개월)?/g;
+const newsNumberPattern = /\d(?:[\d,.]*\d)?(?:여명|%|천만원|만원|억원|원|년|월|일|명|세대|세(?:(?:미만|이하|이상|초과)(?:[을를은는]?제외|[이가]?아닌)?)?|개월)?/g;
 
 // 같은 숫자의 천 단위 쉼표만 지웁니다. 금액이나 단위 변환은 하지 않습니다.
 const comparableNumber = (text: string) => text.replace(/\s/g, '').replace(/\d{1,3}(?:,\d{3})+/g, value => value.replace(/,/g, ''));
@@ -56,6 +56,15 @@ export function newsNumbersOf(text: string): string[] {
   return [...(comparableNumber(remaining).match(newsNumberPattern) ?? []), ...ranges];
 }
 
+// 지우개 서비스의 작성 당시 조건은 현재 신청자 나이나 보호자 동의 기준으로 대체할 수 없습니다.
+function writingAgeIssue(source: string, parts: string[]) {
+  const rule = /지우개\s*서비스[^.!?]{0,60}?(만\s*\d{1,3}\s*세\s*(?:미만|이하|이상|초과))\s*(?:시기|일 때|에)[^.!?]{0,20}작성/u.exec(source)?.[1];
+  if (!rule) return null;
+  const age = comparableNumber(rule);
+  const before = age + '(?:시기|일때|당시|에|이던때|인때|일당시)에?(?:자신이|본인이)?(?:직접)?(?:작성|쓴|올린)';
+  const atWriting = new RegExp(before + '|(?:작성|올린|쓴)(?:당시|시점|때)(?:에는|에|의나이는)?' + age, 'u');
+  if (!parts.some(part => atWriting.test(part.replace(/\s/g, '')))) return '게시물 작성 당시 연령 조건(' + rule + ')을 동의 조건과 구분해 설명하세요.';
+}
 // 정확한 인용·숫자·분량을 먼저 검사하고 별도 사실 대조 결과도 요구합니다.
 export function newsDraftIssue(value: unknown, body: string, publishedAt?: string, recordSourceState?: (issue: string | null) => void,
   reviewDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })): string | null {
@@ -147,6 +156,8 @@ export function newsDraftIssue(value: unknown, body: string, publishedAt?: strin
   if (prose.length < 300 || prose.length > 2600) return `설명 분량이 기준 밖입니다: ${prose.length}자.`;
   const countIssue = countNotationIssue(prose, source);
   if (countIssue) return countIssue;
+  const ageIssue = writingAgeIssue(source, proseParts);
+  if (ageIssue) return ageIssue;
   const sourceNumbers = new Set(newsNumbersOf(source));
   // 본문에 연도가 없어도 공식 기사 머리말에서 확인한 발표 연도는 근거입니다.
   // 다른 연도·금액·날짜를 함께 허용하지 않고 검증된 날짜의 연도만 추가합니다.

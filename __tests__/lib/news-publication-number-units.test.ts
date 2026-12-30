@@ -79,6 +79,41 @@ it.each([
   }
 });
 
+// 실제 지우개 서비스에서 작성 당시 나이와 동의 조건은 서로 다른 기준입니다.
+const privacySource = source + ' 지우개 서비스는 만 19세 미만 시기에 자신이 작성한 게시물의 삭제를 지원한다. 만 14세 미만은 법정대리인 동의가 필요하다.';
+const privacyDraft = (rule: string) => {
+  const value = draft();
+  value.title = '지우개 서비스 신청 및 보호자 동의 기준';
+  value.sections[0].paragraphs.push(rule);
+  return value;
+};
+it.each([
+  '만 14세 미만은 보호자 동의가 필요합니다. 본인 게시물을 삭제할 수 있습니다.',
+  '만 19세 미만은 보호자 동의가 필요합니다. 만 14세 미만에 작성한 글이 대상입니다.',
+  '현재 만 19세 미만인 신청자가 대상입니다. 만 14세 미만은 보호자 동의가 필요합니다.',
+])('작성 당시의 나이를 빠뜨리거나 동의 연령과 바꾸면 보류한다: %s', text => {
+  expect(newsDraftIssue(privacyDraft(text), privacySource)).toContain('작성 당시');
+});
+it('이름을 생략하고 근거 인용에만 작성 시점이 남아도 누락을 찾는다', () => {
+  const value = privacyDraft('본인이 작성한 게시물은 삭제를 신청할 수 있습니다.');
+  value.title = '아동·청소년 게시물 삭제 신청 및 보호자 동의';
+  value.sections[0].quote = '만 19세 미만 시기에 자신이 작성한 게시물';
+  expect(newsDraftIssue(value, privacySource)).toContain('작성 당시');
+});
+it('작성 시점을 먼저 쓰는 문장도 나이가 정확하면 인정한다', () => {
+  const value = privacyDraft('게시물 작성 당시 만 19세 미만이어야 합니다. 만 14세 미만은 동의가 필요합니다.');
+  expect(newsDraftIssue(value, privacySource)).toBeNull();
+});
+it('작성 당시의 나이와 동의 조건을 구분하면 통과한다', () => {
+  const value = privacyDraft('본인이 만 19세 미만일 때 작성한 글이 대상입니다. 만 14세 미만은 보호자 동의가 필요합니다.');
+  expect(newsDraftIssue(value, privacySource)).toBeNull();
+});
+it.each([['미만', '이하'], ['이하', '미만'], ['이상', '초과'], ['초과', '이상'], ['미만', ''], ['미만', '미만 제외']])(
+  '연령 경계가 %s에서 %s로 바뀌면 보류한다', (original, changed) => {
+    const body = source + ` 만 14세 ${original}은 동의가 필요하다.`;
+    expect(newsDraftIssue({ ...draft(), audience: `만 14세 ${changed}인 신청자` }, body)).toContain('숫자');
+  });
+
 // 나이 범위는 양 끝이 같은 한 쌍이어야 합니다. 다른 조건의 숫자를 빌리지 않습니다.
 const ageSource = source + ' 신청 대상은 15~69세입니다. 별도 교육 대상은 18세부터 34세까지입니다.';
 const youthSource = source + ' 청년 근로자의 나이 요건은 만 15세 이상부터 34세 이하까지입니다.';
