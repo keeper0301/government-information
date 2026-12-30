@@ -1,10 +1,27 @@
 // 원문과 다른 시점으로 읽히는 문장을 보류하고 같은 이유를 재작성에도 전달합니다.
 const dateGuide = '발표일과 발행일이 다릅니다. 오늘·어제·내일 대신 발표 당시 기준으로 설명하고 날짜는 추측하지 마세요.';
 const noticeGuide = '모바일 전자고지는 시스템 구축 후 전자송달에 동의해야 이용할 수 있다는 조건을 명시하세요.';
+const yearGuide = '연도는 원문에 명시된 숫자를 쓰세요. 내년·올해·지난해·작년만 나온 경우 발표 다음 해·발표한 해·발표 전년으로 구분하고 연도 숫자를 추측하지 마세요.';
+
+// 원문 인용과 별도 검수 대상인 국민심사단 비율만 분리하고 나머지 일정은 계속 검사합니다.
+function ambiguousYear(text: string, source: string) {
+  const relative = /내년|올해|지난해|작년/u;
+  if (!relative.test(text)) return false;
+  const retirement = /퇴직 시점은 '(작년에|지난해에?|올해에?)'라고 설명합니다\./u;
+  let rest = text.replace(retirement, (quote, when) =>
+    source.includes(when + ' 퇴직했다는') ? '' : quote);
+  if (/국민\s*심사단/u.test(source) && /국민\s*심사단/u.test(rest) && /비중|비율|반영/u.test(rest)) {
+    rest = rest.replace(/지난해(?:와\s*비교하면|보다)/gu, '')
+      .replace(/(?:지난해|전년)\s*\d+%에서\s*올해\s*\d+%/gu, '');
+  }
+  return relative.test(rest);
+}
+
 export function timingIssue(parts: string[], source: string, publishedAt: string | undefined, reviewDate: string) {
   const planned = /(?:모바일|스마트폰|알림톡)/u.test(source) && /전자\s*고지/u.test(source)
     && /시스템(?:이|을)?\s*구축(?:되면|한\s*뒤|하기로)[^.!?。]{0,100}동의/u.test(source);
   for (const part of parts) {
+    if (ambiguousYear(part, source)) return yearGuide;
     if (publishedAt && publishedAt < reviewDate && /(?:오늘|어제|내일)(?:부터|까지|로부터|에|\s+(?:본격|시행|시작|개시|마감|접수))/u.test(part))
       return dateGuide;
     if (!planned) continue;
@@ -25,7 +42,7 @@ export function timingIssue(parts: string[], source: string, publishedAt: string
 
 // 알려진 실패의 수정 방향만 안내합니다. 원문 대조와 공개 기준은 완화하지 않습니다.
 export function newsRetryGuidance(reason: string, caseIndexes: number[] = [-1]) {
-  if (reason === dateGuide || reason === noticeGuide) return reason;
+  if (reason === dateGuide || reason === noticeGuide || reason === yearGuide) return reason;
   if (reason.startsWith('게시물 작성 당시 연령 조건') || reason.includes('원문 문장을 길게 그대로'))
     return (reason.startsWith('게시물 작성 당시') ? '게시물 작성 당시 연령과 법정대리인 동의 연령을 별개로 설명하세요. ' : '')
       + '필요한 문장만 고치고 답변과 모든 문단을 다시 비교하세요. 원문과 50자 이상 연속해 겹치면 수치와 조건을 보존하고 문장 구조를 바꾸세요.';
@@ -62,6 +79,8 @@ export const newsDraftResponse = (caseIndexes: number[]) => ({ name: 'policy_new
 
 // 초안과 재작성에서 동일한 기준을 사용합니다.
 export const draftRules = `먼저 기사 종류를 구분하세요: application=현재 신청 안내, change=제도 변경, report=행사·사례 소개.
+${yearGuide}
+국민심사단 비율을 지난해와 올해로 비교해야 하면 해당 문단에 원문 발표 연도를 기준으로 한 비교임을 명시하세요.
 오늘·어제·내일은 발표 시점 기준으로 설명하세요. 시스템 구축이나 동의가 필요한 기능은 해당 조건을 함께 쓰고 현재 이용 가능한 것처럼 단정하지 마세요.
 제목·답변·모든 문단을 원문과 비교해 50자 이상 이어지는 동일 문구는 수치·대상·조건을 유지하면서 문장 구조를 바꾸세요.
 이미 끝난 행사를 모집 중인 사업으로 바꾸지 마세요. 원문에 명시된 참여자 대상 후속 지원을 일반 구직자·시민에게 확대하지 마세요.

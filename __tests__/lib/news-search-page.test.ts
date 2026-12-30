@@ -11,7 +11,8 @@ vi.mock('@/lib/news-publication/reviewed-list', () => ({
 }));
 vi.mock('@/lib/editorial-news', async () => {
   const { EDITORIAL_NEWS } = await import('@/lib/editorial-news-data');
-  return { getNewsSnapshot: snapshot, getPublishedNewsReview: () => undefined, getPublishedNews: () => [EDITORIAL_NEWS[0]] };
+  const { getPublishedNewsReview } = await vi.importActual<typeof import('@/lib/editorial-news')>('@/lib/editorial-news');
+  return { getNewsSnapshot: snapshot, getPublishedNewsReview, getPublishedNews: () => [EDITORIAL_NEWS[0]] };
 });
 
 describe('공개 뉴스 검색', () => {
@@ -48,6 +49,24 @@ it('원문 검수값이 일치하는 네 편만 목록에 추가하고 변조·�
   expect((await searchPublishedNews({})).allCount).toBe(1);
   articleRows.mockResolvedValue({error:true});
   expect((await searchPublishedNews({})).allCount).toBe(1);
+});
+
+it('온누리 교정본은 최초 발행과 공개 승인을 보존한다', async () => {
+  const original = await vi.importActual<typeof import('@/lib/editorial-news')>('@/lib/editorial-news');
+  const article = original.getPublishedNewsBySlug('onnuri-reform-shop-checklist-2026')!;
+  expect(JSON.stringify(article.sections)).toContain('2026년 6월부터');
+  expect(original.getPublishedNewsReview(article)?.publishedAt).toBe('2026-10-05T14:24:12Z');
+});
+it('연도 교정은 확인한 원본에만 적용하고 원문 제목과 주소는 유지한다', async () => {
+  const { reviewedCopy } = await import('@/lib/news-publication/reviewed-copy');
+  const article = { ...EDITORIAL_NEWS[0], slug: 'policy-brief-148978849', sourceTitle: '내년 1월부터 복지용 쌀',
+    title: '내년 1월부터 복지용 쌀', question: '내년 신청은?', answer: '내년부터 공급합니다.',
+    automaticPublication: { checkedAt: '2026-12-30', sourceHash: '확인' } };
+  snapshot.mockReturnValue('c5cba16407c7707e38f30e5d1497aa8187d4c2e725d78f549548ec6302dd823f');
+  expect(reviewedCopy(article)).toMatchObject({ slug: article.slug, sourceTitle: article.sourceTitle,
+    sourceUrl: article.sourceUrl, title: '2027년 1월부터 복지용 쌀', question: '2027년 신청은?', answer: '2027년부터 공급합니다.' });
+  snapshot.mockReturnValue('변경된 원본');
+  expect(reviewedCopy(article)).toBeNull();
 });
 
 it('한은 기사 교정본만 목록과 상세에 남기고 다른 원본은 교정하지 않는다', async () => {

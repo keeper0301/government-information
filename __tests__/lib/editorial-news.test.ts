@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { EDITORIAL_NEWS } from "@/lib/editorial-news-data";
 import { getNewsSnapshot, isNewsPublished, getPublishedNews } from "@/lib/editorial-news";
 
-const article = EDITORIAL_NEWS[0];
+const currentArticle = EDITORIAL_NEWS[0];
+// 과거 승인 시점의 날짜 검사는 실제 기사의 이후 교정일에 영향을 받지 않게 합니다.
+const article = {
+  ...currentArticle,
+  sourcePublishedAt: "2026-10-01",
+  checkedAt: "2026-10-09",
+  updatedAt: "2026-10-09",
+};
 const now = new Date("2026-10-10T00:00:00Z");
 const approval = {
   snapshotSha256: getNewsSnapshot(article), reviewer: "운영자",
@@ -26,10 +33,16 @@ describe("정책뉴스 공개 검수", () => {
     const published = getPublishedNews().map(item => item.slug);
     for (const draft of EDITORIAL_NEWS.slice(1)) expect(published).not.toContain(draft.slug);
   });
-  it("실제 운영자 승인 기록과 현재 초안이 일치한다", () => {
-    expect(getPublishedNews().map(item => item.slug)).toContain(article.slug);
+  it("최신 교정본은 실제 승인 기록으로 공개된다", () => {
+    expect(isNewsPublished(currentArticle)).toBe(true);
+    expect(getPublishedNews()).toContainEqual(currentArticle);
   });
-  it("현재 본문과 출처를 승인한 글만 공개한다", () => {
+  it("내용 확인값이 같아도 승인 뒤에 수정한 글은 다시 검수해야 한다", () => {
+    const changed = { ...article, updatedAt: "2026-10-10" };
+    const oldReview = { ...approval, snapshotSha256: getNewsSnapshot(changed) };
+    expect(isNewsPublished(changed, { [changed.slug]: oldReview }, now)).toBe(false);
+  });
+  it("검수 시점과 본문 및 출처가 일치하는 글을 공개한다", () => {
     expect(isNewsPublished(article, { [article.slug]: approval }, now)).toBe(true);
   });
   it("본문이나 출처가 바뀌면 과거 승인은 무효다", () => {
