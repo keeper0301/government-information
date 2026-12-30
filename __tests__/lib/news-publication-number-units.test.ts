@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { combinedRetryGuidance } from '@/lib/news-publication/retry-guidance';
 import { newsDraftIssue, newsNumbersOf } from '@/lib/news-publication/validation';
 import { makeCopyRepair } from '@/lib/news-publication/copy-repair';
 it('퍼센트 표기만 통일하고 단위 누락·퍼센트포인트는 구분한다', () => {
@@ -6,7 +7,7 @@ it('퍼센트 표기만 통일하고 단위 누락·퍼센트포인트는 구분
 });
 const source = '의무복무 병사는 5000만 원 한도의 단체 보험을 지원합니다. 전역 이후에는 5세대 실손보험 수준을 기준으로 안내합니다.';
 const draft = (amount = '5000만 원', generation = '5세대') => ({
-  kind: 'change', title: '군 복무 청년 보험 안내의 보장 기준 비교',
+  kind: 'change' as const, title: '군 복무 청년 보험 안내의 보장 기준 비교',
   question: '보험 한도와 전역 후 보장 기준은 어떻게 구분하나요?',
   answer: '보장 한도와 보험 세대의 숫자를 서로 다른 기준으로 읽으세요.', audience: '군 복무 청년',
   sections: [
@@ -22,7 +23,6 @@ it('원문의 보험 세대 숫자는 나이 단위와 구별한다', () => {
   expect(newsDraftIssue(draft(), source)).toBeNull();
   expect(newsDraftIssue(draft('5000만 원', '5세'), source)).toContain('확인하지 못한 숫자: 5세');
 });
-
 it('금액 단위 변환은 보류하면서 같은 금액의 원문 표기로 해당 문단만 수정 안내한다', () => {
   const issue = newsDraftIssue(draft('5천만 원'), source)!;
   expect(issue).toContain('확인하지 못한 숫자: 5천만원');
@@ -31,7 +31,6 @@ it('금액 단위 변환은 보류하면서 같은 금액의 원문 표기로 �
   expect(repair.targets.map(target => target.sectionIndex)).toEqual([0]);
   expect(repair.prompt).not.toContain('5세 →');
 });
-
 it.each(['단체 보험은 6000만 원을 지원합니다.', '단체 보험은 5000만 원 또는 0.5억 원을 지원합니다.'])('다른 금액이나 중복 원문 표기에서는 수정 표기를 추측하지 않는다: %s', body => {
   const changedSource = source.replace('의무복무 병사는 5000만 원 한도의 단체 보험을 지원합니다.', body);
   const changedDraft = draft('5천만 원'); changedDraft.sections[0].quote = '단체 보험은';
@@ -41,13 +40,11 @@ it.each(['단체 보험은 6000만 원을 지원합니다.', '단체 보험은 5
   expect(issue).not.toContain('→');
   expect(makeCopyRepair(changedDraft, changedSource, issue)).toBeNull();
 });
-
 it('원문과 같은 천만 원 표기는 인정하며 금액이 바뀌면 보류한다', () => {
   const sameUnitSource = source.replace('5000만 원', '5천만 원');
   expect(newsDraftIssue(draft('5천만 원'), sameUnitSource)).toBeNull();
   expect(newsDraftIssue(draft('6천만 원'), sameUnitSource)).toContain('확인하지 못한 숫자: 6천만원');
 });
-
 // Value: protects=원과 억원으로 표시한 유일한 동액 원문을 수정 안내로 보존함;
 // fails_when=원 또는 억원 환산 계수가 바뀌거나 소수 억원을 읽지 못함;
 // why_new=기존 성공 안내는 만원만 검사하며 억원은 중복 거절에만 등장함; seam=none
@@ -59,7 +56,6 @@ it.each(['50000000원', '0.5억원'])('유일한 같은 금액의 원문 표기 
   expect(issue).toContain(`5천만원 → ${original}`);
   expect(makeCopyRepair(value, body, issue)?.targets.map(target => target.sectionIndex)).toEqual([0]);
 });
-
 // Value: protects=안전한 동액만 안내하고 정밀도를 보장하지 못하는 대형 금액은 보류함;
 // fails_when=안전 정수 검사들을 제거해 범위 밖 금액도 동액으로 안내함;
 // why_new=기존 금액 자료는 모두 안전 정수 범위 안에 있음; seam=none
@@ -79,7 +75,6 @@ it.each([
     expect(makeCopyRepair(value, body, issue)).toBeNull();
   }
 });
-
 // 실제 지우개 서비스에서 작성 당시 나이와 동의 조건은 서로 다른 기준입니다.
 const privacySource = source + ' 지우개 서비스는 만 19세 미만 시기에 자신이 작성한 게시물의 삭제를 지원한다. 만 14세 미만은 법정대리인 동의가 필요하다.';
 const privacyDraft = (rule: string) => {
@@ -101,6 +96,13 @@ it('이름을 생략하고 근거 인용에만 작성 시점이 남아도 누락
   value.sections[0].quote = '만 19세 미만 시기에 자신이 작성한 게시물';
   expect(newsDraftIssue(value, privacySource)).toContain('작성 당시');
 });
+it('작성 연령을 놓친 초안은 함께 복사한 문단도 안내한다', () => {
+  const text = '이용자가 올린 개인정보가 포함된 게시물을 지우고 싶을 때 기관이 삭제 요청에 필요한 절차를 설명하고 신청을 돕습니다.';
+  const value = privacyDraft(text), body = privacySource + ' ' + text;
+  const reason = newsDraftIssue(value, body)!;
+  expect(reason).toContain('작성 당시');
+  expect(combinedRetryGuidance(reason, value, body)).toContain('1부 2문단');
+});
 it('작성 시점을 먼저 쓰는 문장도 나이가 정확하면 인정한다', () => {
   const value = privacyDraft('게시물 작성 당시 만 19세 미만이어야 합니다. 만 14세 미만은 동의가 필요합니다.');
   expect(newsDraftIssue(value, privacySource)).toBeNull();
@@ -114,7 +116,6 @@ it.each([['미만', '이하'], ['이하', '미만'], ['이상', '초과'], ['초
     const body = source + ` 만 14세 ${original}은 동의가 필요하다.`;
     expect(newsDraftIssue({ ...draft(), audience: `만 14세 ${changed}인 신청자` }, body)).toContain('숫자');
   });
-
 // 나이 범위는 양 끝이 같은 한 쌍이어야 합니다. 다른 조건의 숫자를 빌리지 않습니다.
 const ageSource = source + ' 신청 대상은 15~69세입니다. 별도 교육 대상은 18세부터 34세까지입니다.';
 const youthSource = source + ' 청년 근로자의 나이 요건은 만 15세 이상부터 34세 이하까지입니다.';
@@ -165,7 +166,6 @@ it.each(['15~69세', '15세 ~ 69세', '15세부터 69세까지', '15~69세 대�
   const value = { ...draft(), audience: `신청 대상은 ${age}입니다.` };
   expect(newsDraftIssue(value, ageSource)).toBeNull();
 });
-
 it.each(['15~34세', '18세부터 69세까지', '69세부터 18세까지', '15세 이상', '15세부터 68세까지', '15~69세대', '15~69세 미만', '15세 이상 69세 미만'])(
   '다른 조건의 나이 조합이나 잘못된 단위를 보류한다: %s', age => {
     expect(newsDraftIssue({ ...draft(), audience: `대상은 ${age}입니다.` }, ageSource)).toContain('확인하지 못한 숫자');
