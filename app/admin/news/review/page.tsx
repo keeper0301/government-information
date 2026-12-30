@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { requireAdminUser } from '@/lib/admin-auth-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { reviewLines } from '@/lib/news-publication/review-display';
-import { queueStatusLabel, sharedNewsFailure, nextNewsRun } from '@/lib/news-publication/queue-status';
+import { queueStatusLabel, sharedNewsFailure, nextNewsRun, newsRunSummary } from '@/lib/news-publication/queue-status';
 import { newsRetryGuidance } from '@/lib/news-publication/retry-guidance';
 import { newsFollowupReasons } from '@/lib/news-publication/followup';
 import { publicPhotoIndex } from '@/lib/news-publication/photo-check';
@@ -73,10 +73,22 @@ export default async function NewsReviewPage() {
     <section className="rounded-xl border p-5">
       <h2 className="font-bold">최근 예약 실행</h2>
       {runs.error ? <p role="alert">실행 기록을 읽지 못했습니다.</p> : !runs.data?.length ? <p>새 실행 기록이 없습니다.</p>
-        : runs.data.map(run => <p key={run.id}>
-          {new Date(run.finished_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} · {queueStatusLabel({ reason: run.result?.stopReason })}
-          {typeof run.result?.published === 'number' ? ` 공개 ${run.result.published}건 · 보류 ${run.result.held ?? 0}건` : ' 처리 건수 미확인'}
-        </p>)}
+        : runs.data.map(run => {
+          const summary = newsRunSummary(run.result);
+          return <div key={run.id} className="mt-3 space-y-1 border-t pt-3">
+            <h3 className="font-semibold">{summary.mode} · {new Date(run.finished_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 종료</h3>
+            <p>{summary.counts}</p>
+            <p className="break-words text-sm">{summary.excluded}</p>
+            <p className="text-sm">{summary.stop}</p>
+            {summary.incomplete && <p className="text-sm">시도 순서 미확인 · 회차별 상세 기록이 불완전합니다.</p>}
+            {summary.attempts.length > 0 && <details>
+              <summary className="cursor-pointer py-1 text-blue-700">검수 시도 순서와 원문별 결과</summary>
+              <ol className="list-decimal space-y-1 pl-6 text-sm">
+                {summary.attempts.map((line, index) => <li key={index}>{line}</li>)}
+              </ol>
+            </details>}
+          </div>;
+        })}
     </section>
     <p>기사별 마지막 처리 기록을 최근 시도 순으로 최대 100건 표시합니다. 전체 실행 이력이나 실패율이 아닙니다.</p>
     <Link href="/admin/news/preview" className="text-blue-600 underline">비공개 초안 검사 열기</Link>

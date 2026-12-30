@@ -80,7 +80,8 @@ it('사진 비교 실패를 중복 없음으로 표시하지 않고 검수 화�
   expect(html).toContain('최근 예약 실행');
 });
 it('이전 기록은 검사 통과로 표시하지 않고 보류 이유를 표시한다', async () => {
-  mock.limit.mockResolvedValue({ data: [{ source_id: '148973397', status: 'held', reason: '원문에 없는 날짜', review_audit: null }] });
+  mock.limit.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [] })
+    .mockResolvedValueOnce({ data: [{ source_id: '148973397', status: 'held', reason: '원문에 없는 날짜', review_audit: null }] });
   const html = renderToStaticMarkup(await Page());
   expect(html).toContain('검수 단계 기록 없음');
   expect(html).toContain('원문에 없는 날짜');
@@ -93,8 +94,9 @@ it('조회 오류를 빈 결과로 숨기지 않는다', async () => {
   expect(html).not.toContain('비공개 내부 오류');
 });
 it('최근 확인한 미분류 기사도 지역 재확인 대상으로 표시한다', async () => {
-  mock.limit.mockResolvedValue({ data: [{ source_id: '148973720', status: 'published', article_title: '임산부 서비스 소개',
-    article_answer: '서비스 안내', checked_at: '2099-01-01', classification: { regions: ['unclassified'], benefits: ['양육'] } }] });
+  mock.limit.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [] })
+    .mockResolvedValueOnce({ data: [{ source_id: '148973720', status: 'published', article_title: '임산부 서비스 소개',
+      article_answer: '서비스 안내', checked_at: '2099-01-01', classification: { regions: ['unclassified'], benefits: ['양육'] } }] });
   expect(renderToStaticMarkup(await Page())).toContain('적용 지역의 근거를 다시 확인할 대상');
 });
 it('처리 자료가 없으면 빈 현황을 안내한다', async () => {
@@ -116,4 +118,66 @@ it('재시도 중이거나 이전 시도의 검수 기록이면 현재 통과로
     expect(lines).toContain('이번 시도의 검수 결과는 아직');
     expect(lines).not.toContain('사실 대조: 통과');
   }
+});
+
+async function renderRun(result: unknown) {
+  mock.limit.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [
+    { id: 1, finished_at: '2026-12-30T23:11:00Z', result },
+  ] }).mockResolvedValueOnce({ data: [] });
+  return renderToStaticMarkup(await Page());
+}
+
+it('만료 임박 재검수에서 같은 원문 재시도까지 저장 순서대로 보여준다', async () => {
+  const html = await renderRun({
+    mode: 'expiry', attempted: 3, published: 1, held: 1, conflicts: 1, stopReason: 'no_candidates',
+    attempts: [
+      { sourceId: '148978760', status: 'held' },
+      { sourceId: '148978735', status: 'conflict' },
+      { sourceId: '148978760', status: 'published' },
+    ], shortSources: ['148978745'],
+  });
+  expect(html).toContain('만료 임박 재검수');
+  expect(html).toContain('시도 3건 · 공개 1건 · 보류 1건 · 처리 충돌 1건');
+  expect(html.match(/\d{9} · (?:보류|처리 충돌|공개)/g)).toEqual([
+    '148978760 · 보류', '148978735 · 처리 충돌', '148978760 · 공개',
+  ]);
+  expect(html).toContain('700자 미만 제외 1건');
+  expect(html).toContain('148978745');
+  expect(html).not.toContain('현재 조건에 맞는 새 후보가 없습니다.');
+});
+
+it('정기 발행에서 분량 미달로만 제외된 원문을 검수 시도와 구분한다', async () => {
+  const html = await renderRun({ mode: 'regular', attempted: 0, published: 0, held: 0, conflicts: 0,
+    attempts: [], shortSources: ['148978745'], stopReason: 'no_candidates' });
+  expect(html).toContain('정기 발행');
+  expect(html).toContain('시도 0건 · 공개 0건 · 보류 0건');
+  expect(html).toContain('700자 미만 제외 1건');
+  expect(html).toContain('148978745');
+});
+
+it('실제로 시도가 없으면 순서 누락 경고를 생략하고 일부 시도가 빠지면 경고한다', async () => {
+  expect(await renderRun({ attempted: 0 })).not.toContain('시도 순서 미확인');
+  const html = await renderRun({ attempted: 2, attempts: [{ sourceId: '148978735', status: 'held' }] });
+  expect(html).toContain('시도 순서 미확인');
+  expect(html).toContain('148978735 · 보류');
+});
+
+it('이전 회차의 없는 항목을 0건이나 실행 시각으로 추측하지 않는다', async () => {
+  const html = await renderRun({ published: 1 });
+  expect(html).toContain('회차 구분 미확인');
+  expect(html).toContain('시도 미확인 · 공개 1건 · 보류 미확인');
+  expect(html).toContain('700자 미만 제외 미확인');
+  expect(html).toContain('시도 순서 미확인');
+});
+
+it('잘못된 내부 기록을 그대로 표시하거나 누락을 정상 처리로 세지 않는다', async () => {
+  const html = await renderRun({ mode: '비공개값', attempted: 4, held: -1, conflicts: '비공개값',
+    shortSources: ['비공개값'], attempts: [null, { sourceId: '비공개값', status: 'published' },
+      { sourceId: '148978760', status: '__proto__' }, { sourceId: '148978735', status: 'interrupted' }] });
+  expect(html).not.toContain('비공개값');
+  expect(html).not.toContain('__proto__');
+  expect(html).toContain('보류 미확인 · 처리 충돌 미확인');
+  expect(html).toContain('700자 미만 제외 미확인');
+  expect(html).toContain('148978760 · 상태 미확인');
+  expect(html).toContain('148978735 · 처리 중단');
 });
