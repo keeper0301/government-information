@@ -17,7 +17,7 @@ const row = { id: '후보', source_id: '148972915', title: '군 복무 청년 �
   published_at: '2026-10-06T00:00:00Z', updated_at: null, ministry: '담당 기관', benefit_tags: ['의료'], lease_token: '예약번호' };
 beforeEach(() => {
   vi.stubEnv('GEMINI_API_KEY', '검사용설정');
-  vi.clearAllMocks();
+  vi.resetAllMocks(); vi.setSystemTime(new Date('2026-12-31T11:10:00+09:00')); // 정기 발행 시각으로 고정
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { headers: { 'content-type': 'image/webp' } })));
   mock.read.mockResolvedValue({ title: row.title, url: row.source_url, body: '검증할 원문', hash: '같은본문', publishedAt: '2026-10-06' });
   mock.generate.mockResolvedValue({ reviewAudit: passedAudit, kind: 'change', title: '전역 후 청년 보험 지원 변경', editorialReview: { scope: { passed: true } }, contentDepth: { missingFacts: [], sections: [] }, question: '질문', answer: '설명', audience: '군 복무 청년', sections: [{ heading: '확인', paragraphs: ['해설'], quote: '근거' }] });
@@ -25,7 +25,7 @@ beforeEach(() => {
   mock.rpc.mockImplementation(async (name) => name === 'screen_editorial_news'
     ? { data: claimed ? null : (claimed = true, row), error: null } : { data: true, error: null });
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it.each(['credit_exhausted', 'insufficient_quota', 'authentication', 'permission', 'rate_or_quota'])
 ('공통 장애 %s는 근거를 저장하고 다음 후보를 예약하지 않는다', async kind => {
   const evidence = { toolFailure: { kind, ...(kind === 'rate_or_quota' ? { httpStatus: 429 } : {}) }, reviewAudit: { events: [{ stage: 'generation', status: 'held' }] } };
