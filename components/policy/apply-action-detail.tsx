@@ -13,6 +13,7 @@ import { VisitInfoTracker } from "@/components/policy/visit-info-tracker";
 import type { EvidenceGuide } from "@/lib/policy/evidence-guide";
 import {
   buildApplyActionModel,
+  loanConsultation,
   type ApplyActionInput,
   type ApplySecondary,
   type ApplyStep,
@@ -167,6 +168,7 @@ function ApplyHowSection({
 export function ApplyActionDetail(props: Props) {
   // 과거 상품은 공유 주소와 기존 알림 정보를 유지하고 신청 동작만 차단합니다.
   const archived = props.kind === "loan" && props.title.startsWith("[과거 상품]");
+  const consultation = props.kind === "loan" ? loanConsultation(props) : null;
   const model = buildApplyActionModel(archived ? { ...props, applyUrl: null, isClosed: true } : props);
   if (archived) model.summary.when = { text: "과거 상품 · 현재 신청 안내 없음", urgent: false };
   const programTable = props.kind === "welfare" ? "welfare_programs" : "loan_programs";
@@ -233,6 +235,13 @@ export function ApplyActionDetail(props: Props) {
           programTable={programTable}
           sourcePage={props.sourcePage}
         />
+        {consultation && <ContactButton
+          action={{ type: "phone", tel: consultation.tel, label: "전화 문의",
+            display: consultation.label + " 상담 " + consultation.display }}
+          programId={props.programId}
+          programTable={programTable}
+          sourcePage={props.sourcePage}
+        />}
       </VisitInfoTracker>}
 
       <section className="mb-3 rounded-2xl border border-grey-200 bg-white p-5">

@@ -3,11 +3,32 @@ import {
   buildApplyActionModel,
   buildOriginalBody,
   extractContactPhone,
+  loanConsultation,
   extractLegalBasis,
   type ApplyActionInput,
 } from "@/lib/policy/apply-action-model";
 import { buildDetailMatchFilters } from "@/lib/policy/detail-match";
 import { isUserEventType, POLICY_DETAIL_EVENT_TYPES } from "@/lib/analytics/policy-events";
+
+describe("금융상품 신청 안내의 상담 전화", () => {
+  it.each([
+    ["14개 취급은행", "서민금융콜센터 1397에서 확인", "1397"],
+    ["서민금융진흥원", "서민금융콜센터 1397로 문의", "1397"],
+    ["광주신용보증재단", "광주신용보증재단 홈페이지에서 예약 후 재단(062-950-0011)에 문의", "0629500011"],
+    ["전북신용보증재단", "전북신용보증재단 지점(1588-3833)에 문의", "15883833"],
+    ["부산신용보증재단", "2025년 협약 자료입니다. 부산신용보증재단(051-860-6600)에 문의", "0518606600"],
+    ["부산신용보증재단", "부산신용보증재단(051-860-6600)에 문의", "0518606600"],
+  ])("%s의 확인된 번호만 연결한다", (source, applyMethod, digits) => {
+    expect(loanConsultation({ ...base, source, applyMethod, contactInfo: null })?.tel).toBe("tel:" + digits);
+  });
+  it.each(["한도 1397만원", "서민금융콜센터 13970", "서민금융콜센터 1397-1234",
+    "서민금융콜센터 1397에서 확인 또는 1332로 문의",
+    "서민금융콜센터 1397에서 확인 또는 02-123-4567로 문의",
+    "서민금융콜센터 1397 또는 02-123-4567", "부산신용보증재단(051-860-6600)에 문의"])(
+    "불명확한 설명은 연결하지 않는다 %s", applyMethod => {
+      expect(loanConsultation({ ...base, source: "서민금융진흥원", applyMethod, contactInfo: null })).toBeNull();
+    });
+});
 
 const base: ApplyActionInput = {
   title: "장수축하금 (인천광역시 계양구)",
