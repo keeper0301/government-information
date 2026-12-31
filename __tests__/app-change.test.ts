@@ -271,3 +271,28 @@ it("분기별 공고의 첫 마감 시각을 다른 회차에 적용하지 않�
   expect(data).not.toHaveProperty("closesAt");
   expect(data.quarterly).toBeDefined();
 });
+
+it.each([
+  ["125","05020201","주거안정 월세대출","960만원","1.3~1.8% (고정금리)","1,440만원 이내(월 60만원 이내)","우대형 연 1.3%, 일반형 연 1.8%"],
+  ["129","05020101","버팀목전세자금","수도권 12,000만원(신혼, 2자녀 30,000만원), 지방 8,000만원(신혼, 2자녀 20,000만원)","2.1~2.9% (변동금리)","일반가구 수도권 1.2억원·그 외 8천만원, 신혼가구 또는 2자녀 이상 가구 수도권 2.5억원·그 외 1.6억원 이내","연 2.5~3.5% (변동금리)"],
+  ["130","05030601","신혼부부전용 구입자금","40000만원","2.15~3.25% (고정금리, 변동금리)","3.2억원 이내(2025년 6월 27일 이전 계약 체결 건은 4억원 이내)","기본 연 2.55~3.85% (소득·만기 등에 따라 달라짐)"],
+])("주택기금 %s의 두 주소에서 교정만 알림을 유지하고 실제 변경은 감지한다",async (source_id,code,name,amount,rate,loan_amount,interest_rate)=>{
+  const source = "주택도시보증공사";
+  const origin = "https://nhuf.molit.go.kr/";
+  const source_url = origin + "FP/FP05/FP" + code.slice(0,4) + "/FP" + code + ".jsp";
+  const main = {source_id,source,source_code:"fsc",title:name+" ("+source+")",source_url,loan_amount,interest_rate};
+  for (const legacy of [false,true]) {
+    const read = async (row: typeof main) => {
+      if (legacy) result.mockResolvedValueOnce({data:{...row,source_code:"kinfa",title:name,
+        duplicate_of_id:"11111111-1111-1111-1111-111111111111",loan_amount:source_id==="129"?row.loan_amount:"최대 "+row.loan_amount}});
+      result.mockResolvedValueOnce({data:row});
+      const response = await request("loan");
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const before = await read({...main,source_url:origin,loan_amount:amount,interest_rate:rate});
+    expect(await read(main)).toEqual(before);
+    for (const change of [{loan_amount:"새 한도"},{interest_rate:"새 금리"},{source_url:origin}])
+      expect((await read({...main,...change})).amount).not.toBe(before.amount);
+  }
+});

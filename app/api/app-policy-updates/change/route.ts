@@ -44,8 +44,23 @@ const northLimit = "일반 최대 2,000만원 · 영세관광사업자·재창�
 
 // 이미 저장한 알림 비교값을 유지하도록 확인된 표기만 과거 문자열로 환산합니다.
 // 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
-function loanStamp(row: Row) {
+function loanStamp(row: Row, previousAddress: boolean) {
   let amount = row.loan_amount, rate = rateForComparison(row);
+  // 검수한 세 상품의 해당 원문과 교정값이 모두 일치할 때만 기존 주소별 비교값을 유지한다.
+  if (row.source_code === "fsc" && row.source === "주택도시보증공사") {
+    const housing = [
+      ["125","05020201","주거안정 월세대출","960만원","1.3~1.8% (고정금리)","1,440만원 이내(월 60만원 이내)","우대형 연 1.3%, 일반형 연 1.8%"],
+      ["129","05020101","버팀목전세자금","수도권 12,000만원(신혼, 2자녀 30,000만원), 지방 8,000만원(신혼, 2자녀 20,000만원)","2.1~2.9% (변동금리)","일반가구 수도권 1.2억원·그 외 8천만원, 신혼가구 또는 2자녀 이상 가구 수도권 2.5억원·그 외 1.6억원 이내","연 2.5~3.5% (변동금리)"],
+      ["130","05030601","신혼부부전용 구입자금","40000만원","2.15~3.25% (고정금리, 변동금리)","3.2억원 이내(2025년 6월 27일 이전 계약 체결 건은 4억원 이내)","기본 연 2.55~3.85% (소득·만기 등에 따라 달라짐)"],
+    ].find(([id,code,name,,,limit,interest]) =>
+      row.source_id === id && row.title === name+" ("+row.source+")" &&
+      row.source_url === "https://nhuf.molit.go.kr/FP/FP05/FP"+code.slice(0,4)+"/FP"+code+".jsp" &&
+      amount === limit && rate === interest);
+    if (housing) {
+      const prefix = previousAddress && row.source_id !== "129" ? "최대 " : "";
+      return stamp(prefix + housing[3], housing[4]);
+    }
+  }
   if (row.source_code === "kinfa" && row.source === "광주신용보증재단") {
     const notice = gwangjuNotices.find(([id, title, article]) =>
       row.source_id === id && row.title === title && row.source_url === gwangjuSource + article);
@@ -151,6 +166,7 @@ export async function GET(request: Request) {
       return data as unknown as Record<string, string | null> | null;
     }
     let row = await read(match[2]);
+    const previousAddress = row?.source_code === "kinfa" && !!row.duplicate_of_id;
     let quarterly = row && !loan ? quarterlyPeriods(match[2].toLowerCase(), row) : null;
     // 비공개·연쇄 연결은 거절하고 전달받은 주소의 기관과 번호를 검증한다.
     if (row?.duplicate_of_id && !(loan && originalNotices.has(
@@ -192,7 +208,7 @@ export async function GET(request: Request) {
       ...(!closed && quarterly ? { quarterly } : {}),
       ...(closed ? { closed: true } : {}),
       schedule: closed ? stamp("조기 마감") : stamp(dates.apply_start, dates.apply_end),
-      amount: loan ? loanStamp(row) : stamp(row.benefits),
+      amount: loan ? loanStamp(row, previousAddress) : stamp(row.benefits),
       conditions: stamp(row.target, row.eligibility, row.selection_criteria, row.required_documents),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch { return new Response(null, { status: 503 }); }
