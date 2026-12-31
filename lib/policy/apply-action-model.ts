@@ -107,6 +107,31 @@ export function formatDotDate(value: string | null | undefined): string | null {
   return formatted.replace(/-/g, ".");
 }
 
+// 신청 방법에서 임의의 번호를 뽑지 않고 공식 안내와 대조한 조합만 허용한다.
+const loanContacts = [
+  ["광주신용보증재단", "062-950-0011", /^광주신용보증재단 .*재단\(062-950-0011\)에/],
+  ["전북신용보증재단", "1588-3833", /전북신용보증재단 지점\(1588-3833\)에/],
+  ["부산신용보증재단", "051-860-6600", /부산신용보증재단\(051-860-6600\)에/],
+] as const;
+
+export function loanConsultation(input: ApplyActionInput): ApplyPhone | null {
+  const method = input.applyMethod;
+  if (!method || input.contactInfo?.trim() || input.isClosed || input.title.startsWith("[과거 상품]")) return null;
+  // 협약 연도를 전화번호로 세지 않고, 여러 번호 중 하나를 임의로 선택하지 않는다.
+  const numbers = method.replace(/\b20\d{2}년/g, "").match(/\d{2,4}(?:[-. ]\d{3,4}){1,2}|\d{4,}/g);
+  if (numbers?.length !== 1) return null;
+  if ((input.source === "서민금융진흥원" || input.source === "14개 취급은행") &&
+      numbers[0] === "1397" && /^서민금융콜센터 1397(?:에서|로)\s/.test(method)) {
+    return { label: "서민금융콜센터", display: "1397", tel: "tel:1397" };
+  }
+  for (const [label, display, pattern] of loanContacts) {
+    if (input.source === label && numbers[0] === display && pattern.test(method)) {
+      return { label, display, tel: "tel:" + display.replaceAll("-", "") };
+    }
+  }
+  return null;
+}
+
 export function extractContactPhone(
   contact: string | null | undefined,
   sourceName: string,

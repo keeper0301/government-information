@@ -114,6 +114,21 @@ describe("ApplyActionDetail", () => {
       closed: loan.isClosed, deadline: loan.applyEnd, path: loan.sourcePage,
     });
   });
+  it("상담 전화와 기존 자료 보기, 알림톡을 함께 유지한다", () => {
+    const sourceUrl = "https://www.keepioo.com/loan/d6003a1f-c9fb-4afc-bdb9-901b5fde0820/source";
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} sourceUrl={sourceUrl}
+      applyMethod="서민금융콜센터 1397에서 지점 확인 후 방문 신청하세요." />);
+    expect(html.match(/href="tel:1397"/g)).toHaveLength(1);
+    expect(html).toContain("금융위 자료 보기");
+    expect(html).toContain("신청 방법 알림톡 받기");
+    expect(html).toContain("출처 보기");
+  });
+  it.each([{ kind: "welfare" as const }, { isClosed: true }, { title: "[과거 상품] 창업자금" },
+    { contactInfo: "기존 문의처 02-123-4567" }])("기존 연락처와 종료 상태를 존중한다 %o", extra => {
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} {...extra} applyMethod="서민금융콜센터 1397로 문의" />);
+    expect(html).not.toContain('href="tel:1397"');
+    if ("contactInfo" in extra) expect(html).toContain('href="tel:021234567"');
+  });
   it("예전 상품 주소에서도 요약과 하단에 금융위 발췌 자료임을 표시한다", () => {
     const sourceUrl = "https://www.keepioo.com/loan/798807f9-53b7-4852-ad64-a951399740ea/source";
     const html = renderToStaticMarkup(<ApplyActionDetail {...loan} sourceUrl={sourceUrl} applyMethod={null} />);
