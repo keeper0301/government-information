@@ -7,6 +7,7 @@ import { reviewedCopy } from './reviewed-copy';
 
 // 목록과 상세에서 같은 교정본을 대조합니다. 자동 작성 표시와 검색 제한은 유지합니다.
 const approved = new Map([
+  ['148977158', '3ce07cd29d76f300292dfcc077da288defa14b93d90996e8ceec294ec4f56e3a'],
   ['148977311', '4ca8db8e26b74eb138f33aa76c1fcebb45b652db1420e82ec23a5c0c6b218a6f'],
   ['148977736', '0656ea4ac0268120c659d133c491077f09f8423bf01266163c176df4bc6315a2'],
   ['148978740', '39886a34804395eaafa3470d64f73a8fec9a44b98f6faa5f05699f99dba3f00e'],
