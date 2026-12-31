@@ -46,6 +46,20 @@ const northLimit = "일반 최대 2,000만원 · 영세관광사업자·재창�
 // 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
 function loanStamp(row: Row, previousAddress: boolean) {
   let amount = row.loan_amount, rate = rateForComparison(row);
+  // 두 상품의 공시일·금리·한도와 원문까지 모두 맞을 때만 교정 전 주소별 비교값을 쓴다.
+  if (row.source_code === "fsc" && row.source === "우리은행" &&
+      rate === "6개월 변동금리(2026년 12월 31일 우리은행 공시 기본금리 연 4.64%, 실제 적용금리는 영업점 확인)") {
+    const product = [
+      { id:"104", title:"우리 청년맞춤형 전세대출 (우리은행)", before:"20000만원",
+        limit:"신혼·자녀양육 가구 최대 3억원, 그 외 최대 2억원(임차보증금의 90% 및 개인별 보증 한도 이내)",
+        url:"https://spot.wooribank.com/pot/Dream?HOST_PRD_CD=2031305111100&PLM_PDCD=P020006110&PRD_CD=P020006110&cc=c010528%3Ac010531%3Bc012425%3Ac012399&withyou=POLON0055" },
+      { id:"105", title:"우리 청년맞춤형 월세대출 (우리은행)", before:"1200만원",
+        limit:"최대 1,200만원(월 최대 50만원, 월세 지급 예정액 및 대환대출 금액 이내)",
+        url:"https://spot.wooribank.com/pot/Dream?HOST_PRD_CD=2031305121100&PLM_PDCD=P020006111&PRD_CD=P020006111&cc=c010528%3Ac010531%3Bc012425%3Ac012399&withyou=POLON0055" },
+    ].find(item => row.source_id === item.id && row.title === item.title &&
+      row.source_url === item.url && amount === item.limit);
+    if (product) return stamp((previousAddress ? "최대 " : "") + product.before, "3.47% (고정금리)");
+  }
   // 검수한 세 상품의 해당 원문과 교정값이 모두 일치할 때만 기존 주소별 비교값을 유지한다.
   if (row.source_code === "fsc" && row.source === "주택도시보증공사") {
     const housing = [

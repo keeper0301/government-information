@@ -296,3 +296,25 @@ it.each([
       expect((await read({...main,...change})).amount).not.toBe(before.amount);
   }
 });
+
+it.each([
+  ["104","우리 청년맞춤형 전세대출 (우리은행)","20000만원","신혼·자녀양육 가구 최대 3억원, 그 외 최대 2억원(임차보증금의 90% 및 개인별 보증 한도 이내)","https://spot.wooribank.com/pot/Dream?HOST_PRD_CD=2031305111100&PLM_PDCD=P020006110&PRD_CD=P020006110&cc=c010528%3Ac010531%3Bc012425%3Ac012399&withyou=POLON0055"],
+  ["105","우리 청년맞춤형 월세대출 (우리은행)","1200만원","최대 1,200만원(월 최대 50만원, 월세 지급 예정액 및 대환대출 금액 이내)","https://spot.wooribank.com/pot/Dream?HOST_PRD_CD=2031305121100&PLM_PDCD=P020006111&PRD_CD=P020006111&cc=c010528%3Ac010531%3Bc012425%3Ac012399&withyou=POLON0055"],
+])("우리은행 %s는 검수한 조건과 원문에서만 대표·이전 주소의 알림을 보존한다",async (source_id,title,oldLimit,loan_amount,source_url)=>{
+  const interest_rate = "6개월 변동금리(2026년 12월 31일 우리은행 공시 기본금리 연 4.64%, 실제 적용금리는 영업점 확인)";
+  const main = {source_id,title,source:"우리은행",source_code:"fsc",loan_amount,interest_rate,source_url};
+  for (const legacy of [false,true]) {
+    const read = async (row: typeof main) => {
+      if (legacy) result.mockResolvedValueOnce({data:{...row,source_code:"kinfa",title:row.title.replace(" (우리은행)",""),
+        duplicate_of_id:"11111111-1111-1111-1111-111111111111",loan_amount:row.loan_amount===oldLimit?"최대 "+oldLimit:row.loan_amount}});
+      result.mockResolvedValueOnce({data:row});
+      const response = await request("loan");
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const before = await read({...main,source_url:"https://spot.wooribank.com",loan_amount:oldLimit,interest_rate:"3.47% (고정금리)"});
+    expect(await read(main)).toEqual(before);
+    for (const change of [{loan_amount:"새 한도"},{interest_rate:"새 금리"},{source_url:source_url+"1"},{title:"다른 상품"}])
+      expect((await read({...main,...change})).amount).not.toBe(before.amount);
+  }
+});
