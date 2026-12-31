@@ -1,5 +1,39 @@
 import { describe, it, expect } from "vitest";
 import { buildApplyMethod, type MssItem } from "@/lib/detail-fetchers/mss";
+import { applicationCloseTime, applicationStatus } from "@/lib/policy/application-deadline";
+
+describe("중기부 수정 공고의 접수 마감", () => {
+  const end = "2026-12-31";
+  const deadline = "ㅇ 접수 마감일 변경 : 2026년 12월 31일(목) 18시까지";
+  const usage = "ㅇ 바우처 사용 기한 변경 : 2027년 2월 26일(금)까지";
+  const viewUrl = "https://www.mss.go.kr/site/smba/ex/bbs/View.do?cbIdx=310&bcIdx=1073327";
+  const method = (dataContents: string) =>
+    buildApplyMethod({ applicationEndDate: end, dataContents, viewUrl });
+
+  it("원문 주소를 유지하고 사용 기한과 무관하게 한국 시각 18시에 접수를 닫는다", () => {
+    const result = method(" &lt;주요 변경사항&gt; " + deadline + " " + usage);
+    expect(result).toContain(viewUrl);
+    const time = applicationCloseTime(end, result);
+    const cutoff = Date.parse("2026-12-31T18:00:00+09:00");
+    expect(time).toBe(cutoff);
+    expect(applicationStatus(end, time, cutoff - 1).isClosed).toBe(false);
+    expect(applicationStatus(end, time, cutoff).isClosed).toBe(true);
+  });
+
+  it("기존 신청 방법을 유지한다", () => {
+    expect(method(deadline + "\n신청방법: 온라인 신청\n▶ 문의처")).toBe(
+      "접수 마감: 2026년 12월 31일 18시까지.\n온라인 신청",
+    );
+  });
+
+  it.each([
+    usage, deadline.replace("31일", "30일"), deadline.replace("18시", "25시"),
+    deadline + " " + deadline.replace("18시", "17시"), deadline + " 연장 검토",
+    deadline + " 변경 예정", "변경 전 " + deadline, deadline + " 마감 취소",
+  ])("불확실한 문구는 기존 안내만 유지한다 — %s", (body) => {
+    expect(method(body)).toBe(method(""));
+  });
+});
 
 // ============================================================
 // buildApplyMethod — 본문 정규식 + viewUrl fallback
