@@ -1,3 +1,8 @@
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { ApplyBottomBar } from "@/components/policy/apply-bottom-bar";
+import { BookmarkButton } from "@/components/bookmark-button";
+import { ShareButton } from "@/components/share-button";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -153,5 +158,41 @@ describe("ApplyActionDetail", () => {
     expect(html).toContain("내 조건에 맞는 지원");
     expect(html).not.toMatch(/\d+개/);
     expect(html).toContain("지역·나이를 고르면 개수를 보여드려요.");
+  });
+});
+
+describe("좁은 상세 화면의 하단 동작", () => {
+  it("하단 높이를 본문에 확보하고 떠날 때 여백을 복원한다", () => {
+    const previous = document.body.style.paddingBottom;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(143);
+    try {
+      flushSync(() => root.render(<ApplyBottomBar programId="demo" programTable="loan_programs" sourcePage="/loan/demo"
+        primary={{ type: "alimtalk", label: "신청 방법 알림톡 받기" }} secondary={null} />));
+      expect(document.body.style.paddingBottom).toBe("143px");
+    } finally { root.unmount(); height.mockRestore(); }
+    expect(document.body.style.paddingBottom).toBe(previous);
+  });
+  it("공식 신청과 문의가 겹치지 않게 줄바꿈하고 두 주소를 유지한다", () => {
+    const html = renderToStaticMarkup(<ApplyBottomBar
+      programId="demo" programTable="welfare_programs" sourcePage="/welfare/demo"
+      primary={{ type: "apply", href: "https://example.org/apply", label: "공식 사이트에서 신청하기" }}
+      secondary={{ type: "phone", tel: "tel:1397", display: "1397", label: "전화 문의" }}
+    />);
+    expect(html).toContain("https://example.org/apply");
+    expect(html).toContain("tel:1397");
+    expect(html).toContain("공식 사이트에서 신청하기");
+    expect(html).toContain("flex-wrap");
+    expect(html.match(/min-h-13/g)).toHaveLength(2);
+    expect(html.match(/text-base/g)).toHaveLength(2);
+  });
+
+  it("찜하기와 공유하기는 글자 크기와 최소 높이가 같다", () => {
+    const html = renderToStaticMarkup(<><BookmarkButton programType="loan" programId="demo" /><ShareButton /></>);
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain("공유하기");
+    expect(html.match(/min-h-12/g)).toHaveLength(2);
+    expect(html.match(/text-base/g)).toHaveLength(2);
   });
 });

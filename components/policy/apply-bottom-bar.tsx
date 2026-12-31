@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ApplyClickTracker } from "@/components/analytics/apply-click-tracker";
 import { PhoneClickLink } from "@/components/analytics/phone-click-link";
@@ -15,16 +15,27 @@ type Props = {
   secondary: ApplySecondary | null;
 };
 
-const secondaryClass = "inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl border border-grey-200 bg-white px-4 text-[15px] font-semibold text-grey-800 no-underline";
-const primaryClass = "inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-blue-500 px-4 text-center text-[15px] font-bold text-white no-underline";
+const secondaryClass = "inline-flex min-h-13 grow items-center justify-center rounded-xl border border-slate-400 bg-white px-3 py-2 text-base font-semibold text-slate-900 no-underline";
+const primaryClass = "inline-flex min-h-13 min-w-0 flex-[3_1_9rem] items-center justify-center rounded-xl bg-[#1454b8] px-3 py-2 text-center text-base break-keep [overflow-wrap:anywhere] font-bold text-white no-underline";
 
 export function ApplyBottomBar({ programId, programTable, sourcePage, primary, secondary }: Props) {
   const [pending, setPending] = useState(false);
 
+  const bar = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    const element = bar.current;
+    if (!element) return;
     const previous = document.body.style.paddingBottom;
-    document.body.style.paddingBottom = "calc(5.5rem + env(safe-area-inset-bottom))";
+    // 버튼이 두 줄이 되거나 글자가 커져도 마지막 내용까지 스크롤할 수 있게 합니다.
+    const reserveSpace = () => {
+      document.body.style.paddingBottom = element.offsetHeight + "px";
+    };
+    reserveSpace();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reserveSpace);
+    observer?.observe(element);
     return () => {
+      observer?.disconnect();
       document.body.style.paddingBottom = previous;
     };
   }, []);
@@ -59,8 +70,8 @@ export function ApplyBottomBar({ programId, programTable, sourcePage, primary, s
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-grey-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-content items-center gap-2 px-4 pt-3 max-md:pr-20 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div ref={bar} className="fixed inset-x-0 bottom-0 z-40 border-t border-grey-200 bg-white [body:has(button[aria-label^=챗봇])_&]:pr-24">
+      <div className="mx-auto flex max-w-content flex-wrap items-stretch gap-2 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {secondary?.type === "phone" && (
           <PhoneClickLink
             programId={programId}
