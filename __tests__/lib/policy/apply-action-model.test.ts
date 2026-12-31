@@ -100,6 +100,14 @@ describe("신청 실행 카드 상태", () => {
     expect(JSON.stringify(model)).not.toContain("확인 필요");
     expect(JSON.stringify(model)).not.toContain("검수 전");
   });
+  it.each([
+    ["https://www.keepioo.com", "금융위 자료 보기"],
+    ["https://www.keepioo.com.example.org", "공식 공고 보기"],
+  ])("출처 주소의 실제 사이트를 구분한다 %s", (origin, label) => {
+    const sourceUrl = origin + "/loan/798807f9-53b7-4852-ad64-a951399740ea/source";
+    const model = buildApplyActionModel({ ...base, sourceUrl, isClosed: true });
+    expect(model.primary).toEqual({ type: "source", href: sourceUrl, label });
+  });
   it("마감된 공고는 신청 링크 대신 공식 공고를 연다", () => {
     const model = buildApplyActionModel({
       ...base,
