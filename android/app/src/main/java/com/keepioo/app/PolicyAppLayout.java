@@ -1,6 +1,10 @@
 package com.keepioo.app;
 
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
@@ -52,6 +56,11 @@ final class PolicyAppLayout {
         retry.setVisibility(View.GONE);
         controls.addView(retry, new LinearLayout.LayoutParams(-1, -2));
         save = new Button(activity);
+        save.setMinHeight(dp(save, 48));
+        save.setTextSize(16);
+        save.setTextColor(0xff153e75);
+        save.setTypeface(null, Typeface.BOLD);
+        save.setBackground(surface(0xffedf5ff));
         save.setVisibility(View.GONE);
         save.setOnClickListener(view -> togglePolicy.run());
         controls.addView(save, new LinearLayout.LayoutParams(-1, -2));
@@ -72,6 +81,8 @@ final class PolicyAppLayout {
         banner = new NewsBanner(activity, adSpace, privacy);
 
         LinearLayout navigation = new LinearLayout(activity);
+        navigation.setBackgroundColor(0xffffffff);
+        navigation.setBaselineAligned(false);
         column.addView(navigation, new LinearLayout.LayoutParams(-1, -2));
         // 시스템 메뉴와 키보드가 앱 버튼을 가리지 않게 합니다.
         ViewCompat.setOnApplyWindowInsetsListener(column, (view, insets) -> {
@@ -104,19 +115,41 @@ final class PolicyAppLayout {
         selected(shelfTab, showingShelf);
     }
 
+    private static int dp(View view, int size) {
+        return Math.round(size * view.getResources().getDisplayMetrics().density);
+    }
+
+    private static RippleDrawable surface(int color) {
+        return new RippleDrawable(ColorStateList.valueOf(0x30174ea6), new ColorDrawable(color), null);
+    }
+
     private static Button tab(LinearLayout row, String label, Runnable action) {
         Button tab = new Button(row.getContext(), null, android.R.attr.borderlessButtonStyle);
         tab.setText(label);
-        tab.setPadding(0, 0, 0, 0);
+        tab.setMinHeight(dp(tab, 56));
+        tab.setTextSize(15);
+        tab.setSingleLine(false);
+        tab.setGravity(Gravity.CENTER);
+        tab.setPadding(0, dp(tab, 5), 0, dp(tab, 8));
+        tab.setCompoundDrawablePadding(dp(tab, 4));
         tab.setMinWidth(0);
         tab.setMinimumWidth(0);
         tab.setOnClickListener(view -> action.run());
-        row.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
         return tab;
     }
 
     private static void selected(Button tab, boolean selected) {
+        if (tab.getBackground() instanceof RippleDrawable && tab.getCompoundDrawables()[1] != null
+            && tab.isSelected() == selected) return;
         tab.setSelected(selected);
+        // 선택하지 않은 탭에도 같은 높이의 투명 표시를 두어 글자 위치를 유지합니다.
+        GradientDrawable indicator = new GradientDrawable();
+        indicator.setSize(dp(tab, 28), dp(tab, 4));
+        indicator.setCornerRadius(dp(tab, 2));
+        indicator.setColor(selected ? 0xff174ea6 : 0x00000000);
+        tab.setCompoundDrawablesWithIntrinsicBounds(null, indicator, null, null);
+        tab.setBackground(surface(selected ? 0xffe8f2ff : 0xffffffff));
         tab.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         tab.setTextColor(selected ? 0xff174ea6 : 0xff1e293b);
     }

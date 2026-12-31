@@ -95,10 +95,10 @@ export function BookmarkButton({
         disabled={pending}
         aria-pressed={bookmarked}
         aria-label={bookmarked ? "북마크 해제" : "북마크 추가"}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors text-[13px] font-semibold ${
+        className={`inline-flex min-h-12 items-center justify-center gap-1.5 px-4 py-2 rounded-xl border transition-colors text-base font-semibold ${
           bookmarked
             ? "bg-yellow-50 border-yellow-300 text-yellow-800 hover:bg-yellow-100"
-            : "bg-white border-grey-300 text-grey-700 hover:bg-grey-50"
+            : "bg-white border-slate-400 text-slate-900 hover:bg-grey-50"
         } ${pending ? "opacity-60 cursor-wait" : "cursor-pointer"}`}
       >
         <span aria-hidden className="text-[15px]">

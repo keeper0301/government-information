@@ -52,11 +52,11 @@ export function ShareButton() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" onClick={handleShare} disabled={sharing} aria-busy={sharing}
-        className="px-5 py-3 bg-grey-100 text-grey-700 text-[15px] font-semibold rounded-xl hover:bg-grey-200 transition-colors cursor-pointer disabled:opacity-60">
+        className="inline-flex min-h-12 items-center justify-center px-4 py-2 border border-slate-400 bg-white text-slate-900 text-base font-semibold rounded-xl hover:bg-grey-200 transition-colors cursor-pointer disabled:opacity-60">
         공유하기
       </button>
       {alternative === "copy" && (
-        <button type="button" className="min-h-11 px-3 text-blue-800" onClick={copyLink}>링크 복사</button>
+        <button type="button" className="min-h-12 px-3 text-base font-semibold text-blue-800" onClick={copyLink}>링크 복사</button>
       )}
       {alternative === "done" && <span role="status">링크를 복사했습니다.</span>}
       {alternative === "select" && (
