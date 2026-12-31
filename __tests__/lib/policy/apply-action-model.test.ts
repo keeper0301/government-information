@@ -58,7 +58,6 @@ describe("신청 실행 카드 상태", () => {
     expect(model.primary).toEqual({ type: "alimtalk", label: "신청 방법 알림톡 받기" });
     expect(model.secondary?.type).toBe("phone");
   });
-
   it("온라인 직링크는 공식 사이트 신청이 주 버튼이다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -82,7 +81,6 @@ describe("신청 실행 카드 상태", () => {
     expect(model.contactAction?.type).toBe("source");
     expect(model.phone).toBeNull();
   });
-
   it("D-7 이하면 언제 줄을 D-n 으로 표시한다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -91,7 +89,6 @@ describe("신청 실행 카드 상태", () => {
     });
     expect(model.summary.when).toEqual({ text: "D-7", urgent: true });
   });
-
   it("신청 기간을 모르면 상시 접수로 안내하지 않는다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -103,7 +100,6 @@ describe("신청 실행 카드 상태", () => {
     expect(JSON.stringify(model)).not.toContain("확인 필요");
     expect(JSON.stringify(model)).not.toContain("검수 전");
   });
-
   it("마감된 공고는 신청 링크 대신 공식 공고를 연다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -118,7 +114,6 @@ describe("신청 실행 카드 상태", () => {
     expect(model.primary.type).toBe("source");
     expect(model.primary.type === "source" ? model.primary.label : "").toBe("공식 공고 보기");
   });
-
   it("금액과 근거가 없으면 만들지 않는다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -132,7 +127,6 @@ describe("신청 실행 카드 상태", () => {
     expect(model.summary.amount).not.toMatch(/\d/);
     expect(model.legalBasis).toBeNull();
   });
-
   it("대출 한도와 금리는 있는 값만 잇는다", () => {
     const model = buildApplyActionModel({
       ...base,
@@ -142,7 +136,6 @@ describe("신청 실행 카드 상태", () => {
     });
     expect(model.summary.amount).toBe("최대 5천만원 · 금리 2%");
   });
-
   it("요약과 같은 문단은 원문에서 뺀다", () => {
     const body = buildOriginalBody(
       ["계양구 1년 이상 거주 100세 어르신", "지급일은 생일 달 말일이다.", "지급일은 생일 달 말일이다."],
@@ -150,7 +143,6 @@ describe("신청 실행 카드 상태", () => {
     );
     expect(body).toBe("지급일은 생일 달 말일이다.");
   });
-
   it("전화번호가 없으면 null 이다", () => {
     expect(extractContactPhone("이메일 only@example.com", "기관")).toBeNull();
     expect(extractLegalBasis("근거 법령 없음")).toBeNull();
@@ -165,7 +157,6 @@ describe("상세 매칭 필터와 이벤트 이름", () => {
     expect(buildDetailMatchFilters({ region: "전국", ageGroup: null })).toBeNull();
     expect(buildDetailMatchFilters({ region: null, ageGroup: null })).toBeNull();
   });
-
   it("신청 행동 이벤트는 정책 id 와 함께 기록할 수 있는 이름이다", () => {
     for (const name of POLICY_DETAIL_EVENT_TYPES) {
       expect(isUserEventType(name)).toBe(true);
@@ -198,3 +189,10 @@ it.each([bizinfo, bokjiro])("공고 끝의 팩스 유의사항과 별도 온라�
   const applyUrl = "https://www.gov.kr/apply/123";
   expect(buildApplyActionModel({...base, sourceUrl, applyUrl, applyMethod:"온라인 접수"}).primary).toMatchObject({type:"apply",href:applyUrl});
 });
+it.each([null, "공단 직접대출입니다.", "새마을금고 영업점에 취급 여부를 확인하세요.", "내방 접수"])(
+  "원문에 없는 기관 방문을 추가하지 않는다 %s", applyMethod => {
+    const model = buildApplyActionModel({ ...base, applyMethod, applyUrl: null, contactInfo: null });
+    expect([model.summary.how, ...model.steps.map(step => step.text)].join(" ")).not.toContain("가까운");
+    expect(model.route).toBe(applyMethod === "내방 접수" ? "visit" : "notice");
+    if (applyMethod) expect(model.steps[0].text).toBe(applyMethod);
+  });

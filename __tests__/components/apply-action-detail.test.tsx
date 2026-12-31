@@ -5,21 +5,17 @@ import { BookmarkButton } from "@/components/bookmark-button";
 import { ShareButton } from "@/components/share-button";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/welfare/demo",
   useRouter: () => ({ replace: () => undefined }),
 }));
-
 vi.mock("@/lib/policy/detail-viewer", () => ({
   loadDetailViewer: async () => ({ loggedIn: false, matchCount: null }),
 }));
-
 vi.mock("@/lib/nav/nav-auth-state", () => ({
   getNavAuthState: async () => ({ loggedIn: false, isAdmin: false, alarmCount: 0 }),
 }));
-
 import { ApplyActionDetail } from "@/components/policy/apply-action-detail";
 // 로그인 후 신청 처리가 실제로 화면에 포함되는지 구분합니다.
 vi.mock("@/components/policy/apply-alimtalk-intent", () => ({
@@ -27,39 +23,54 @@ vi.mock("@/components/policy/apply-alimtalk-intent", () => ({
 }));
 import { DetailSignupCardView } from "@/components/policy/detail-signup-card";
 import type { ApplyActionInput } from "@/lib/policy/apply-action-model";
-
+const single = vi.hoisted(() => vi.fn());
+const row = { id: "demo", source_id: "303", source_code: "kinfa",
+  source_url: "https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103",
+  title: "창원시 희망더드림 특별자금", source: "경남신용보증재단", apply_end: null, apply_start: null };
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => {
+  const query = { select: () => query, not: () => query, eq: () => query, single };
+  return query;
+} }) }));
+vi.mock("@/lib/programs", () => ({ getRelatedPrograms: async () => [] }));
+import LoanPage from "@/app/loan/[id]/page";
+it.each(["kinfa", "fsc"])("창원시 종료 공고의 %s 주소에서 신청만 차단한다", async code => {
+  const title = code === "fsc" ? row.title + " (경남신용보증재단)" : row.title;
+  single.mockResolvedValueOnce({ data: { ...row, source_code: code, title } });
+  const html = renderToStaticMarkup(await LoanPage({ params: Promise.resolve({ id: row.id }) }));
+  expect(html).toContain("2025년 공고 접수 종료");
+  expect(html).toContain(row.source_url);
+  expect(html).not.toMatch(/신청은 이렇게|신청서 초안|data-alarm-intent|신청 기간 미확인/);
+  expect(html).toContain("공유하기");
+  expect(html).toContain("찜하기");
+  const facts = html.match(/data-keepio-policy-facts="([^"]+)"/)?.[1];
+  expect(JSON.parse((facts ?? "").replaceAll("&quot;", '"'))).toMatchObject({ path: "/loan/demo", closed: false, deadline: null });
+});
+it("같은 사업의 새 공고는 차단하지 않는다", async () => {
+  single.mockResolvedValueOnce({ data: { ...row, source_url: row.source_url + "1" } });
+  expect(renderToStaticMarkup(await LoanPage({ params: Promise.resolve({ id: row.id }) }))).toContain("신청서 초안");
+});
 const input: ApplyActionInput = {
-  title: "장수축하금",
-  target: "노년·어르신",
-  region: "인천광역시",
-  district: "계양구",
+  title: "장수축하금", target: "노년·어르신", region: "인천광역시", district: "계양구",
   source: "인천광역시",
   sourceUrl: "https://www.incheon.go.kr/notice/123",
   updatedAt: "2026-04-22",
   eligibility: "계양구 1년 이상 거주 100세 어르신",
   benefits: "1인 100만원 (1회)",
-  loanAmount: null,
-  interestRate: null,
+  loanAmount: null, interestRate: null,
   applyMethod: "주소지 관할 동 행정복지센터에 방문",
-  applyUrl: null,
-  applyStart: null,
-  applyEnd: null,
+  applyUrl: null, applyStart: null, applyEnd: null,
   contactInfo: "계양구청 노인장애인과 032-450-5388",
   description: "지급 안내",
   detailedContent: "생일 달 말일에 입금합니다.",
-  selectionCriteria: null,
-  requiredDocuments: null,
-  repaymentPeriod: null,
+  selectionCriteria: null, requiredDocuments: null, repaymentPeriod: null,
   dday: null,
   isClosed: false,
 };
-
 describe("ApplyActionDetail", () => {
   const loan = { ...input, kind: "loan" as const, source: "서민금융진흥원", sourceUrl: null,
     programId: "d57d3370-d240-445e-871b-d3bbfac0efcc", sourcePage: "/loan/d57d3370-d240-445e-871b-d3bbfac0efcc",
     contactInfo: null, applyMethod: "현재 취급 여부는 1397에 문의하세요.",
     guide: null, reviewCheckedAt: null, reviewReviewedAt: null };
-
   it.each([null, "https://www.kinfa.or.kr/apply/123"])("과거 상품은 신청 없이 이전 주소로 열람한다 %s", applyUrl => {
     const html = renderToStaticMarkup(<ApplyActionDetail {...loan} title="[과거 상품] 미소금융 취업성공대출"
       applyUrl={applyUrl} />);
@@ -72,7 +83,6 @@ describe("ApplyActionDetail", () => {
       closed: loan.isClosed, deadline: loan.applyEnd, path: loan.sourcePage,
     });
   });
-
   it.each([
     ["https://www.ttg.co.kr", "기관 홈페이지 보기"],
     ["https://www.gjsinbo.or.kr/", "기관 홈페이지 보기"],
@@ -85,13 +95,11 @@ describe("ApplyActionDetail", () => {
     expect(summary).toContain(`href="${sourceUrl}"`);
     expect(summary).toContain(`>${label}</a>`);
   });
-
   it("같은 기관의 일반 상품에는 신청 안내를 유지한다", () => {
     const html = renderToStaticMarkup(<ApplyActionDetail {...loan} title="미소금융 운영자금" />);
     expect(html).toContain("data-alarm-intent");
     expect(html).toContain("신청 방법 알림톡 받기");
   });
-
   it.each([
     ["loan", "2026-12-18", false, "2026-12-18"],
     ["welfare", "2026-12-31", false, "2026-12-31"],
@@ -110,7 +118,6 @@ describe("ApplyActionDetail", () => {
       deadline: expected, closed: isClosed, documents: [],
     });
   });
-
   it("방문 카드에 전화와 알림톡, 접힌 원문을 렌더한다", () => {
     const html = renderToStaticMarkup(
       <ApplyActionDetail
@@ -123,7 +130,6 @@ describe("ApplyActionDetail", () => {
         reviewReviewedAt={null}
       />,
     );
-
     expect(html).toContain("한 줄 요약");
     expect(html).toContain('href="https://www.incheon.go.kr/notice/123"');
     expect(html).not.toContain("준비 서류 체크리스트");
@@ -142,7 +148,6 @@ describe("ApplyActionDetail", () => {
     expect(html).not.toContain("검수 중");
     expect(html).not.toContain("신청 기간 확인 필요");
   });
-
   it("로그인 상태에서는 조건에 맞는 지원 개수를 보여 준다", () => {
     const html = renderToStaticMarkup(
       <DetailSignupCardView audience="self" viewer={{ loggedIn: true, matchCount: 12 }} />,
@@ -150,7 +155,6 @@ describe("ApplyActionDetail", () => {
     expect(html).toContain("내 조건에 맞는 지원 12개");
     expect(html).not.toContain("부모님");
   });
-
   it("조건이 없는 로그인 사용자는 개수를 만들지 않는다", () => {
     const html = renderToStaticMarkup(
       <DetailSignupCardView audience="parent" viewer={{ loggedIn: true, matchCount: null }} />,
@@ -160,7 +164,6 @@ describe("ApplyActionDetail", () => {
     expect(html).toContain("지역·나이를 고르면 개수를 보여드려요.");
   });
 });
-
 describe("좁은 상세 화면의 하단 동작", () => {
   it("하단 높이를 본문에 확보하고 떠날 때 여백을 복원한다", () => {
     const previous = document.body.style.paddingBottom;
@@ -187,7 +190,6 @@ describe("좁은 상세 화면의 하단 동작", () => {
     expect(html.match(/min-h-13/g)).toHaveLength(2);
     expect(html.match(/text-base/g)).toHaveLength(2);
   });
-
   it("찜하기와 공유하기는 글자 크기와 최소 높이가 같다", () => {
     const html = renderToStaticMarkup(<><BookmarkButton programType="loan" programId="demo" /><ShareButton /></>);
     expect(html).toContain('aria-pressed="false"');
