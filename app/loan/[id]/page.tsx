@@ -1,3 +1,4 @@
+import { LoanSourceReference } from "@/components/policy/loan-source-reference";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notFound } from "next/navigation";
@@ -199,6 +200,9 @@ export default async function LoanDetailPage({ params }: Props) {
           programTable="loan_programs"
           sourcePage={`/loan/${program.id}`}
         />
+
+        <LoanSourceReference sourceCode={program.source_code} sourceId={program.source_id}
+          title={program.title} agency={program.source} />
 
         <Detail closesAt={closesAt ?? 0}
           kind="loan"
