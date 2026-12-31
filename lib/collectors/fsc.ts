@@ -79,6 +79,11 @@ export function guaranteeLimit(text: string, id?: string) {
   return text;
 }
 
+// 경남신용보증재단의 팩스가 문의처로 들어온 경우에만 대표전화로 표시한다.
+export function financeContact(agency: string, contact: string) {
+  return agency === "경남신용보증재단" && contact === "055-715-5130" ? "1644-2900" : contact;
+}
+
 function productId(it: FscItem) {
   const agency = original(it.ofrInstNm) || original(it.hdlInst) || "금융위원회";
   return original(it.snq) || (agency + "-" + original(it.finPrdNm)).slice(0, 120);
@@ -129,7 +134,7 @@ const collector: Collector = {
       const repay = clean(it.rdptMthd);
       const maxTerm = clean(it.maxTotLnTrm);
       const site = original(it.rltSite);
-      const contact = clean(it.cnpl);
+      const contact = financeContact(agency, clean(it.cnpl));
       const deadline = clean(it.mgmDln);
       const area = clean(it.rsdAreaPamtEqltIstm);
       // 본문 빌드
