@@ -6,6 +6,7 @@ import { PolicyGuideBox } from "@/components/policy/PolicyGuideBox";
 import { AdminReviewStatus } from "@/components/policy/admin-review-status";
 import { ApplyAlimtalkIntent } from "@/components/policy/apply-alimtalk-intent";
 import { ApplySummary } from "@/components/policy/apply-summary";
+import { DaeguBranchContact } from "@/components/policy/daegu-branch-contact";
 import { ApplyBottomBar } from "@/components/policy/apply-bottom-bar";
 import { CollapsedOriginal } from "@/components/policy/collapsed-original";
 import { DetailSignupCard, DetailSignupCardView } from "@/components/policy/detail-signup-card";
@@ -169,6 +170,11 @@ export function ApplyActionDetail(props: Props) {
   // 과거 상품은 공유 주소와 기존 알림 정보를 유지하고 신청 동작만 차단합니다.
   const archived = props.kind === "loan" && props.title.startsWith("[과거 상품]");
   const consultation = props.kind === "loan" ? loanConsultation(props) : null;
+  // 이 상품의 현재 주소와 예전 공유 주소에서만 관할 지점을 안내한다.
+  const daeguId = "e103bcc9-9731-470a-af43-bc8282646fca";
+  const showDaegu = props.kind === "loan" && !props.isClosed && props.source === "대구신용보증재단" &&
+    (props.programId === daeguId || props.programId === "754656cd-a034-4016-a830-6719cdd86f75") &&
+    props.sourceUrl === "https://www.keepioo.com/loan/" + daeguId + "/source";
   const model = buildApplyActionModel(archived ? { ...props, applyUrl: null, isClosed: true } : props);
   if (archived) model.summary.when = { text: "과거 상품 · 현재 신청 안내 없음", urgent: false };
   const programTable = props.kind === "welfare" ? "welfare_programs" : "loan_programs";
@@ -242,6 +248,7 @@ export function ApplyActionDetail(props: Props) {
           programTable={programTable}
           sourcePage={props.sourcePage}
         />}
+        {showDaegu && <DaeguBranchContact key={props.programId} programId={props.programId} sourcePage={props.sourcePage} />}
       </VisitInfoTracker>}
 
       <section className="mb-3 rounded-2xl border border-grey-200 bg-white p-5">
