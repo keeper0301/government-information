@@ -86,7 +86,15 @@ export const EDITORIAL_NEWS_IMAGES: Record<string, EditorialNewsPhoto> = {
   'policy-brief-148973216': NEWS_TOPIC_PHOTOS.education,
   'policy-brief-148973020': NEWS_TOPIC_PHOTOS.gyeongju,
 };
-export const EDITORIAL_PHOTO_URLS = [market.url, city.url, calculator.url, jobSearch.url, bloodPressure.url, handDynamometer.url,
+const gpuServer: EditorialNewsPhoto = {
+  url: '/images/news/gpu-server.webp', width: 1200, height: 800,
+  alt: '인공지능 연산용 서버와 저장장치가 설치된 모습 · 2018년 자료사진',
+  caption: '인공지능 연산용 서버 · 2018년 자료사진 · 실제 정부 배분 장비가 아닙니다 · 크기·형식 변경',
+  author: 'Qdrddr', sourceUrl: 'https://commons.wikimedia.org/wiki/File:NetApp_ONTAP_AI.jpg',
+  licenseName: '저작자 표시·동일조건 변경 허락 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko',
+};
+export const EDITORIAL_PHOTO_URLS = [gpuServer.url, market.url, city.url, calculator.url, jobSearch.url, bloodPressure.url, handDynamometer.url,
   ...Array.from(decemberPhotos.values(), entry => entry.photo.url),
   ...Object.values(extraPhotos).map(photo => photo.url),
   ...Object.values(NEWS_ADDITIONAL_PHOTOS).map(photo => photo.url),
@@ -98,6 +106,10 @@ export function getEditorialNewsPhoto(article: Pick<EditorialNews, "slug" | "tit
   if (EDITORIAL_NEWS_IMAGES[article.slug]) return EDITORIAL_NEWS_IMAGES[article.slug];
   // 이번에 확인·승인한 지정 사진 외에는 기존 공식 사진 전용 조건을 지킵니다.
   if (article.photoPolicy === 'official-only') return null;
+  if (article.slug === 'policy-brief-148979053') {
+    return /GPU|그래픽\s*처리\s*장치/iu.test(article.title) && /배분|공급|지원|할당|배정/u.test(article.title)
+      ? gpuServer : null;
+  }
   // 전국 공통 상한을 설명하는 기사입니다. 제목이 다른 주제로 바뀌면 일반 사진도 붙이지 않습니다.
   if (article.slug === 'policy-brief-148978745') {
     if (!/대학/u.test(article.title) || !/등록금/u.test(article.title)
