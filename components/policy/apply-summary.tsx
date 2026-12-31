@@ -1,7 +1,7 @@
 import { ApplicationDocumentChecklist } from "@/components/policy/application-document-checklist";
 import { ApplyClickTracker } from "@/components/analytics/apply-click-tracker";
 import { isDeepLink, sanitizeApplyUrl } from "@/lib/utils/apply-url";
-import type { ApplyActionModel } from "@/lib/policy/apply-action-model";
+import { isLoanExcerpt, type ApplyActionModel } from "@/lib/policy/apply-action-model";
 
 type Props = {
   model: ApplyActionModel;
@@ -15,6 +15,7 @@ type Props = {
 // 첫 화면에 방문 경로 표시만 붙은 경우에도 개별 공고라고 안내하지 않는다.
 function sourceLabel(source: string) {
   const url = new URL(source);
+  if (isLoanExcerpt(url)) return "금융위 자료 보기";
   if (url.pathname === "/" && !url.hash &&
       Array.from(url.searchParams.keys()).every(key => key.startsWith("utm_"))) {
     return "기관 홈페이지 보기";

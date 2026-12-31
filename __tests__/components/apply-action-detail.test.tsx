@@ -114,6 +114,17 @@ describe("ApplyActionDetail", () => {
       closed: loan.isClosed, deadline: loan.applyEnd, path: loan.sourcePage,
     });
   });
+  it("예전 상품 주소에서도 요약과 하단에 금융위 발췌 자료임을 표시한다", () => {
+    const sourceUrl = "https://www.keepioo.com/loan/798807f9-53b7-4852-ad64-a951399740ea/source";
+    const html = renderToStaticMarkup(<ApplyActionDetail {...loan} sourceUrl={sourceUrl} applyMethod={null} />);
+    const summary = html.split('id="apply-summary-title"')[1].split("</section>")[0];
+    const bottom = html.slice(html.lastIndexOf("fixed inset-x-0 bottom-0"));
+    for (const part of [summary, bottom]) {
+      expect(part).toContain(`href="${sourceUrl}"`);
+      expect(part).toContain(">금융위 자료 보기</a>");
+    }
+    expect(html).not.toContain("공식 공고 보기");
+  });
   it.each([
     ["https://www.ttg.co.kr", "기관 홈페이지 보기"],
     ["https://www.gjsinbo.or.kr/", "기관 홈페이지 보기"],

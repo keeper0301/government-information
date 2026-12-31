@@ -49,7 +49,13 @@ export type ApplyPhone = {
 export type ApplyPrimary =
   | { type: "apply"; href: string; label: "공식 사이트에서 신청하기" }
   | { type: "alimtalk"; label: "신청 방법 알림톡 받기" }
-  | { type: "source"; href: string; label: "공식 공고 보기" };
+  | { type: "source"; href: string; label: "공식 공고 보기" | "금융위 자료 보기" };
+
+// 예전 상품 주소에서도 대표 상품의 발췌 화면으로 연결되므로 목적지 주소를 확인한다.
+export function isLoanExcerpt(url: URL) {
+  return url.origin === "https://www.keepioo.com" &&
+    /^\/loan\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/source\/?$/.test(url.pathname);
+}
 
 export type ApplySecondary =
   | { type: "phone"; tel: string; label: "전화 문의"; display: string }
@@ -357,13 +363,13 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   );
   const audience = resolveAudience([input.target, input.title, input.eligibility].filter(Boolean).join(" "));
 
+  const sourceHref = sourceUrl || applyUrl;
   const primary: ApplyPrimary = !input.isClosed && route === "online" && applyUrl
     ? { type: "apply", href: applyUrl, label: "공식 사이트에서 신청하기" }
-    : (input.isClosed || route === "notice") && (sourceUrl || applyUrl)
-      ? { type: "source", href: (sourceUrl || applyUrl) as string, label: "공식 공고 보기" }
+    : (input.isClosed || route === "notice") && sourceHref
+      ? { type: "source", href: sourceHref, label: isLoanExcerpt(new URL(sourceHref)) ? "금융위 자료 보기" : "공식 공고 보기" }
       : { type: "alimtalk", label: "신청 방법 알림톡 받기" };
 
-  const sourceHref = sourceUrl || applyUrl;
   let secondary: ApplySecondary | null = null;
   if (phone) {
     secondary = { type: "phone", tel: phone.tel, label: "전화 문의", display: `${phone.label} ${phone.display}`.trim() };
