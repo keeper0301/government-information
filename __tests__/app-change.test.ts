@@ -338,3 +338,39 @@ it.each([
       expect((await read({...main,...change})).amount).not.toBe(before.amount);
   }
 });
+
+it.each([
+  ["288","강원신용보증재단","[과거 상품] 2025 강원특별자치도 소상공인 경영안정자금 협약보증(상반기) (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=121&board_name=product_end&page=1","5000만원","2%","5000만원","은행 약정금리 (2년간 이자 2% 지원)"],
+  ["289","강원신용보증재단","[과거 상품] 2025 원주시 출연 소상공인 협약보증 (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=130&board_name=product_end&page=1","5000만원","3%","5000만원","은행 약정금리 (3년간 이자 3% 지원)"],
+  ["293","강원신용보증재단","[과거 상품] 2025 강원특별자치도 소상공인 경영안정자금 협약보증(하반기) (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=120&board_name=product_end&page=1","5000만원","2%","5000만원","은행 약정금리 (2년간 이자 2% 지원)"],
+  ["294","강원신용보증재단","[과거 상품] 2025 정선군 출연 소상공인 협약보증 (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=119&board_name=product_end&page=1","5000만원","3%","5000만원","은행 약정금리 (5년간 이자 3% 지원)"],
+  ["210","강원신용보증재단","청년창업자금 무이자 대출지원","https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000121832","5000만원","은행별 상이 (변동금리)","1억원","은행별 상이 (변동금리)"],
+  ["183","전북신용보증재단","전북 기술창업 활성화 특례보증 (전북신용보증재단)","https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000101229","9000만원","~2.68% (변동금리)","청년 최대 4,500만원 · 일반기술 최대 9,000만원","은행 약정금리 (2024년 공고 기준 8년간 이자 2.8% 지원)"],
+  ["244","전북신용보증재단","고창군 희망더드림 특례보증 (전북신용보증재단)","https://www.jbcredit.or.kr/site/menu/MENU_000000000000040/board/view/NTT_005309","5000만원","2.1% (변동금리)","5000만원","연 약 1.84% 이내 (2026.2.3. 기준)"],
+  ["245","전북신용보증재단","완주군 희망더드림 특례보증 (전북신용보증재단)","https://www.jbcredit.or.kr/site/menu/MENU_000000000000040/board/view/NTT_005345","5000만원","1.66% (변동금리)","5000만원","연 1.88% (2026.2.20. 기준)"],
+  ["269","소상공인시장진흥공단","재도전특별자금 (소상공인시장진흥공단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310&parentSeq=1072683","7000만원","5.11% (변동금리)","일반 7천만원 · 희망 1억원 · 도약 2억원 이내","정책자금 기준금리 + 일반 1.6·희망 0.6·도약 0.4%p (변동금리)"],
+  ["271","소상공인시장진흥공단","민간투자연계형매칭융자 (소상공인시장진흥공단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310&parentSeq=1072683","50000만원","3.91% (변동금리)","연간 민간투자금의 5배와 5억원 중 낮은 금액","정책자금 기준금리 + 0.4%p (변동금리)"],
+  ["50","서민금융진흥원","햇살론유스 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanYoos.do","1200만원","3.5% (고정금리)","1200만원","연 4% (사회적 배려 대상자 지원 후 연 1.9%, 보증료 별도)"],
+  ["286","서민금융진흥원","햇살론119 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanEmergency.do","2000만원","은행별 상이(6~7%)","3000만원","연 6% 이내 (은행별 상이, 보증료 연 0.5% 별도)"],
+])("금융상품 %s는 확인한 교정만 주소별 알림을 유지한다",async (source_id,source,title,source_url,limit,rate,correctLimit,correctRate)=>{
+  const reverse = source_id === "210";
+  const main = {source_id,source,title,source_url,source_code:reverse?"kinfa":"fsc",
+    loan_amount:correctLimit,interest_rate:correctRate};
+  for (const alias of [false,true]) {
+    const read = async (row: typeof main) => {
+      if (alias) result.mockResolvedValueOnce({data:{...row,source_code:reverse?"fsc":"kinfa",
+        title:reverse?row.title+" ("+source+")":row.title.replace(" ("+source+")",""),
+        duplicate_of_id:"9ea7f695-b264-44d3-826f-3e613be3b690",
+        loan_amount:row.loan_amount.replace(/^최대 /,"").replace(/^(\d+만원)$/,reverse?"$1":"최대 $1")}});
+      result.mockResolvedValueOnce({data:row});
+      const response = await request("loan",reverse&&alias?"2ce15e43-ab55-49df-a733-745977cb629e":undefined);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const before = await read({...main,loan_amount:(reverse?"최대 ":"")+limit,interest_rate:rate});
+    const fixed = {...main,loan_amount:reverse?"최대 "+correctLimit:correctLimit};
+    expect(await read(fixed)).toEqual(before);
+    for (const change of [{interest_rate:"연 7%"},{loan_amount:"6000만원"},{source_url:source_url+"1"},{title:"다른 상품"+(reverse?"":" ("+source+")")}])
+      expect((await read({...fixed,...change})).amount).not.toBe(before.amount);
+  }
+});
