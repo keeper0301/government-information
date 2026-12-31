@@ -16,6 +16,7 @@ import type {
   BusinessType,
 } from '@/lib/profile-options';
 import { LOAN_EXCLUDED_FILTER } from '@/lib/listing-sources';
+import { applicationCloseTime, applicationStatus } from '@/lib/policy/application-deadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,22 +33,25 @@ export default async function LoanDraftPage({ params }: Props) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/loan/${id}/draft`);
 
+  // 저장된 초안 주소로 들어와도 종료된 상품이면 결제 안내 전에 상세 화면으로 돌려보냅니다.
+  const { data: program } = await supabase.from('loan_programs')
+    .select('id, title, description, eligibility, apply_method, apply_url, category, source, benefit_tags, source_code, source_id, source_url, apply_end')
+    .not('source_code', 'in', LOAN_EXCLUDED_FILTER)
+    .not('is_hidden', 'is', true)
+    .eq('id', id)
+    .single();
+  if (!program) notFound();
+  const endedNotice = (program.source_code === 'kinfa' || program.source_code === 'fsc')
+    && program.source_id === '303' && program.source === '경남신용보증재단'
+    && program.source_url === 'https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103';
+  const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
+  if (endedNotice || program.title.startsWith('[과거 상품]') || applicationStatus(program.apply_end, closesAt).isClosed) {
+    redirect(`/loan/${program.id}`);
+  }
+
   const tier = await requireTier(user.id, 'pro');
   if (!tier) redirect(`/pricing?gate=pro&from=draft`);
-
-  const [
-    { data: program },
-    { data: profile },
-    { data: business },
-  ] = await Promise.all([
-    supabase
-      .from('loan_programs')
-      .select(
-        'id, title, description, eligibility, apply_method, apply_url, category, source, benefit_tags',
-      )
-      .not('source_code', 'in', LOAN_EXCLUDED_FILTER)
-      .eq('id', id)
-      .single(),
+  const [{ data: profile }, { data: business }] = await Promise.all([
     supabase
       .from('user_profiles')
       .select('age_group, region, district, occupation, income_level, household_types')
@@ -61,8 +65,6 @@ export default async function LoanDraftPage({ params }: Props) {
       .eq('user_id', user.id)
       .maybeSingle(),
   ]);
-
-  if (!program) notFound();
 
   const businessProfile: BusinessProfile | null = business
     ? {
