@@ -55,6 +55,35 @@ const northLimit = "일반 최대 2,000만원 · 영세관광사업자·재창�
 
 // 이미 저장한 알림 비교값을 유지하도록 확인된 표기만 과거 문자열로 환산합니다.
 // 숫자·상품번호·기관이 다르면 새 값을 그대로 비교합니다. 화면 원문은 변경하지 않습니다.
+// 원문과 교정한 두 값이 모두 일치할 때만 이전 주소별 알림 기준을 복원한다.
+// 상품번호, 기관, 대표 제목, 원문, 이전 한도·금리, 교정 한도·금리 순서다.
+const reviewedLoans = [
+  ["288","강원신용보증재단","[과거 상품] 2025 강원특별자치도 소상공인 경영안정자금 협약보증(상반기) (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=121&board_name=product_end&page=1","5000만원","2%","5000만원","은행 약정금리 (2년간 이자 2% 지원)"],
+  ["289","강원신용보증재단","[과거 상품] 2025 원주시 출연 소상공인 협약보증 (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=130&board_name=product_end&page=1","5000만원","3%","5000만원","은행 약정금리 (3년간 이자 3% 지원)"],
+  ["293","강원신용보증재단","[과거 상품] 2025 강원특별자치도 소상공인 경영안정자금 협약보증(하반기) (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=120&board_name=product_end&page=1","5000만원","2%","5000만원","은행 약정금리 (2년간 이자 2% 지원)"],
+  ["294","강원신용보증재단","[과거 상품] 2025 정선군 출연 소상공인 협약보증 (강원신용보증재단)","https://www.gwsinbo.or.kr/board/board_view.php?view_id=119&board_name=product_end&page=1","5000만원","3%","5000만원","은행 약정금리 (5년간 이자 3% 지원)"],
+  ["210","강원신용보증재단","청년창업자금 무이자 대출지원","https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000121832","5000만원","은행별 상이 (변동금리)","1억원","은행별 상이 (변동금리)"],
+  ["183","전북신용보증재단","전북 기술창업 활성화 특례보증 (전북신용보증재단)","https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000101229","9000만원","~2.68% (변동금리)","청년 최대 4,500만원 · 일반기술 최대 9,000만원","은행 약정금리 (2024년 공고 기준 8년간 이자 2.8% 지원)"],
+  ["244","전북신용보증재단","고창군 희망더드림 특례보증 (전북신용보증재단)","https://www.jbcredit.or.kr/site/menu/MENU_000000000000040/board/view/NTT_005309","5000만원","2.1% (변동금리)","5000만원","연 약 1.84% 이내 (2026.2.3. 기준)"],
+  ["245","전북신용보증재단","완주군 희망더드림 특례보증 (전북신용보증재단)","https://www.jbcredit.or.kr/site/menu/MENU_000000000000040/board/view/NTT_005345","5000만원","1.66% (변동금리)","5000만원","연 1.88% (2026.2.20. 기준)"],
+  ["269","소상공인시장진흥공단","재도전특별자금 (소상공인시장진흥공단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310&parentSeq=1072683","7000만원","5.11% (변동금리)","일반 7천만원 · 희망 1억원 · 도약 2억원 이내","정책자금 기준금리 + 일반 1.6·희망 0.6·도약 0.4%p (변동금리)"],
+  ["271","소상공인시장진흥공단","민간투자연계형매칭융자 (소상공인시장진흥공단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310&parentSeq=1072683","50000만원","3.91% (변동금리)","연간 민간투자금의 5배와 5억원 중 낮은 금액","정책자금 기준금리 + 0.4%p (변동금리)"],
+  ["50","서민금융진흥원","햇살론유스 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanYoos.do","1200만원","3.5% (고정금리)","1200만원","연 4% (사회적 배려 대상자 지원 후 연 1.9%, 보증료 별도)"],
+  ["286","서민금융진흥원","햇살론119 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanEmergency.do","2000만원","은행별 상이(6~7%)","3000만원","연 6% 이내 (은행별 상이, 보증료 연 0.5% 별도)"],
+] as const;
+
+function reviewedLoanStamp(row: Row, originalSource: string | null) {
+  // 청년창업자금은 서민금융진흥원이 대표이고 나머지는 금융위원회가 대표다.
+  if (row.source_code !== (row.source_id === "210" ? "kinfa" : "fsc")) return null;
+  const rule = reviewedLoans.find(([id,source,title,url,,,limit,rate]) =>
+    row.source_id === id && row.source === source && row.title === title && row.source_url === url &&
+    row.interest_rate === rate && (id === "210" ? row.loan_amount === "최대 " + limit : row.loan_amount === limit ||
+      (originalSource === "kinfa" && /^\d+만원$/.test(limit) && row.loan_amount === "최대 " + limit)));
+  if (!rule) return null;
+  const [,,,,oldLimit,oldRate] = rule;
+  return stamp((originalSource === "kinfa" ? "최대 " : "") + oldLimit, oldRate);
+}
+
 function loanStamp(row: Row, previousAddress: boolean) {
   let amount = row.loan_amount, rate = rateForComparison(row);
   // 두 상품의 공시일·금리·한도와 원문까지 모두 맞을 때만 교정 전 주소별 비교값을 쓴다.
@@ -191,6 +220,7 @@ export async function GET(request: Request) {
       return data as unknown as Record<string, string | null> | null;
     }
     let row = await read(match[2]);
+    const originalSource = row?.source_code ?? null;
     const previousAddress = row?.source_code === "kinfa" && !!row.duplicate_of_id;
     let quarterly = row && !loan ? quarterlyPeriods(match[2].toLowerCase(), row) : null;
     // 비공개·연쇄 연결은 거절하고 전달받은 주소의 기관과 번호를 검증한다.
@@ -233,7 +263,7 @@ export async function GET(request: Request) {
       ...(!closed && quarterly ? { quarterly } : {}),
       ...(closed ? { closed: true } : {}),
       schedule: closed ? stamp("조기 마감") : stamp(dates.apply_start, dates.apply_end),
-      amount: loan ? loanStamp(row, previousAddress) : stamp(row.benefits),
+      amount: loan ? reviewedLoanStamp(row, originalSource) ?? loanStamp(row, previousAddress) : stamp(row.benefits),
       conditions: stamp(row.target, row.eligibility, row.selection_criteria, row.required_documents),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch { return new Response(null, { status: 503 }); }
