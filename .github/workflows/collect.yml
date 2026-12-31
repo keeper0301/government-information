@@ -64,6 +64,27 @@ jobs:
               -H "Authorization: Bearer ${CRON_SECRET}" \
               "https://www.keepioo.com/api/collect?source=$source_name")
             echo "== 요청 $attempt · HTTP $http_status =="
+            # 첫 쪽에서 제공기관이 시간 초과를 알리고 처리 건수가 모두 0일 때만 재조회한다.
+            if [ "$source_name" = "kinfa" ]; then
+              if [ "$attempt" -eq 1 ] && [ "$http_status" = 422 ] && node - <<'RETRY'
+          try {
+            const result = JSON.parse(require("fs").readFileSync("/tmp/response.json", "utf8"));
+            const row = result.sources?.kinfa;
+            const retry = row?.sourceCode === "kinfa" && result.total === 0 &&
+              row.collected === 0 && row.skipped === 0 && row.errors === 0 &&
+              row.error === "공공데이터 응답 오류 504 (1쪽, 포털 코드 05)";
+            process.exitCode = retry ? 0 : 1;
+          } catch {
+            process.exitCode = 1;
+          }
+          RETRY
+              then
+                echo "서민금융 첫 쪽 시간 초과로 60초 뒤 한 번만 다시 확인합니다."
+                sleep 60
+                continue
+              fi
+              break
+            fi
             if [ "$source_name" != "local-welfare" ] && [ "$attempt" -eq 1 ] && [[ "$http_status" =~ ^50[234]$ ]]; then
               sleep 20
               continue
