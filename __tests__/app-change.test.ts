@@ -203,6 +203,26 @@ it.each([
 });
 
 it.each([
+  ["330","청년 미래이음 대출","youngFutureLinkLoan","최대 500만원","4.5% (4.5)"],
+  ["331","금융취약계층 생계자금","financialGroupAid","최대 500만원","4.5%"],
+  ["332","미소금융 운영자금_청년","smileFinanceFunds","최대 3000만원","4.5% (4.5)"],
+  ["333","미소금융 운영자금_프리랜서","smileFinanceFunds","최대 1000만원","4.5%"],
+])("미소금융 %s의 금리 상한 표기 교정만 기존 알림으로 비교한다",async (source_id,title,page,loan_amount,old)=>{
+  const source_url = "https://www.kinfa.or.kr/financialProduct/" + page + ".do";
+  const row = {source_id,title,source_url,loan_amount,source_code:"kinfa",source:"서민금융진흥원",interest_rate:"연 4.5% 이내"};
+  async function read(change: Partial<typeof row>) {
+    result.mockResolvedValueOnce({data:{...row,...change}});
+    const response = await request("loan");
+    expect(response.status).toBe(200);
+    return (await response.json()).amount;
+  }
+  const before = await read({interest_rate:old});
+  expect(await read({})).toBe(before);
+  for (const change of [{source_id:"999"},{source_code:"fsc"},{title:"다른 상품"},{source:"다른 기관"},
+    {source_url:source_url+"1"},{interest_rate:"연 4.6% 이내"},{loan_amount:"최대 5100만원"}])
+    expect(await read(change)).not.toBe(before);
+});
+it.each([
   ["270","kinfa","혁신성장촉진자금","소상공인시장진흥공단",
     "https://mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310","3.91% (변동금리)","정책자금 기준금리 + 0.4%p (변동금리)"],
   ["270","fsc","혁신성장촉진자금 (소상공인시장진흥공단)","소상공인시장진흥공단",

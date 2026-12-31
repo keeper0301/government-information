@@ -16,6 +16,17 @@ function stamp(...values: unknown[]) {
 function rateForComparison(row: Row) {
   const rate = row.interest_rate;
   if (row.source_code !== "kinfa" && row.source_code !== "fsc") return rate;
+  // 미소금융 네 상품의 상한 표기 정정만 이전 금리로 비교합니다.
+  if (row.source_code === "kinfa" && row.source === "서민금융진흥원" && rate === "연 4.5% 이내") {
+    const product = [
+      ["330", "청년 미래이음 대출", "youngFutureLinkLoan", "최대 500만원", "4.5% (4.5)"],
+      ["331", "금융취약계층 생계자금", "financialGroupAid", "최대 500만원", "4.5%"],
+      ["332", "미소금융 운영자금_청년", "smileFinanceFunds", "최대 3000만원", "4.5% (4.5)"],
+      ["333", "미소금융 운영자금_프리랜서", "smileFinanceFunds", "최대 1000만원", "4.5%"],
+    ].find(([id, name, page, limit]) => row.source_id === id && row.title === name &&
+      row.source_url === "https://www.kinfa.or.kr/financialProduct/" + page + ".do" && row.loan_amount === limit);
+    if (product) return product[4];
+  }
   // 금융위 대표 상품의 제목에는 기관명이 붙습니다.
   const title = (name: string) => row.source_code === "fsc" ? name + " (" + row.source + ")" : name;
   if (row.source_id === "270" && row.source === "소상공인시장진흥공단" && row.title === title("혁신성장촉진자금")

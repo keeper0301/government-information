@@ -6,6 +6,7 @@ import { ShareButton } from "@/components/share-button";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({
+  redirect: (path: string) => { throw new Error("이동 " + path); },
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/welfare/demo",
   useRouter: () => ({ replace: () => undefined }),
@@ -33,6 +34,33 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () =>
 } }) }));
 vi.mock("@/lib/programs", () => ({ getRelatedPrograms: async () => [] }));
 import LoanPage from "@/app/loan/[id]/page";
+import LoanDraftPage from "@/app/loan/[id]/draft/page";
+import { generateApplicationDraft } from "@/lib/application-draft";
+vi.mock("@/lib/subscription", () => ({ requireTier: async () => true }));
+vi.mock("@/lib/application-draft", () => ({ generateApplicationDraft: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
+  auth: { getUser: async () => ({ data: { user: { id: "tester" } } }) },
+  from: () => {
+    const query = { select: () => query, not: () => query, eq: () => query, single, maybeSingle: async () => ({ data: null }) };
+    return query;
+  },
+}) }));
+const params = Promise.resolve({ id: row.id });
+it.each([row, { ...row, source_id: "106", title: "[과거 상품] 연금대출" },
+  { ...row, source_id: "1", apply_end: "2020-01-01" }])("$title 종료 후 저장·공유만 유지한다", async data => {
+  single.mockResolvedValueOnce({ data });
+  const html = renderToStaticMarkup(await LoanPage({ params }));
+  expect(html).toContain("공유하기");
+  expect(html).toContain("찜하기");
+  expect(html).not.toContain("신청서 초안");
+});
+it.each([row, { ...row, source_id: "106", title: "[과거 상품] 연금대출" },
+  { ...row, source_id: "1", apply_end: "2020-01-01" }])("$title 종료 후 직접 주소로도 초안을 만들지 않는다", async data => {
+  single.mockResolvedValueOnce({ data });
+  vi.mocked(generateApplicationDraft).mockClear();
+  await expect(LoanDraftPage({ params })).rejects.toThrow("이동 /loan/demo");
+  expect(generateApplicationDraft).not.toHaveBeenCalled();
+});
 it.each(["kinfa", "fsc"])("창원시 종료 공고의 %s 주소에서 신청만 차단한다", async code => {
   const title = code === "fsc" ? row.title + " (경남신용보증재단)" : row.title;
   single.mockResolvedValueOnce({ data: { ...row, source_code: code, title } });
@@ -46,6 +74,9 @@ it.each(["kinfa", "fsc"])("창원시 종료 공고의 %s 주소에서 신청만 
   expect(JSON.parse((facts ?? "").replaceAll("&quot;", '"'))).toMatchObject({ path: "/loan/demo", closed: false, deadline: null });
 });
 it("같은 사업의 새 공고는 차단하지 않는다", async () => {
+  single.mockResolvedValueOnce({ data: { ...row, source_url: row.source_url + "1" } });
+  await LoanDraftPage({ params });
+  expect(generateApplicationDraft).toHaveBeenCalled();
   single.mockResolvedValueOnce({ data: { ...row, source_url: row.source_url + "1" } });
   expect(renderToStaticMarkup(await LoanPage({ params: Promise.resolve({ id: row.id }) }))).toContain("신청서 초안");
 });

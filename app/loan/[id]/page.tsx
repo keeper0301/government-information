@@ -259,7 +259,7 @@ export default async function LoanDetailPage({ params }: Props) {
           <ShareButton />
           <BookmarkButton programType="loan" programId={program.id}
             reminderDate={isClosed || dday == null ? null : program.apply_end} />
-          {!endedNotice && <Link
+          {!endedNotice && !isClosed && !program.title.startsWith("[과거 상품]") && <Link
             href={`/loan/${program.id}/draft`}
             className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-blue-50 px-5 text-[15px] font-semibold text-blue-700 no-underline"
           >
