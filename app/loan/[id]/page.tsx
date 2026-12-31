@@ -1,3 +1,4 @@
+import { appDocuments } from "@/lib/app-documents";
 import { LoanSourceReference } from "@/components/policy/loan-source-reference";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -122,6 +123,10 @@ export default async function LoanDetailPage({ params }: Props) {
   // 2026-06-13 정적 ISR 전환(welfare 상세 동일) — 조회수·북마크·프로필·관리자 판정은 쿠키를
   // 읽어 페이지를 동적으로 만들므로 클라이언트로 이전: view_count→ProgramViewTracker→track route,
   // 북마크·로그인→BookmarkButton self-fetch, 관리자 배지→AdminAutoConfirmBadge. 관련정책 비개인화.
+  // 사업 전체가 아니라 기업마당에서 조기 종료한 2025년 공고 두 주소만 구분합니다.
+  const endedNotice = (program.source_code === "kinfa" || program.source_code === "fsc")
+    && program.source_id === "303" && program.source === "경남신용보증재단"
+    && program.source_url === "https://www.bizinfo.go.kr/see/seeh/selectSmesPblancView.do?pblancId=PBLN_000000000110103";
   const closesAt = applicationCloseTime(program.apply_end, program.apply_method);
   const { dday, isClosed } = applicationStatus(program.apply_end, closesAt);
   const Detail = closesAt === null ? ApplyActionDetail : TimedApplyDetail;
@@ -156,7 +161,7 @@ export default async function LoanDetailPage({ params }: Props) {
     (f) => f.value && !isSubstantiallyDuplicate(f.value, program.description),
   );
   // FAQ 구조화 데이터 — 충실한 핵심정보만 Q&A 로 (AI 검색·네이버 이해 보조, 2026-06-15 CTR).
-  const faqs = buildPolicyFaqs(filledSummary);
+  const faqs = endedNotice ? [] : buildPolicyFaqs(filledSummary);
 
 
   return (
@@ -204,7 +209,21 @@ export default async function LoanDetailPage({ params }: Props) {
         <LoanSourceReference sourceCode={program.source_code} sourceId={program.source_id}
           title={program.title} agency={program.source} />
 
-        <Detail closesAt={closesAt ?? 0}
+        {endedNotice ? <article className="mb-4 rounded-2xl border border-grey-200 bg-white p-5">
+          <span hidden data-keepio-policy-facts={JSON.stringify({
+            path: `/loan/${program.id}`, deadline: null, closed: isClosed,
+            documents: appDocuments(publishedGuide?.sections, program.required_documents),
+          })} />
+          <h1 className="text-2xl font-bold text-grey-900">{program.title}</h1>
+          <h2 className="mt-4 text-lg font-semibold text-grey-900">2025년 공고 접수 종료</h2>
+          <p className="mt-2 leading-relaxed">기업마당에서 이 공고를 조기 종료했습니다. 새 모집 여부는 경남신용보증재단에 확인하세요.</p>
+          <p className="mt-2 leading-relaxed">당시 공고의 연 2.5%는 1년간의 이자 지원율입니다. 대출금리는 취급 금융기관에 확인하세요.</p>
+          <a className="mt-3 inline-flex min-h-12 items-center font-semibold text-blue-700 underline"
+            href={program.source_url} target="_blank" rel="noopener noreferrer">2025년 공식 공고 보기</a>
+          <details className="mt-3"><summary className="cursor-pointer font-semibold">당시 지원 조건 보기</summary>
+            <p className="mt-2 whitespace-pre-line leading-relaxed">{program.description}</p>
+          </details>
+        </article> : <Detail closesAt={closesAt ?? 0}
           kind="loan"
           programId={program.id}
           sourcePage={`/loan/${program.id}`}
@@ -234,18 +253,18 @@ export default async function LoanDetailPage({ params }: Props) {
           guide={publishedGuide}
           reviewCheckedAt={publishedGuide?.source.checkedAt ?? null}
           reviewReviewedAt={publishedGuide?.reviewedAt ?? null}
-        />
+        />}
 
         <div className="mb-8 mt-4 flex flex-wrap items-center gap-3">
           <ShareButton />
           <BookmarkButton programType="loan" programId={program.id}
             reminderDate={isClosed || dday == null ? null : program.apply_end} />
-          <Link
+          {!endedNotice && <Link
             href={`/loan/${program.id}/draft`}
             className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-blue-50 px-5 text-[15px] font-semibold text-blue-700 no-underline"
           >
             Pro 신청서 초안
-          </Link>
+          </Link>}
         </div>
 
         <RelatedPrograms programs={related} />

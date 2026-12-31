@@ -172,8 +172,8 @@ function classifyRoute(input: {
   if (hasApplyLink && !saysVisit) return "online";
   if (saysVisit) return "visit";
   if (input.hasPhone && (saysPhone || !hasApplyLink)) return "phone";
-  if (hasApplyLink) return "online";
-  return "visit";
+  // 신청 경로가 불분명하면 임의로 방문을 권하지 않습니다.
+  return "notice";
 }
 
 function splitMethod(method: string | null): string[] {
@@ -242,7 +242,7 @@ function buildAmount(input: ApplyActionInput): string {
   return head || `금리 ${rate}`;
 }
 
-function buildHow(input: ApplyActionInput, route: ApplyRoute, sourceName: string): string {
+function buildHow(input: ApplyActionInput, route: ApplyRoute): string {
   const method = cleanDescription(input.applyMethod || "")
     .split(/\n+/)
     .map((line) => line.trim())
@@ -251,7 +251,7 @@ function buildHow(input: ApplyActionInput, route: ApplyRoute, sourceName: string
   if (route === "notice") return "공식 공고에서 신청 방법 확인";
   if (route === "online") return "공식 사이트에서 신청";
   if (route === "phone") return "전화 문의";
-  return `가까운 ${sourceName} 방문`;
+  return "담당 기관에 신청 방법 문의";
 }
 
 function buildSteps(input: {
@@ -259,7 +259,6 @@ function buildSteps(input: {
   applyUrl: string | null;
   applyMethod: string | null;
   phone: ApplyPhone | null;
-  sourceName: string;
 }): ApplyStep[] {
   if (input.route === "notice") {
     // 공고 마지막의 접수처와 유의사항까지 전달합니다.
@@ -276,8 +275,6 @@ function buildSteps(input: {
       href: input.phone.tel,
       tel: true,
     });
-  } else if (!methodSteps.some((line) => /방문|센터|창구/.test(line))) {
-    steps.push({ text: `가까운 ${input.sourceName} 방문` });
   }
 
   for (const line of methodSteps) {
@@ -346,8 +343,8 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const who = rice?.who ?? (firstLine(input.eligibility) || firstLine(input.target) || MISSING_WHO);
   const amount = rice?.amount ?? buildAmount(input);
   const when = buildWhen(input);
-  const how = rice?.how ?? buildHow(input, route, sourceName);
-  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod: input.applyMethod, phone, sourceName });
+  const how = rice?.how ?? buildHow(input, route);
+  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod: input.applyMethod, phone });
   const updated = formatDotDate(input.updatedAt);
   const sourceLine = updated
     ? `출처: ${sourceName} · 자료 갱신 ${updated}`

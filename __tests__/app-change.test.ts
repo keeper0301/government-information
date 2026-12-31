@@ -1,6 +1,10 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/app-policy-updates/change/route";
 const result = vi.fn(), select = vi.fn(), visibility = vi.fn(), lookup = vi.fn();
+// 앞선 시험의 조회 기록과 미사용 응답이 다음 시험에 섞이지 않게 합니다.
+beforeEach(() => {
+  for (const mock of [result, select, visibility, lookup]) mock.mockReset();
+});
 vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => ({
   from: () => ({
     select(fields: string) { select(fields); return this; },
@@ -51,7 +55,6 @@ const previousLoan = { source_code:"mss", source_id:null, source_url:mssLink,
 const currentLoan = { source_code:"mss", source_id:mssNumber, source_url:mssLink,
   apply_end:"2026-12-31", loan_amount:"검수한 한도", target:"검수한 대상" };
 it("번호가 비어 있는 중기부 옛 주소는 같은 공식 공고의 최신 변경 정보만 받는다", async () => {
-  visibility.mockClear();
   result.mockResolvedValueOnce({data:previousLoan}).mockResolvedValueOnce({data:currentLoan});
   const response = await request("loan");
   expect(response.status).toBe(200);
