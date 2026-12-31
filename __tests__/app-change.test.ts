@@ -352,10 +352,16 @@ it.each([
   ["271","소상공인시장진흥공단","민간투자연계형매칭융자 (소상공인시장진흥공단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1072683&cbIdx=310&parentSeq=1072683","50000만원","3.91% (변동금리)","연간 민간투자금의 5배와 5억원 중 낮은 금액","정책자금 기준금리 + 0.4%p (변동금리)"],
   ["50","서민금융진흥원","햇살론유스 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanYoos.do","1200만원","3.5% (고정금리)","1200만원","연 4% (사회적 배려 대상자 지원 후 연 1.9%, 보증료 별도)"],
   ["286","서민금융진흥원","햇살론119 (서민금융진흥원)","https://www.kinfa.or.kr/financialProduct/hessalLoanEmergency.do","2000만원","은행별 상이(6~7%)","3000만원","연 6% 이내 (은행별 상이, 보증료 연 0.5% 별도)"],
+  ["32","광주신용보증재단","금융기관 협약보증 (광주신용보증재단)","https://www.keepioo.com/loan/798807f9-53b7-4852-ad64-a951399740ea/source","20000만원","은행별 상이 (변동금리)","광주·신한·하나은행 2억원 이내, 카카오뱅크·국민은행 1억원 이내","은행별 상이 (변동금리)"],
+  ["54","서민금융진흥원","미소금융 창업자금_생계형차량 구입자금 (서민금융진흥원)","https://www.keepioo.com/loan/d6003a1f-c9fb-4afc-bdb9-901b5fde0820/source","2000만원","4.5% (변동금리)","2000만원","연 4.5% 변동 (거치 중 1천만원 이하 2%, 초과 4.5%)"],
+  ["56","서민금융진흥원","미소금융 창업자금_창업초기 시설자금 (서민금융진흥원)","https://www.keepioo.com/loan/12ffad62-9214-4fc7-9376-88e1c674769e/source","2000만원","4.5% (변동금리)","2000만원","연 4.5% 변동 (거치 중 1천만원 이하 2%, 초과 4.5%)"],
+  ["301","부산신용보증재단","코로나피해 소상공인 분할상환 특례보증 (부산신용보증재단)","https://www.mss.go.kr/site/smba/ex/bbs/View.do?bcIdx=1060593&cbIdx=86&parentSeq=1060593","10000만원","1%","10000만원","은행 약정금리에서 1%포인트 감면 (지원 대상)"],
+  ["302","부산신용보증재단","2025년 부산시 임차 소상공인 지원 협약보증 (부산신용보증재단)","https://www.keepioo.com/loan/7f84963f-8e3c-4d64-a21f-3706ca429071/source","15000만원","1%","15000만원","취급은행 확인 (2025년 협약, 실제 적용금리 미확인)"],
+  ["304","부산신용보증재단","햇살론 플러스 (부산신용보증재단)","https://www.keepioo.com/loan/4deb652c-36ee-45a6-849c-e963dfe95b7f/source","3000만원",null,"3000만원","협약 금융기관에 확인 (보증료 0.8% 별도)"],
 ])("금융상품 %s는 확인한 교정만 주소별 알림을 유지한다",async (source_id,source,title,source_url,limit,rate,correctLimit,correctRate)=>{
   const reverse = source_id === "210";
   const main = {source_id,source,title,source_url,source_code:reverse?"kinfa":"fsc",
-    loan_amount:correctLimit,interest_rate:correctRate};
+    loan_amount:correctLimit,interest_rate:correctRate as string | null};
   for (const alias of [false,true]) {
     const read = async (row: typeof main) => {
       if (alias) result.mockResolvedValueOnce({data:{...row,source_code:reverse?"fsc":"kinfa",
