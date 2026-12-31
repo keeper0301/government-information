@@ -3,6 +3,23 @@ import kinfa from "@/lib/collectors/kinfa";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([
+  ["경남신용보증재단", "055-715-5130", "1644-2900"],
+  ["다른 기관", "055-715-5130", "055-715-5130"],
+  ["경남신용보증재단", "055-715-5118", "055-715-5118"],
+  ["경남신용보증재단", "1644-2900", "1644-2900"],
+])("%s 문의처 %s 중 재단 팩스만 대표전화로 안내한다", async (agency, contact, expected) => {
+  const xml = "<totalCount>1</totalCount><item><seq>303</seq><finprdnm>상품</finprdnm>" +
+    `<ofrinstnm>${agency}</ofrinstnm><cnpl>${contact}</cnpl></item>`;
+  vi.stubGlobal("fetch", async () => new Response(xml));
+  const { value } = await kinfa.fetch({ lastFetchedAt: null }).next();
+  expect(value).toMatchObject({
+    sourceId: "303",
+    description: expect.stringContaining("문의: " + expected),
+    applyMethod: "문의: " + expected,
+  });
+});
+
 function page(total: number, start: number, count: number) {
   const items = Array.from({length:count}, (_,i) =>
     `<item><seq>${i+start}</seq><finprdnm>상품</finprdnm></item>`).join("");

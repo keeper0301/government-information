@@ -24,6 +24,7 @@
 
 import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
+import { financeContact } from "./fsc";
 import { kinfaAmount, kinfaRate, kinfaTerm } from "./kinfa-display";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
@@ -104,11 +105,11 @@ const collector: Collector = {
         const handler = clean(parseXmlTag(block, "hdlinst"));
         const repay = clean(parseXmlTag(block, "rdptmthd"));
         const detailUrl = clean(parseXmlTag(block, "rltsite"));
-        const contact = clean(parseXmlTag(block, "cnpl"));
         const maxTerm = clean(parseXmlTag(block, "maxtotlntrm"));
         const area = clean(parseXmlTag(block, "rsdAreaPamtEqltIstm"));
 
         const agency = provider || handler || "서민금융진흥원";
+        const contact = financeContact(agency, clean(parseXmlTag(block, "cnpl")));
 
         // 본문 빌드
         const parts: string[] = [];

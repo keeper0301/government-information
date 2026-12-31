@@ -3,6 +3,23 @@ import fsc from "@/lib/collectors/fsc";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([
+  ["경남신용보증재단", "055-715-5130", "1644-2900"],
+  ["다른 기관", "055-715-5130", "055-715-5130"],
+  ["경남신용보증재단", "055-715-5118", "055-715-5118"],
+  ["경남신용보증재단", "1644-2900", "1644-2900"],
+])("%s 문의처 %s 중 재단 팩스만 대표전화로 안내한다", async (agency, contact, expected) => {
+  const raw = { basYm: "202611", snq: "303", finPrdNm: "상품", ofrInstNm: agency, cnpl: contact };
+  vi.stubGlobal("fetch", async () => Response.json({ response: { body: { totalCount: 1, items: { item: [raw] } } } }));
+  const { value } = await fsc.fetch({ lastFetchedAt: null }).next();
+  expect(value).toMatchObject({
+    sourceId: "303",
+    description: expect.stringContaining("문의: " + expected),
+    applyMethod: "문의: " + expected,
+    rawPayload: raw,
+  });
+});
+
 it("번호가 없는 상품도 실제 저장 주소가 중복되면 전부 보류한다", async () => {
   const item = {basYm:"202611",finPrdNm:"같은 상품",ofrInstNm:"제공기관"};
   vi.stubGlobal("fetch", async () => Response.json({response:{body:{totalCount:2,items:{item:[item,item]}}}}));
