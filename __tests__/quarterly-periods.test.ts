@@ -31,7 +31,7 @@ const june = { start: "2027-06-01", end: "2027-06-30" };
 const september = { start: "2027-09-01", end: "2027-09-30" };
 const november = { start: "2027-11-01", end: "2027-11-30" };
 
-it("목록 배지와 화면 읽기 안내 모두 분기 대기와 상시 신청을 구분한다", () => {
+it("목록 배지와 화면 읽기 안내 모두 분기 대기, 기간 미확인, 상시 신청을 구분한다", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2027-04-01T00:00:00Z"));
   const row = { ...main, id: mainId, title: "포천 쌀", source: "포천시" } as unknown as WelfareProgram;
@@ -41,9 +41,13 @@ it("목록 배지와 화면 읽기 안내 모두 분기 대기와 상시 신청�
   expect(waiting).not.toContain("상시");
   expect(waiting).toContain(">접수 예정</span>");
   expect(waiting).toContain('aria-label="포천 쌀 · 접수 예정 · 다음 접수 · 2027-06-01');
-  const ordinary = render({ ...row, id: "다른 사업", apply_start: null, apply_end: null });
-  expect(ordinary).toContain(">상시</span>");
-  expect(ordinary).toContain('aria-label="포천 쌀 · 상시');
+  const undated = { ...row, id: "다른 사업", apply_start: null, apply_end: null };
+  const unknown = render(undated);
+  expect(unknown).toContain(">신청 기간 미확인</span>");
+  expect(unknown).toContain('aria-label="포천 쌀 · 신청 기간 미확인');
+  const ongoing = render({ ...undated, title: "포천 쌀 (상시 신청)" });
+  expect(ongoing).toContain(">상시</span>");
+  expect(ongoing).toContain('aria-label="포천 쌀 (상시 신청) · 상시 ·');
   vi.setSystemTime(new Date("2027-06-01T00:00:00Z"));
   expect(render(row)).toContain(">D-29</span>");
   vi.setSystemTime(new Date("2027-12-01T00:00:00Z"));
