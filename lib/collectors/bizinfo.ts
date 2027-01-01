@@ -18,7 +18,7 @@ import { isOutdatedByTitle, currentMinAllowedYear } from "@/lib/utils";
 
 const KEY = process.env.BIZINFO_API_KEY || "";
 
-import { extractBizinfoItems, noticeMethod, parsePeriod, parsePubDate, type BizinfoItem } from "./bizinfo-items";
+import { extractBizinfoItems, noticeMethod, parsePeriod, parsePubDate, registrationTime, type BizinfoItem } from "./bizinfo-items";
 export { extractBizinfoItems, parsePeriod, parsePubDate, type BizinfoItem };
 // hashTags 파싱 + 표준 태그 매핑
 // 단위 테스트에서 직접 호출하기 위해 export.
@@ -98,6 +98,11 @@ const collector: Collector = {
 
 function* collectPage(items: BizinfoItem[], minYear: number, lastFetchedAt: Date | null) {
 
+    // 원문은 초 단위다. 같은 초에 늦게 들어온 공고가 빠지지 않게 경계 초를 포함한다.
+    const cutoff = lastFetchedAt && Number.isFinite(lastFetchedAt.getTime())
+      ? Math.floor(lastFetchedAt.getTime() / 1000) * 1000 : null;
+    const koreanDay = cutoff === null ? null : new Date(cutoff + 9 * 3600000).toISOString().slice(0, 10);
+
     // 최신순 정렬 (pubDate DESC)
     items.sort((a, b) => {
       const pa = a.pubDate || a.creatPnttm || "";
@@ -112,11 +117,10 @@ function* collectPage(items: BizinfoItem[], minYear: number, lastFetchedAt: Date
 
       if (isOutdatedByTitle(title, minYear)) continue;
 
-      const publishedAt = parsePubDate(it.pubDate || it.creatPnttm);
-
-      // 증분 수집 — 이미 아는 날짜보다 오래되면 skip
-      if (lastFetchedAt && publishedAt && new Date(publishedAt) < lastFetchedAt) {
-        continue;
+      const publishedAt = registrationTime(it);
+      // 시각이 없으면 한국 날짜가 같은 공고를 다시 확인한다.
+      if (publishedAt && cutoff !== null && koreanDay) {
+        if (publishedAt.length === 10 ? publishedAt < koreanDay : Date.parse(publishedAt) < cutoff) continue;
       }
 
       const { start, end } = parsePeriod(it.reqstDt?.trim() || it.reqstBeginEndDe);
