@@ -45,8 +45,12 @@ function getServerSnoozeSnapshot(): boolean {
   return false;
 }
 
-function formatDeadline(days: number | null, end: string | null) {
-  if (!end || days === null) return "상시 모집";
+function formatDeadline(days: number | null, end: string | null, title: string) {
+  if (!end || days === null) {
+    // 상시 근로자 등 대상 표현을 접수 조건으로 해석하지 않는다.
+    const ongoing = !end && /(?:^|\s|\(|\[)상시\s*(?:모집|접수|신청)(?:\)|\])?\s*$/.test(title);
+    return ongoing ? "상시 모집" : "신청 기간 미확인";
+  }
   if (days === 0) return "오늘 마감";
   if (days <= 7) return "D-" + days;
   return Number(end.slice(5, 7)) + "월 " + Number(end.slice(8, 10)) + "일 마감";
@@ -141,7 +145,7 @@ export function PopularPicksAside({
                   <span className="inline-block px-1 py-px rounded bg-grey-100 text-[10px] font-semibold text-grey-700">
                     {p.kind === "welfare" ? "복지" : "대출"}
                   </span>
-                  <span>{formatDeadline(p.dday, p.apply_end)}</span>
+                  <span>{formatDeadline(p.dday, p.apply_end, p.title)}</span>
                   <span className="text-grey-500">·</span>
                   <span>조회 {p.view_count.toLocaleString()}</span>
                 </span>

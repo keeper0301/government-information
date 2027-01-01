@@ -97,6 +97,14 @@ it("금액과 기관명이 길어도 모바일에서 한 줄로 자르지 않는
   }
 });
 
+it.each(["welfare", "loan"] as const)("신청 기간이 없는 %s의 상시 접수를 단정하지 않는다", type => {
+  const row = card({ type, dday: null, title: "상시 근로자 지원" });
+  expect(row.textContent).toContain("신청 기간 미확인");
+  expect(row.getAttribute("aria-label")).toContain("신청 기간 미확인");
+  expect(card({ type, dday: null, title: "사업자 지원 (상시 모집)" }).getAttribute("aria-label"))
+    .toContain(" · 상시 · ");
+});
+
 it("오늘 마감과 접수 예정, 마감됨을 구분하고 자체 설명을 우선한다", () => {
   expect(card({ dday: 0 }).textContent).toContain("오늘 마감");
   expect(card({ dday: null, awaitingQuarter: true }).textContent).toContain("접수 예정");
