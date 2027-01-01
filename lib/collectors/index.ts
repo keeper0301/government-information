@@ -325,7 +325,9 @@ export async function runOneCollector(
   const logResult = await supabase.from("source_fetch_log").upsert(
     {
       source_code: collector.sourceCode,
-      last_fetched_at: preserveCursor ? logRow?.last_fetched_at ?? null : new Date().toISOString(),
+      // 기업마당은 첫 쪽을 읽은 뒤 등록된 공고도 다음 실행에서 다시 확인한다.
+      last_fetched_at: preserveCursor ? logRow?.last_fetched_at ?? null
+        : new Date(isBizinfo ? startedAt : Date.now()).toISOString(),
       last_source_id: isBizinfo && preserveCursor ? marker : lastSourceId,
       last_published_at: latestPublishedAt,
       last_collected_count: result.collected,

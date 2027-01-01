@@ -52,6 +52,64 @@ it("실제 두 지역의 지원 조건은 유지한다", async () => {
   expect(result.value).toMatchObject({ regionTags: expect.arrayContaining(["대구", "부산"]) });
 });
 
+const notice = (creatPnttm: string, pubDate?: string) => Response.json({
+  jsonArray: [{ ...last, totCnt: "1", creatPnttm, pubDate }],
+});
+
+it.each([
+  ["2027-01-01 21:05:00", "2027-01-01", "2027-01-01T12:05:00.000Z"],
+  ["2027-01-02 00:01:00", undefined, "2027-01-01T15:01:00.000Z"],
+  ["2027-01-01 21:00:21", undefined, "2027-01-01T12:00:21.000Z"],
+  ["2027-01-01T12:05:00Z", undefined, "2027-01-01T12:05:00.000Z"],
+  ["2027-01-01", undefined, "2027-01-01"],
+])("한국 시간 기준 경계와 등록 시각을 보존한다 %s", async (created, day, expected) => {
+  request.mockResolvedValueOnce(notice(created, day));
+  const lastFetchedAt = new Date("2027-01-01T12:00:21.594Z");
+  const result = await collector.fetch({ lastFetchedAt }).next();
+  expect(result.value).toMatchObject({ publishedAt: expected });
+});
+
+it.each(["2027-01-01 21:00:20", "2026-12-31"])("이전 공고는 다시 저장하지 않는다 %s", async created => {
+  request.mockResolvedValueOnce(notice(created));
+  const lastFetchedAt = new Date("2027-01-01T12:00:21.594Z");
+  expect((await collector.fetch({ lastFetchedAt }).next()).done).toBe(true);
+});
+
+it("수집 도중 올라온 공고는 다음 실행에서 한 번 저장한다", async () => {
+  const { run, state, table } = database();
+  const start = "2027-01-01T12:00:00.500Z";
+  vi.setSystemTime(new Date(start));
+  request.mockImplementationOnce(async () => {
+    vi.setSystemTime(new Date("2027-01-01T12:00:10Z"));
+    return notice("2027-01-01 20:00:00");
+  });
+  await run();
+  expect(state().last_fetched_at).toBe(start);
+  request.mockResolvedValueOnce(notice("2027-01-01 21:00:05"));
+  expect((await run()).collected).toBe(1);
+  request.mockResolvedValueOnce(notice("2027-01-01 21:00:05"));
+  expect((await run()).collected).toBe(0);
+  expect(table.upsert).toHaveBeenCalledTimes(2);
+});
+
+it("이전 성공 시각을 보존하고 중단된 다음 쪽에서 늦게 올라온 공고를 저장한다", async () => {
+  const { run, state, table } = database();
+  const previous = "2027-01-01T12:00:21.594Z";
+  state().last_fetched_at = previous;
+  vi.setSystemTime(new Date("2027-01-02T12:00:00Z"));
+  const saved = first.map(item => ({ ...item, creatPnttm: "2027-01-01 22:00:00" }));
+  request.mockResolvedValueOnce(page(saved)).mockResolvedValueOnce(new Response(null, { status: 429 }));
+  expect((await run()).error).toContain("429");
+  expect(state().last_fetched_at).toBe(previous);
+  const late = { ...last, creatPnttm: "2027-01-01T21:05:00+09:00" };
+  request.mockResolvedValueOnce(page(saved)).mockResolvedValueOnce(page([late]));
+  expect((await run()).collected).toBe(1);
+  expect(table.upsert.mock.calls.map(([rows]) => rows.length)).toEqual([100, 1]);
+  expect(table.upsert.mock.calls[1][0][0]).toMatchObject({
+    source_id: late.pblancId, published_at: "2027-01-01T12:05:00.000Z",
+  });
+});
+
 it("두 번째 쪽 한도 초과 후 저장된 첫 쪽은 다시 쓰지 않는다", async () => {
   const { run, state, table } = database();
   request.mockResolvedValueOnce(page()).mockResolvedValueOnce(new Response(null, { status: 429 }));

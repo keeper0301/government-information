@@ -52,6 +52,24 @@ export function parsePubDate(raw: string | undefined | null): string | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
+// 기업마당이 시간대를 생략한 등록 시각은 한국 시각이다. 날짜만 주어진 경우 시각을 만들지 않는다.
+export function registrationTime(item: BizinfoItem): string | null {
+  let day: string | null = null;
+  for (const raw of [item.pubDate, item.creatPnttm]) {
+    if (typeof raw !== "string") continue;
+    const date = parsePubDate(raw);
+    if (!date) continue;
+    const midnight = new Date(date + "T00:00:00Z");
+    if (!Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== date) continue;
+    day ??= date;
+    const time = raw.trim().match(/^\d{4}-\d{2}-\d{2}[ T]((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/);
+    if (!time) continue;
+    const instant = new Date(date + "T" + time[1] + (time[2] || "+09:00"));
+    if (Number.isFinite(instant.getTime())) return instant.toISOString();
+  }
+  return day;
+}
+
 // 원자료에는 붙여 쓴 날짜와 하이픈이 있는 날짜가 모두 들어옵니다.
 export function parsePeriod(raw: string | undefined | null) {
   const empty = { start: null, end: null };
