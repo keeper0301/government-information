@@ -1,5 +1,7 @@
 import { Suspense } from "react";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { POLICY_DIRECTORY_ENABLED } from "@/lib/policy-directory";
+import { RegionMap } from "@/components/region-map";
+import { HomePolicyLists } from "@/components/home-policy-lists";
 import { HomeMemberLocal } from "@/components/home-member-local";
 import Link from "next/link";
 import { HomeTargetCards } from "@/components/home-target-cards";
@@ -15,23 +17,25 @@ export async function HomeEditorialShell() {
   return <>
     <section className="bg-blue-50 px-6 pt-[112px] pb-12 lg:px-10 lg:pt-36 lg:pb-16">
       <div className="max-w-content mx-auto">
-        <p className="text-sm font-semibold text-blue-600 mb-4">keepioo · 신청 전 확인 가이드</p>
-        <h1 className="text-[32px] md:text-[44px] font-extrabold leading-[1.3] tracking-[-1px] text-grey-900 mb-5">지원금 신청 전,<br />자격과 서류부터 확인하세요</h1>
+        <p className="text-sm font-semibold text-blue-600 mb-4">키피오 · 지원정책 찾기</p>
+        <h1 className="text-[32px] md:text-[44px] font-extrabold leading-[1.3] tracking-[-1px] text-grey-900 mb-5">내 지역과 조건에 맞는<br />지원정책을 찾아보세요</h1>
         <p className="max-w-2xl text-[16px] leading-[1.8] text-grey-700 mb-6">keepioo는 공공 지원제도의 서류·중복 제한·접수 확인 순서를 정리하는 민간 정보 서비스입니다. 신청과 선정 판단은 담당 기관의 최신 공고가 기준입니다.</p>
         <HomePolicyFinder />
         <div className="flex flex-wrap gap-3">
+          {POLICY_DIRECTORY_ENABLED && <Link href="/recommend" className="min-h-12 inline-flex items-center rounded-full bg-white px-6 text-blue-800 font-semibold no-underline">내 맞춤 추천 →</Link>}
           <Link href="/guides" className="min-h-12 inline-flex items-center rounded-full bg-blue-600 text-white px-6 font-semibold no-underline hover:bg-blue-700 focus-visible:outline-2">신청 가이드 보기 →</Link>
           <Link href="/editorial-policy" className="min-h-12 inline-flex items-center rounded-full bg-white px-6 text-grey-900 font-semibold no-underline hover:bg-grey-50">운영 기준 보기</Link>
         </div>
       </div>
     </section>
-    <HomeLocalNoticeGuide />
-    {/* 일반 모드에서는 기존 맞춤 홈이 지역 추천을 담당합니다. */}
-    {ADSENSE_REVIEW_MODE && (
-      <Suspense fallback={null}>
-        <HomeMemberLocal />
+    {POLICY_DIRECTORY_ENABLED && <>
+      <Suspense fallback={<p className="text-center py-8" role="status">지역별 지원 정보를 확인하고 있습니다.</p>}>
+        <RegionMap />
       </Suspense>
-    )}
+      <Suspense fallback={null}><HomePolicyLists /></Suspense>
+    </>}
+    <HomeLocalNoticeGuide />
+    {POLICY_DIRECTORY_ENABLED && <Suspense fallback={null}><HomeMemberLocal /></Suspense>}
     {guides}
     <HomePublishedNews articles={articles} />
     <section className="max-w-content mx-auto px-6 lg:px-10 py-12">
@@ -42,11 +46,11 @@ export async function HomeEditorialShell() {
   </>;
 }
 
-/** 수집 건수 대신, 지역 공고를 볼 때 확인할 질문을 안내합니다. */
+/**  지역 공고를 볼 때 확인할 질문을 안내합니다. */
 function HomeLocalNoticeGuide() {
   return <section className="max-w-content mx-auto px-6 lg:px-10 py-10" aria-labelledby="local-notice-guide">
-    <h2 id="local-notice-guide" className="text-2xl font-bold mb-4">지역 공고는 건수보다 조건을 먼저 보세요</h2>
-    <p className="max-w-3xl text-grey-700 leading-relaxed mb-5">시·군 지원은 주소지, 접수 회차, 예산 소진 여부에 따라 달라집니다. 키피오는 지역별 공고 수를 모아 보여주는 대신, 신청 전에 대조할 질문을 안내합니다. 같은 사업명이라도 광역 사업과 시·군 사업의 대상·금액·접수처가 다를 수 있습니다.</p>
+    <h2 id="local-notice-guide" className="text-2xl font-bold mb-4">지역 공고에서 확인할 세 가지</h2>
+    <p className="max-w-3xl text-grey-700 leading-relaxed mb-5">시·군 지원은 주소지, 접수 회차, 예산 소진 여부에 따라 달라집니다. 같은 사업명이라도 광역 사업과 시·군 사업의 대상·금액·접수처가 다를 수 있습니다.</p>
     <ol className="list-decimal pl-6 space-y-3 text-grey-700 leading-relaxed">
       <li>신청 기준이 되는 주소지와 실거주지가 같은지 확인합니다.</li>
       <li>이번 회차의 접수 기간, 예산 소진, 보완 요청 기한이 있는지 공고에서 찾습니다.</li>

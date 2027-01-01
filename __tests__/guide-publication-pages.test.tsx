@@ -18,10 +18,11 @@ const guide = EDITORIAL_GUIDES.find(item => item.slug === "documents-before-gove
 const props = { params: Promise.resolve({ slug: guide.slug }) };
 
 describe("공개 화면의 검수 경계", () => {
-  it("심사 준비 홈은 수집 건수 대신 지역 공고 확인 순서와 신청 가이드를 보여준다", async () => {
+  it("광고 심사 중에도 지도와 지역 공고 확인 순서와 신청 가이드를 보여준다", async () => {
     state.published = true;
     const html = renderToStaticMarkup(await HomeEditorialShell()) + renderToStaticMarkup(await HomePublishedGuides());
-    expect(html).toContain("지역 공고는 건수보다 조건을 먼저 보세요");
+    expect(html).toContain("지역 지도");
+    expect(html).toContain("지역 공고");
     expect(html).not.toContain("지역 지도를 불러오는 중입니다");
     expect(html).not.toContain("신청 가이드를 확인하고 있습니다");
     expect(html).toContain(`/guides/${guide.slug}`);

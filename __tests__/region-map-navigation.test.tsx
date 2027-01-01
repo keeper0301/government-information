@@ -3,17 +3,28 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RegionMap } from "@/components/region-map";
 
 vi.mock("@/lib/home-stats", () => ({
-  getWelfareRegionCounts: async () => ({ 서울: 887, 전북: 1024, 경남: 1180, 부산: 784, 제주: 369, 전국: 2347 }),
+  getWelfareRegionCounts: async () => empty.value ? {} : ({ 서울: 887, 전북: 1024, 경남: 1180, 부산: 784, 제주: 369, 전국: 2347 }),
 }));
 
-describe("지도에서 지역 현황 보기", () => {
-  it("심사 모드에서는 지역 수를 보여 주되 대량 공고 목록으로 이동하지 않는다", async () => {
-    const document = new DOMParser().parseFromString(renderToStaticMarkup(await RegionMap()), "text/html");
-    const regions = Array.from(document.querySelectorAll('[aria-label$="지원 정보"]'));
-    expect(regions).toHaveLength(17);
-    expect(regions.some((node) => node.tagName === "A")).toBe(false);
-    expect(document.body.textContent).toContain("서울");
-    expect(document.body.textContent).toContain("887");
-    expect(document.querySelector('a[href*="/welfare"]')).toBeNull();
+const empty = vi.hoisted(() => ({ value: false }));
+describe("지도에서 지역 정책 열기", () => {
+  it("광고 심사 중에도 모든 지역과 전국 버튼이 정확한 목록을 연다", async () => {
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(await RegionMap()), "text/html");
+    const links = Array.from(doc.querySelectorAll("a[href*='region=']"));
+    expect(links).toHaveLength(17);
+    for (const link of links) {
+      const url = new URL(link.getAttribute("href")!, "https://www.keepioo.com");
+      expect(url.pathname).toBe("/welfare");
+      expect(link.getAttribute("aria-label")).toContain(url.searchParams.get("region"));
+      expect(link.className).toContain("justify-center");
+    }
+    expect(doc.body.textContent).toContain("887");
+  });
+  it("조회 실패 때도 링크가 남고 0건으로 오인하지 않는다", async () => {
+    empty.value = true;
+    const html = renderToStaticMarkup(await RegionMap());
+    expect(html).toContain("건수 확인 중");
+    expect(html).toContain("/welfare?region=");
+    expect(html).not.toContain(">0<");
   });
 });

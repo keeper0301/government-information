@@ -5,82 +5,36 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserMenu } from "./user-menu";
 import { NotificationBell } from "./notification-bell";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { POLICY_DIRECTORY_ENABLED } from "@/lib/policy-directory";
 import { getNavAuthState } from "@/lib/nav/nav-auth-state";
 
-// ============================================================
-// 헤더 메뉴 — 11개 → 5개로 축소
-// ============================================================
-// "정책" 메뉴는 /policy 둘러보기 허브로 진입한 뒤 4개 탭(맞춤추천/복지/
-// 대출/인기) 으로 분기. 모바일 햄버거에서는 정책 하위 4개를 들여쓰기로 펼쳐
-// 한 손가락 동선을 줄였다.
-// 알림센터·도움말·이용약관 은 헤더에서 빼고 모바일 햄버거 하단
-// "기타 메뉴" 영역과 푸터로만 노출 (헤더 가독성 우선).
-// 애드센스 재심사 기간에는 외부 뉴스 모음보다 자체 정책 가이드를 먼저 노출.
-// ============================================================
-// `priority: "core"` 는 md(768)+ 부터 항상 노출 — 폴드7 메인·태블릿 가로에서
-// desktop nav 가 보이도록. `priority: "extra"` 는 lg(1024)+ 에서만 노출.
-// 핵심 4개 = 정책·블로그·달력·검색. 나머지 (AI상담·요금제) 는 lg+ 한정.
-const livePolicyChildren = [
-  { label: "맞춤추천", href: "/policy" },
-  { label: "복지정보", href: "/welfare" },
-  { label: "대출정보", href: "/loan" },
-  { label: "인기정책", href: "/popular" },
-  // Phase C: 자격별 정책 모음 (income·household 8 카테고리)
-  { label: "자격별 정책", href: "/eligibility" },
-] as const;
-
-const reviewModePolicyChildren = [
-  { label: "대표 가이드", href: "/guides" },
-  { label: "청년 정책", href: "/c/youth" },
-  { label: "자영업 정책", href: "/c/business" },
-  { label: "주거 정책", href: "/c/housing" },
-] as const;
-
+// 작은 화면에서도 네 가지 주요 목록을 먼저 제공합니다.
 const items = [
-  {
-    label: "대상별 지원",
-    href: ADSENSE_REVIEW_MODE ? "/c/business" : "/policy",
-    priority: "core",
-    // 모바일 햄버거에서만 펼쳐 보여주는 하위 탭. 데스크톱은 평탄.
-    children: ADSENSE_REVIEW_MODE ? reviewModePolicyChildren : livePolicyChildren,
-  },
-  ADSENSE_REVIEW_MODE
-    ? { label: "신청 가이드", href: "/guides", priority: "core" }
-    : { label: "소식", href: "/news", priority: "core" },
-  ...(ADSENSE_REVIEW_MODE
-    ? ([
-        { label: "운영 기준", href: "/editorial-policy", priority: "core" },
-        { label: "서비스 소개", href: "/about", priority: "extra" },
-      ] as const)
-    : ([
-        { label: "달력", href: "/calendar", priority: "core" },
-        { label: "AI상담", href: "/consult", priority: "extra" },
-        { label: "요금제", href: "/pricing", priority: "extra" },
-      ] as const)),
-  // 검색 진입점 — 데스크톱 메뉴 마지막 + 모바일 햄버거에서도 노출.
-  // 이전엔 홈 화면에서만 검색 가능했음 → 다른 페이지에서도 진입 가능하게.
-  ...(ADSENSE_REVIEW_MODE
-    ? ([{ label: "문의", href: "/contact", priority: "core" }] as const)
-    : ([{ label: "검색", href: "/search", priority: "core" }] as const)),
+  { label: "지원정책", href: "/welfare", priority: "core", children: [
+    { label: "맞춤추천", href: "/recommend" },
+    { label: "인기정책", href: "/popular" },
+    { label: "신청 일정", href: "/calendar" },
+    { label: "자격별 정책", href: "/eligibility" },
+  ] },
+  { label: "금융상품", href: "/loan", priority: "core" },
+  { label: "블로그", href: "/blog", priority: "core" },
+  { label: "신청 가이드", href: "/guides", priority: "extra" },
+  { label: "검색", href: "/search", priority: "extra" },
 ] as const;
-
-// 모바일 햄버거 하단 "기타 메뉴" — 헤더에서 빠진 항목들의 마지막 진입점.
-// 정책 블로그는 헤더 핵심 메뉴로 노출하므로 기타 메뉴에서는 중복 제거.
-// 2026-04-26: "1분 진단" (/quiz) 익명 funnel 추가.
-const mobileExtraItems = ADSENSE_REVIEW_MODE ? [
-  { label: "도움말", href: "/help" },
-  { label: "문의", href: "/contact" },
-  { label: "이용약관", href: "/terms" },
-] : [
-  { label: "1분 진단", href: "/quiz" },
+const guideItems = [
+  { label: "대상별 지원", href: "/c/business", priority: "core" },
+  { label: "신청 가이드", href: "/guides", priority: "core" },
+  { label: "운영 기준", href: "/editorial-policy", priority: "core" },
+  { label: "문의", href: "/contact", priority: "core" },
+] as const;
+const mobileExtraItems = [
   { label: "알림센터", href: "/alerts" },
   { label: "도움말", href: "/help" },
   { label: "이용약관", href: "/terms" },
 ] as const;
 
 type NavProps = {
-  // 실제 공개 판정을 통과한 뉴스가 있을 때만 메뉴를 복원합니다.
+  // 안내 전용 홈에서는 공개 기사 여부로 뉴스 메뉴를 제어합니다.
   hasPublishedNews?: boolean;
   // 어드민 메뉴 노출 여부 (UI 용 — 실권한은 /admin 서버 가드)
   isAdmin?: boolean;
@@ -96,9 +50,10 @@ export function Nav({
   alarmCount: alarmCountProp = 0,
   hasPublishedNews = false,
 }: NavProps) {
-  const visibleItems = ADSENSE_REVIEW_MODE && hasPublishedNews
-    ? [...items.slice(0, 2), { label: "정책뉴스", href: "/news", priority: "core" } as const, ...items.slice(2)]
-    : items;
+  const base = POLICY_DIRECTORY_ENABLED ? items : guideItems;
+  const visibleItems = POLICY_DIRECTORY_ENABLED || hasPublishedNews
+    ? [...base.slice(0, 2), { label: "정책뉴스", href: "/news", priority: "core" } as const, ...base.slice(2)]
+    : base;
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -245,7 +200,9 @@ export function Nav({
 
       {/* 모바일 메뉴 패널 (md 미만 — 폰만)
       */}
-      <noscript><div className="md:hidden flex flex-wrap gap-3 px-5 py-3 bg-white text-sm"><Link href="/guides">신청 가이드</Link><Link href="/c/business">소상공인</Link><Link href="/c/youth">청년</Link><Link href="/editorial-policy">운영 기준</Link></div></noscript>
+      <noscript><div className="md:hidden flex flex-wrap gap-3 px-5 py-3 bg-white text-sm">
+        {visibleItems.map(item => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+      </div></noscript>
       {/*
           - admin 사장님: 메뉴 맨 위 어드민 quick link (스크롤 없이 즉시 진입)
           - 5개 메인 메뉴 (정책은 하위 4개 탭 들여쓰기로 함께 노출 — 한 손가락 동선)
@@ -326,7 +283,7 @@ export function Nav({
 // 하위 4개 탭을 들여쓰기로 함께 렌더한다 (탭 전환을 위해 굳이 /policy
 // 진입할 필요 없게).
 // ============================================================
-type MenuItem = (typeof items)[number] | { readonly label: "정책뉴스"; readonly href: "/news"; readonly priority: "core" };
+type MenuItem = (typeof guideItems)[number] | (typeof items)[number] | { readonly label: "정책뉴스"; readonly href: "/news"; readonly priority: "core" };
 
 function MobileMenuItem({
   item,

@@ -20,7 +20,7 @@
 
 import Link from "next/link";
 import { trackEvent, EVENTS } from "@/lib/analytics";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { POLICY_DIRECTORY_ENABLED } from "@/lib/policy-directory";
 import {
   Sparkles,
   Heart,
@@ -113,7 +113,7 @@ export function HomeTargetCards({ publishedSlugs = [] }: { publishedSlugs?: stri
         내 상황에 맞는 정책 바로가기
       </h2>
       <p className="text-[14px] text-grey-600 mb-6">
-        대상을 누르면 대표 카테고리 가이드로 이동해요.
+        대상을 누르면 관련 지원 정보와 신청 조건을 확인할 수 있어요.
       </p>
       {/* 풀폭 6 cards. 모바일 3 cols · 폴드7 메인·태블릿(md~lg) 4 cols · lg+ 6 cols.
           기존 md:grid-cols-6 은 폴드7 메인(884) 에서 카드당 ~130px 좁음 → md 단계 추가. */}
@@ -124,7 +124,7 @@ export function HomeTargetCards({ publishedSlugs = [] }: { publishedSlugs?: stri
             ? "/guides" : t.reviewHref;
           return (
             <Link prefetch={false} key={t.label}
-              href={ADSENSE_REVIEW_MODE ? reviewHref : t.href}
+              href={!POLICY_DIRECTORY_ENABLED ? reviewHref : t.href}
               onClick={() => trackEvent(EVENTS.HOME_TARGET_CARD_CLICKED, { label: t.label })}
               className="group flex flex-col items-center gap-2 rounded-2xl bg-white border border-grey-200 p-4 md:p-5 no-underline hover:border-blue-300 hover:shadow-[0_4px_12px_rgba(49,130,246,0.08)] transition-all"
             >

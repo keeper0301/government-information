@@ -38,7 +38,8 @@ import {
   CATEGORY_SLUGS,
   getCategoryHub,
 } from "@/lib/category-hubs";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { koreanDay } from "@/lib/policy/application-deadline";
+import { POLICY_DIRECTORY_ENABLED } from "@/lib/policy-directory";
 import type { WelfareProgram, LoanProgram } from "@/lib/database.types";
 
 // 4 카테고리 SSG 빌드 — 다른 slug 는 자동 404
@@ -83,7 +84,7 @@ export async function generateMetadata({
 
 const RECOMMEND_LIMIT = 5;
 const DEADLINE_LIMIT = 5;
-const GUIDE_LIMIT = ADSENSE_REVIEW_MODE ? 8 : 3;
+const GUIDE_LIMIT = 8;
 const BLOG_LIMIT = 3;
 const INSIGHT_LIMIT = 3;  // 카테고리별 keepioo 인사이트 노출 수 (AdSense 큐레이션 시그널)
 const INSIGHT_SNIPPET_LEN = 130; // unique_insight 발췌 길이 (1~2줄)
@@ -95,7 +96,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
   const hub = getCategoryHub(category);
   if (!hub) notFound();
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = koreanDay();
   const orClause = buildHubOrClause(hub);
   const emptyResult = { data: [] };
 
@@ -135,7 +136,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
                   .from("blog_posts")
                   .select("slug, title, category, published_at")
                   .eq("category", hub.blogCategory)
-                  .not("published_at", "is", null)
+                  .lte("published_at", new Date().toISOString())
                   .order("published_at", { ascending: false })
                   .limit(BLOG_LIMIT)
               : Promise.resolve(emptyResult),
@@ -145,7 +146,8 @@ export default async function CategoryHubPage({ params }: PageProps) {
                 .select("id, title, unique_insight, view_count")
                 .not("source_code", "in", WELFARE_EXCLUDED_FILTER)
                 .is("duplicate_of_id", null)
-                .not("unique_insight", "is", null);
+                .not("unique_insight", "is", null)
+                .or(`apply_end.gt.${today},apply_end.is.null`);
               if (orClause) q = q.or(orClause);
               return q.order("view_count", { ascending: false, nullsFirst: false }).limit(INSIGHT_LIMIT);
             })(),
@@ -155,7 +157,8 @@ export default async function CategoryHubPage({ params }: PageProps) {
                 .select("id, title, unique_insight, view_count")
                 .not("source_code", "in", LOAN_EXCLUDED_FILTER)
                 .is("duplicate_of_id", null)
-                .not("unique_insight", "is", null);
+                .not("unique_insight", "is", null)
+                .or(`apply_end.gt.${today},apply_end.is.null`);
               if (orClause) q = q.or(orClause);
               return q.order("view_count", { ascending: false, nullsFirst: false }).limit(INSIGHT_LIMIT);
             })(),
@@ -184,11 +187,11 @@ export default async function CategoryHubPage({ params }: PageProps) {
   const allPrograms = [
     ...welfareRows.map(welfareToDisplay),
     ...loanRows.map(loanToDisplay),
-  ];
+  ].filter(program => !program.isClosed);
 
   // 마감 임박 — dday 가 0 이상인 것만, 오름차순
   const deadlineSoon = allPrograms
-    .filter((p) => p.dday !== null && p.dday >= 0)
+    .filter((p) => p.dday !== null && p.dday >= 0 && p.dday <= 14)
     .sort((a, b) => (a.dday ?? Infinity) - (b.dday ?? Infinity))
     .slice(0, DEADLINE_LIMIT);
 
@@ -200,7 +203,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
     .slice(0, RECOMMEND_LIMIT);
 
   const guides = guideResult.guides.filter((guide) => guideCategorySlugs(guide).includes(category)).slice(0, GUIDE_LIMIT);
-  const showPolicyLists = !ADSENSE_REVIEW_MODE;
+  const showPolicyLists = POLICY_DIRECTORY_ENABLED;
   const blogPosts = (blogRes.data ?? []) as Array<{
     slug: string;
     title: string;
@@ -266,19 +269,12 @@ export default async function CategoryHubPage({ params }: PageProps) {
     },
     mainEntity: {
       "@type": "ItemList",
-      numberOfItems: ADSENSE_REVIEW_MODE ? guides.length : recommended.length + deadlineSoon.length,
-      itemListElement: ADSENSE_REVIEW_MODE
-        ? guides.map((g, i) => ({
+      numberOfItems: guides.length,
+      itemListElement: guides.map((g, i) => ({
             "@type": "ListItem",
             position: i + 1,
             url: `https://www.keepioo.com/guides/${g.slug}`,
             name: g.title,
-          }))
-        : [...recommended, ...deadlineSoon].map((p, i) => ({
-            "@type": "ListItem",
-            position: i + 1,
-            url: `https://www.keepioo.com/${p.type}/${p.id}`,
-            name: p.title,
           })),
     },
   };
@@ -333,7 +329,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
             {hub.hero}
           </p>
           <p className="mt-3 text-[13px] text-grey-600">
-            {ADSENSE_REVIEW_MODE
+            {!POLICY_DIRECTORY_ENABLED
               ? `${hub.shortLabel} 관련 대표 가이드와 확인 포인트를 먼저 정리했습니다.`
               : `현재 ${hub.shortLabel} 매칭 정책 ${allPrograms.length}건 (복지 ${welfareRows.length} · 대출 ${loanRows.length}) · 매일 갱신`}
           </p>
@@ -365,7 +361,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
           </section>
         )}
 
-        {ADSENSE_REVIEW_MODE && hub.reviewSteps ? (
+        {hub.reviewSteps ? (
           <section className="mb-10">
             <h2 className="text-[20px] font-bold text-grey-900 mb-4">신청 전에 나눌 확인</h2>
             <div className="grid gap-3 md:grid-cols-2">
@@ -406,7 +402,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
 
         {/* 인사이트 정책 발췌 — unique_insight 보유 정책 view_count 인기순 N건.
             AdSense 검수자 sample 시 "큐레이션 X 재게시" 시그널 강화. 0건이면 섹션 자체 안 보임. */}
-        {!ADSENSE_REVIEW_MODE && insightPrograms.length > 0 && (
+        {POLICY_DIRECTORY_ENABLED && insightPrograms.length > 0 && (
           <section className="mb-10">
             <div className="flex items-center gap-2 mb-4">
               <h2 className="text-[20px] font-bold text-grey-900">
@@ -531,7 +527,7 @@ export default async function CategoryHubPage({ params }: PageProps) {
         )}
 
         {/* 관련 블로그 — blog_posts.category = hub.blogCategory */}
-        {!ADSENSE_REVIEW_MODE && blogPosts.length > 0 && (
+        {POLICY_DIRECTORY_ENABLED && blogPosts.length > 0 && (
           <section className="mb-10">
             <h2 className="text-[20px] font-bold text-grey-900 mb-4">
               {hub.shortLabel} 관련 블로그
