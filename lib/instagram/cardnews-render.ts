@@ -193,9 +193,9 @@ function overlayElement(card: CardnewsCard, accent: string, briefingLabel: strin
         textLine(line, { color: "#FFFFFF", fontSize: headline.fontSize, fontWeight: 800, lineHeight: 1.2 }, card.hl, accent),
       ),
       div({ height: 26 }),
-      textLine(card.share ?? card.subline, { color: "#F0F0F0", fontSize: 36, fontWeight: 500, lineHeight: 1.3 }),
-      div({ height: 34 }),
-      textLine(card.follow ?? "@keepioo_official 팔로우", { color: accent, fontSize: 40, fontWeight: 700, lineHeight: 1.2 }),
+      textLine(card.share ?? card.subline, { color: "#F0F0F0", fontSize: 32, fontWeight: 500, lineHeight: 1.3 }),
+      div({ height: 28 }),
+      textLine(card.follow ?? "@keepioo_official 팔로우", { color: accent, fontSize: 36, fontWeight: 700, lineHeight: 1.2 }),
     );
   } else {
     const headline = fittedLines(card.headline, MAX_TEXT_WIDTH, 2, 72, 56, 800);

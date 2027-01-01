@@ -138,6 +138,8 @@ describe("buildCardnewsPlan", () => {
     expect(plan.cards[5].items.join(" ")).not.toMatch(/대상 대상|지원 지원|신청 방법/);
     expect(plan.cards[4].items.join(" ")).toContain("1350");
     expect(plan.cards[6].items.join(" ")).toContain("@keepioo_official");
+    expect(plan.cards[6].items.join(" ")).toContain("keepioo.com");
+    expect(plan.cards[6].items.join(" ")).toContain("DM 링크");
   });
 
   it("uses the AI coral briefing badge when the topic is AI", () => {

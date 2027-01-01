@@ -23,6 +23,8 @@ describe("buildInstagramCaption", () => {
     expect(caption).toContain("✅");
     expect(caption).toContain("댓글에 \"청년지원\"라고");
     expect(caption).toContain("DM으로 안내");
+    expect(caption).toContain("DM으로 보내드려요");
+    expect(caption).toContain("keepioo.com");
     expect(lines.at(-1)).toBe("https://www.bokjiro.go.kr/example");
   });
 

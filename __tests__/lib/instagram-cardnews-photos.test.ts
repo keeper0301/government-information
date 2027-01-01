@@ -37,19 +37,28 @@ describe("pickCardnewsPhotos", () => {
     expect(photos[0].topic).toBe("business");
     for (const photo of photos) {
       expect(photo.filePath).not.toMatch(/housing-apartments|hipass|seoul-bus|seoul-city|bukchon|jeongeup-market|dongnae/);
+      expect(photo.filePath).not.toMatch(/daejeon-|gwangjang|mangwon|gukje|yangdong|chilseong|myeongdeok|yangnyeong|coex|bexco|kintex/);
       expect(photo.filePath).not.toMatch(CARDNEWS_BLOCKED_PHOTO_RE);
     }
   });
 
   it("keeps Hipass and Seoul bus photos on transport topics only", () => {
-    const photos = pickCardnewsPhotos({
+    const nationwide = pickCardnewsPhotos({
       title: "고속도로 하이패스 통행료 할인 신청",
       category: "교통",
       count: 7,
     });
-    expect(photos[0].topic).toBe("highway");
-    expect(photos.some((photo) => /hipass/.test(photo.filePath))).toBe(true);
-    expect(photos.some((photo) => /seoul-bus/.test(photo.filePath))).toBe(false);
+    expect(nationwide[0].topic).toBe("highway");
+    expect(nationwide.some((photo) => /korea-highway/.test(photo.filePath))).toBe(true);
+    expect(nationwide.some((photo) => /hipass|seoul-bus/.test(photo.filePath))).toBe(false);
+
+    const seoul = pickCardnewsPhotos({
+      title: "서울 고속도로 하이패스 통행료 할인 신청",
+      category: "교통",
+      count: 7,
+    });
+    expect(seoul.some((photo) => /hipass/.test(photo.filePath))).toBe(true);
+    expect(seoul.some((photo) => /seoul-bus/.test(photo.filePath))).toBe(false);
   });
 
   it("maps charter-bus support to bus stills instead of Hipass toll photos or housing shots", () => {
@@ -84,9 +93,35 @@ describe("pickCardnewsPhotos", () => {
       category: "주거",
       count: 7,
     });
-    expect(photos[0].filePath).toMatch(/hallasan-crater|jeju-yeondong|jeju-sinjeju|jeju-city-hall|jeju-yongmeori|jeju-stone-park/);
+    expect(photos[0].filePath).toMatch(/hallasan-crater|jeju-yeondong|jeju-sinjeju|jeju-city-hall|jeju-yongmeori|jeju-stone-park|jeju-dongmun-market|jeju-jungang-mall/);
     for (const photo of photos) {
       expect(photo.filePath).not.toMatch(/housing-apartments|rural-trip|seoul-bus|seoul-city|bukchon/);
+      expect(photo.filePath).toMatch(/jeju-|hallasan-crater/);
+    }
+  });
+
+  it("maps Jeju market posts to Jeju market stills instead of other-city markets", () => {
+    const photos = pickCardnewsPhotos({
+      title: "2026년 제주 동문시장 소상공인 점포 지원",
+      category: "소상공인",
+      count: 7,
+    });
+    expect(photos[0].filePath).toMatch(/jeju-dongmun-market|jeju-jungang-mall/);
+    for (const photo of photos) {
+      expect(photo.filePath).toMatch(/jeju-|hallasan-crater/);
+      expect(photo.filePath).not.toMatch(/gukje|yangdong|chilseong|myeongdeok|daejeon-railway|mangwon|housing-apartments/);
+    }
+  });
+
+  it("keeps city stills off nationwide posts and other named localities", () => {
+    const nationwide = pickCardnewsPhotos({
+      title: "2026년 소상공인 정책자금 지원",
+      category: "소상공인",
+      count: 7,
+    });
+    for (const photo of nationwide) {
+      expect(photo.filePath).not.toMatch(/daejeon-|busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|mangwon|coex|bukchon|hipass|kintex/);
+      expect(photo.filePath).not.toMatch(/housing-apartments/);
     }
   });
 
@@ -98,8 +133,31 @@ describe("pickCardnewsPhotos", () => {
     ]) {
       const photos = pickCardnewsPhotos({ ...input, count: 7 });
       for (const photo of photos) {
-        expect(photo.filePath).not.toMatch(/seoul-bus|seoul-city|bukchon|sarangchae|deoksugung|hipass/);
+        expect(photo.filePath).not.toMatch(/seoul-bus|seoul-city|bukchon|sarangchae|deoksugung|hipass|gwangjang|mangwon|coex/);
+        expect(photo.filePath).not.toMatch(/daejeon-|busan-|daegu-|gwangju-|jeju-|kintex/);
       }
+    }
+  });
+
+  it("keeps the Goyang KINTEX still on Goyang and KINTEX posts only", () => {
+    const goyang = pickCardnewsPhotos({
+      title: "2026년 고양 킨텍스 전시 박람회 참가 지원",
+      category: "소상공인",
+      count: 7,
+    });
+    expect(goyang.some((photo) => /kintex/.test(photo.filePath))).toBe(true);
+    for (const photo of goyang) {
+      expect(photo.filePath).not.toMatch(/daejeon-|busan-|daegu-|gwangju-|jeju-|seoul-|gwangjang|coex/);
+    }
+
+    const boeun = pickCardnewsPhotos({
+      title: "2026년 보은군 청년 소상공인 점포 임차료 월 30만원 지원",
+      category: "소상공인",
+      count: 7,
+    });
+    expect(new Set(boeun.map((photo) => photo.filePath)).size).toBe(7);
+    for (const photo of boeun) {
+      expect(photo.filePath).not.toMatch(/kintex/);
     }
   });
 
@@ -123,19 +181,19 @@ describe("pickCardnewsPhotos", () => {
         slug: "daegu-whx-medical",
         title: "2027년 대구 의료기기 두바이 WHX 참가, 글로벌 마케팅 지원",
         category: "소상공인",
-        cover: /coex|expo|drum|busan-container|busan-ferry|busan-port|korea-coast-road/,
+        cover: /daegu-|coex|expo|drum|bexco|kintex|hanbit|busan-container|busan-ferry|busan-port|busan-jagalchi|korea-hanmi|korea-coast-road/,
       },
       {
         slug: "daejeon-popup-brewery",
         title: "2026년 대전·세종 양조장 팝업스토어, 동행축제 기획판매전 참여기업 모집",
         category: "소상공인",
-        cover: /market|gwangjang-jeon/,
+        cover: /daejeon-|market|gwangjang|mangwon|chilseong|myeongdeok|yangnyeong|gukje|yangdong/,
       },
       {
         slug: "southwest-bixpo",
         title: "2026년 서남권 BIXPO 전시 공동홍보관 참가 중소기업 모집",
         category: "소상공인",
-        cover: /coex|expo|drum|busan-container|busan-ferry|busan-port/,
+        cover: /coex|expo|drum|bexco|kintex|hanbit|busan-container|busan-ferry|busan-port|busan-jagalchi|korea-hanmi/,
       },
       {
         slug: "jeju-charter-bus",
