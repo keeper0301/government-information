@@ -12,15 +12,9 @@ const API =
 const KEY = process.env.DATA_GO_KR_API_KEY || "";
 
 type FscItem = {
-  finPrdNm?: string;
-  ofrInstNm?: string;
-  hdlInst?: string;
-  lnLmt?: string;
-  irt?: string;
-  irtCtg?: string;
-  trgt?: string;
-  tgtFltr?: string;
-  suprTgtDtlCond?: string;
+  finPrdNm?: string; ofrInstNm?: string; hdlInst?: string;
+  lnLmt?: string; irt?: string; irtCtg?: string;
+  trgt?: string; tgtFltr?: string; suprTgtDtlCond?: string;
   usge?: string;
   rdptMthd?: string;
   maxTotLnTrm?: string;
@@ -72,6 +66,12 @@ export function guaranteeLimit(text: string, id?: string) {
 }
 // 기관과 오류 문구가 모두 일치할 때만 안내를 교정하고 수집 원문은 보존한다.
 export function financeContact(agency: string, contact: string) {
+  // 확인한 원문 세 종류만 번호와 다음 기관명 사이를 나눈다.
+  if (agency === "경기신용보증재단" && (
+    contact === "경기신용보증재단 각 영업점 1577-5900경기도 지역금융과 031-8030-4723, 4724" ||
+    contact === "경기신용보증재단 각 영업점 1577-5900경기도시장상권진흥원 1600-8001경기도 지역금융과 031-8030-4723, 4724"
+  )) return contact.replace(/(\d)(?=경기도)/g, "$1 / ");
+  if (agency === "대구신용보증재단" && contact === "죽전지점 : 053-560-6400유통단지지점 : 053-601-5255범어동지점 : 053-744-6500월배지점 : 053-639-4343동지점 : 053-982-7500중앙지점 : 053-256-0300서지점 : 053-571-2500") return contact.replace(/(\d)(?=[가-힣])/g, "$1 / ");
   if (agency === "광주신용보증재단" && contact === "광주신용보증재단 062-950-0000") return "광주신용보증재단 062-950-0011";
   if (agency === "신협" && /^신용협동중앙회 고객지원센터1566-60001644-600[0-3]$/.test(contact)) {
     return "신협 전자금융콜센터 1566-6000 / 1644-6000";
