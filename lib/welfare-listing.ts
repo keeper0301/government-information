@@ -25,12 +25,27 @@ export function parseWelfarePage(value: string | undefined): number {
 const CARD_COLUMNS = "id,title,category,target,description,benefits,apply_start,apply_end,source,source_code,source_id,source_url,income_target_level,household_target_tags,summary_short,unique_insight";
 const RECOMMENDATION_COLUMNS = `${CARD_COLUMNS},eligibility,detailed_content,region,district,benefit_tags`;
 
+// 경기도 광주시만 적힌 공고를 남부 광주와 구분하고 복수 지역 표기는 유지합니다.
+const gyeonggiCity = /^경기도? *광주시? *$/;
+
+export function matchesMapRegion(name: string, label: string | null) {
+  if (name === "전국") return label === null || label === "전국";
+  if (label === null) return false;
+  const patterns = getRegionMatchPatterns(name);
+  if (patterns.includes("광주") && gyeonggiCity.test(label)) return false;
+  return patterns.some(part => label.includes(part));
+}
+
 function filteredQuery(client: SupabaseClient, columns: string, filters: WelfareFilters, today: string, count?: "exact" | "head") {
   let query = client.from("welfare_programs").select(columns, count ? { count: "exact", head: count === "head" } : undefined)
     .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null);
   if (filters.category !== "전체") query = query.eq("category", filters.category);
   if (filters.region === "전국") query = query.or("region.eq.전국,region.is.null");
-  else if (filters.region !== "전체") query = query.or(getRegionMatchPatterns(filters.region).map(region => `region.ilike.%${region}%`).join(","));
+  else if (filters.region !== "전체") {
+    const patterns = getRegionMatchPatterns(filters.region);
+    query = query.or(patterns.map(region => `region.ilike.%${region}%`).join(","));
+    if (patterns.includes("광주")) query = query.not("region", "imatch", gyeonggiCity.source);
+  }
   if (filters.target !== "전체") query = query.ilike("target", `%${filters.target}%`);
   if (filters.age) query = query.contains("age_tags", [filters.age]);
   for (const token of filters.search.trim().split(/\s+/).map(value => value.replace(/[,()%:*]/g, "")).filter(Boolean)) {
@@ -59,7 +74,7 @@ const getPublicListing = unstable_cache(async (filters: WelfareFilters, today: s
   ]);
   if (error) throw new Error("정책 목록 조회 실패", { cause: error });
   return { data: (data ?? []) as unknown as WelfareProgram[], count, categoryCounts };
-}, ["public-welfare-listing-v2"], { revalidate: 60 });
+}, ["public-welfare-listing-v3"], { revalidate: 60 });
 
 export function loadWelfarePublicListing(filters: WelfareFilters) {
   return getPublicListing(filters, koreanDay());
@@ -71,6 +86,7 @@ export async function loadWelfareRecommendationPool(client: SupabaseClient, filt
   let query = filteredQuery(client, RECOMMENDATION_COLUMNS, filters, koreanDay());
   if (filters.region === "전체" && profile.signals.region) {
     const aliases = REGION_ALIASES[profile.signals.region] ?? [profile.signals.region];
+    if (aliases.includes("광주")) query = query.not("region", "imatch", gyeonggiCity.source);
     query = query.or(["region.ilike.%전국%", ...aliases.map(region => `region.ilike.%${region}%`)].join(","));
   }
   const { data, error } = await query.limit(100);
