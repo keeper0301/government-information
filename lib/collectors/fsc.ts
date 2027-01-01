@@ -3,11 +3,8 @@ import type { Collector, CollectedItem } from "./index";
 import { portalPage } from "./index";
 import { inferRegionFromTitle } from "@/lib/regions";
 import {
-  extractAgeTags,
-  extractBenefitTags,
-  extractHouseholdTags,
-  extractOccupationTags,
-  extractRegionTags,
+  extractAgeTags, extractBenefitTags, extractHouseholdTags,
+  extractOccupationTags, extractRegionTags,
 } from "@/lib/tags/taxonomy";
 
 const API =
@@ -37,12 +34,7 @@ type FscItem = {
 };
 
 type FscResponse = {
-  response?: {
-    body?: {
-      items?: { item?: FscItem[] | FscItem };
-      totalCount?: number;
-    };
-  };
+  response?: { body?: { items?: { item?: FscItem[] | FscItem }; totalCount?: number } };
 };
 
 // 유의미한 값 (dash 제외)
@@ -79,9 +71,18 @@ export function guaranteeLimit(text: string, id?: string) {
   return text;
 }
 
-// 경남신용보증재단의 팩스가 문의처로 들어온 경우에만 대표전화로 표시한다.
+// 기관과 오류 문구가 모두 일치할 때만 안내를 교정하고 수집 원문은 보존한다.
 export function financeContact(agency: string, contact: string) {
-  return agency === "경남신용보증재단" && contact === "055-715-5130" ? "1644-2900" : contact;
+  if (agency === "신협" && /^신용협동중앙회 고객지원센터1566-60001644-600[0-3]$/.test(contact)) {
+    return "신협 전자금융콜센터 1566-6000 / 1644-6000";
+  }
+  if (agency === "SGI서울보증" && contact === "033-370-2627") return "취급 저축은행 고객센터";
+  if (agency === "경남신용보증재단" && contact === "055-715-5130") return "1644-2900";
+  if (agency !== "지역신용보증재단" || !contact.startsWith("지역신용보증재단: ")) return contact;
+  return contact
+    .replace(/(?<=: |, )\(서울\) 1588-6119(?=, |$)/g, "(서울) 1577-6119")
+    .replace(/(?<=: |, )\(경남\) 055-212-1250(?=, |$)/g, "(경남) 1644-2900")
+    .replace(/(?<=: |, )\(제주\) 064-758-5740(?=, |$)/g, "(제주) 064-750-4800");
 }
 
 function productId(it: FscItem) {
