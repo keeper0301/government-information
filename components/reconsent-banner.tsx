@@ -4,7 +4,7 @@
 // ReconsentBanner — 재동의 안내 배너 (클라이언트)
 // ============================================================
 // 필수 동의(개인정보처리방침·이용약관) 가 누락되었거나 버전이 낮은 사용자에게
-// 내용 상단(Nav 바로 아래)에 한 줄 배너로 알림. /mypage 로 이동 CTA + X 닫기.
+// 내용 상단(Nav 바로 아래)에 화면 너비에 맞춰 안내. /mypage 로 이동 CTA + X 닫기.
 //
 // 동작:
 // - 마운트 시 localStorage 의 dismiss 만료시각 체크 → 아직이면 숨김
@@ -89,21 +89,24 @@ export function ReconsentBanner({ missing }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="sticky top-[58px] z-40 bg-amber-50 border-b border-amber-200"
+      className="md:sticky md:top-[58px] md:z-40 bg-amber-50 border-b border-amber-200"
     >
-      <div className="max-w-content mx-auto px-5 lg:px-10 py-3 flex items-center gap-4 max-md:gap-3">
-        <span aria-hidden="true" className="text-[16px]">
+      <div className="max-w-content mx-auto px-5 lg:px-10 py-3 flex items-center gap-4 max-md:gap-2 max-md:px-4 max-md:py-2">
+        <span aria-hidden="true" className="hidden md:block text-[16px]">
           📋
         </span>
-        <p className="flex-1 text-[13px] leading-[1.5] text-amber-900">
+        <p className="hidden md:block flex-1 text-[13px] leading-[1.5] text-amber-900">
           <span className="font-semibold">{labelList}</span> 동의 기록을 확인해
           주세요. 최신 방침에 동의하시면 맞춤 알림·추천을 정확하게 받을 수 있어요.
         </p>
         <a
           href="/mypage"
-          className="shrink-0 text-[13px] font-semibold text-amber-900 no-underline hover:underline whitespace-nowrap"
+          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-sm text-amber-900 no-underline hover:underline md:flex-none md:text-[13px] md:whitespace-nowrap"
         >
-          확인하러 가기 →
+          {/* 작은 화면에서는 안내 전체를 눌러 동의 기록을 확인할 수 있습니다. */}
+          <span className="md:hidden">{labelList}</span>
+          <span className="font-semibold md:hidden">동의 기록 확인하기 →</span>
+          <span className="hidden font-semibold md:inline">확인하러 가기 →</span>
         </a>
         <button
           type="button"
