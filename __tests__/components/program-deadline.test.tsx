@@ -53,11 +53,11 @@ it("이미 끝난 사업은 홈 마감 임박에서 제외한다", () => {
   expect(renderToStaticMarkup(<AlertStrip programs={[program]} />).length).toBe(0);
 });
 
-it("검색에서 마감됨과 상시를 구분한다", () => {
+it("검색은 기한이 없으면 배지를 숨기고 대출 목록은 신청 기간 미확인으로 표시한다", () => {
   expect(renderToStaticMarkup(<SearchDeadline {...programDeadline(row)} />)).toContain("마감됨");
   expect(renderToStaticMarkup(<SearchDeadline {...programDeadline({apply_end: null})} />)).toBe("");
   expect(renderToStaticMarkup(<ProgramRow program={loanToDisplay({...row, apply_end: null} as never)} />))
-    .toContain("상시");
+    .toContain("신청 기간 미확인");
 });
 
 it.each(["문의 오후 6시", "접수 마감은 12월 17일 18:00", "접수 마감은 12월 18일 18:00에서 연장"])(

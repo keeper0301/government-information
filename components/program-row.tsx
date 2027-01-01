@@ -75,9 +75,10 @@ export function ProgramRow({
   // 그 외엔 hover 시에만 blue 액센트 등장 (정적 상태 차분).
   const { isClosed, dday } = currentDeadline(program, useDeadlineClock(program.closesAt));
   const isUrgent = !isClosed && dday !== null && dday <= 7;
-  // 마감까지 남은 일수가 없어도 다음 분기 접수를 기다리는 사업은 상시 신청이 아닙니다.
+  // 마감일 누락과 제목에 명시된 상시 접수를 구분한다.
+  const ongoing = !program.endDate && /(?:^|\s|\(|\[)상시\s*(?:모집|접수|신청)(?:\)|\])?\s*$/.test(program.title);
   const deadlineLabel = isClosed ? "마감됨" : dday !== null ? `D-${dday}`
-    : program.awaitingQuarter ? "접수 예정" : "상시";
+    : program.awaitingQuarter ? "접수 예정" : ongoing ? "상시" : "신청 기간 미확인";
 
   // 자격 진단 — businessProfile 있을 때만 평가 (없으면 null → 배지 미노출)
   // server-side 평가라 React render 마다 호출되지만, evaluateBusinessMatch 는
