@@ -18,7 +18,6 @@ import {
   PERSONAL_SECTION_MAX_ITEMS,
 } from "@/lib/personalization/types";
 import { EmptyProfilePrompt } from "@/components/personalization/EmptyProfilePrompt";
-import { MatchBadge } from "@/components/personalization/MatchBadge";
 import type { WelfareProgram } from "@/lib/database.types";
 import { type ScorableItem } from "@/lib/personalization/score";
 import { EditorialReviewNote, welfareReviewChecklist } from "@/components/editorial-review-note";
@@ -297,20 +296,13 @@ export default async function WelfarePage({ searchParams }: Props) {
         {programs.length > 0 ? (
           <div data-app-banner-content className="flex flex-col bg-white border border-grey-200 rounded-2xl px-6 md:px-8 py-2">
             {programs.map((p, idx) => (
-              // MatchBadge 를 ProgramRow 오른쪽 상단에 absolute 로 겹쳐 표시
-              // ProgramRow 시그니처 무변경 — relative wrapper 로만 배지 추가
               <div key={p.id} className="contents">
-                <div className="relative">
+                <div>
                   <ProgramRow
                     program={p}
+                    matched={personalIds.has(p.id)}
                     businessProfile={profile?.signals.businessProfile}
                   />
-                  {/* 분리 섹션에 노출된 항목 → ✨ 내 조건 배지 */}
-                  {personalIds.has(p.id) && (
-                    <div className="absolute top-4 right-0 pointer-events-none">
-                      <MatchBadge />
-                    </div>
-                  )}
                 </div>
                 {/* [E2 광고] in-feed — page=1 의 5번째 row 다음에만 1회.
                     이탈률 우려로 페이지 2+ 는 skip. AdSlot 자체가 max-w-content
