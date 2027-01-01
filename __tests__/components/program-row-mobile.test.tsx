@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { ProgramRow } from "@/components/program-row";
 import type { DisplayProgram } from "@/lib/programs";
 
@@ -11,6 +13,53 @@ const sample: DisplayProgram = {
   source: "경기도 부천산업진흥원", sourceCode: null, sourceUrl: null,
   incomeTargetLevel: null, householdTargetTags: [], summaryShort: null, uniqueInsight: null,
 };
+
+it.each([
+  ["welfare", false], ["loan", false], ["welfare", true], ["loan", true],
+] as const)("%s 중복 카드 중 하나만 복원하고 강조한다 (저장 차단 %s)", (type, blocked) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const program = { ...sample, type };
+  const rows = <><ProgramRow program={program} /><ProgramRow program={program} /></>;
+  const previous = location.href;
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  try {
+    if (blocked) {
+      const deny = () => { throw new DOMException("저장 차단", "SecurityError"); };
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(deny);
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(deny);
+    }
+    history.replaceState(null, "", "/" + type + "?page=2");
+    flushSync(() => root.render(rows));
+    const clicked = host.querySelectorAll("a")[1];
+    clicked.addEventListener("click", event => event.preventDefault(), { once: true });
+    clicked.click();
+    flushSync(() => root.render(null));
+    history.replaceState(null, "", "#program-demo");
+    flushSync(() => root.render(rows));
+    const cards = [...host.querySelectorAll("a")];
+    for (const element of cards) {
+      element.scrollIntoView = vi.fn();
+      element.animate = vi.fn();
+    }
+    frames.forEach(callback => callback(0));
+    // 저장을 차단하면 공고 순번을 알 수 없으므로 같은 공고의 첫 번째 카드를 선택한다.
+    const selected = blocked ? 0 : 1;
+    expect(cards[selected].scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(cards[selected].animate).toHaveBeenCalledTimes(1);
+    expect(cards[1 - selected].scrollIntoView).not.toHaveBeenCalled();
+    expect(cards[1 - selected].animate).not.toHaveBeenCalled();
+    expect(cards[1].getAttribute("href")).toBe("/" + type + "/demo");
+  } finally {
+    root.unmount();
+    host.remove();
+    history.replaceState(null, "", previous);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
 
 function card(values: Partial<DisplayProgram> = {}, matched = false) {
   const program = { ...sample, ...values };

@@ -14,6 +14,7 @@ import {
   type BusinessProfile,
 } from "@/lib/eligibility/business-match";
 import { trackEvent } from "@/lib/analytics/track-client";
+import { rememberProgram, restoreProgram } from "./program-list-return";
 
 const iconMap = {
   house: HouseIcon,
@@ -108,7 +109,8 @@ export function ProgramRow({
   );
 
   // Phase A — trackingEventType 전달된 경우 click 시 자동 event 기록
-  function onClick() {
+  function onClick(event: React.MouseEvent<HTMLAnchorElement>) {
+    rememberProgram(event);
     if (!trackingEventType) return;
     trackEvent({
       event_type: trackingEventType,
@@ -123,7 +125,7 @@ export function ProgramRow({
     <a
       href={`/${program.type}/${program.id}`}
       aria-label={ariaLabel}
-      onClick={trackingEventType ? onClick : undefined}
+      data-program-row ref={restoreProgram} onClick={onClick}
       className="group relative block py-6 max-md:py-4 -mx-4 px-4 rounded-2xl border-b border-grey-100 last:border-b-0 cursor-pointer no-underline text-inherit transition-all duration-150 hover:bg-grey-50 hover:translate-x-[1px]"
     >
       {/* 좌측 액센트 막대 — 평소 투명, hover 시 blue-500 등장.

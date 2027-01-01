@@ -5,6 +5,55 @@ import { useSyncExternalStore } from "react";
 
 type ListType = "welfare" | "loan";
 
+// 같은 공고가 추천과 일반 목록에 모두 나올 때만 탭 안에서 순번을 구분한다.
+const occurrenceKey = "keepio:program-occurrence";
+
+function matchingCards(card: HTMLAnchorElement) {
+  return Array.from(document.querySelectorAll<HTMLAnchorElement>("a[data-program-row]"))
+    .filter(item => item.pathname === card.pathname);
+}
+
+export function rememberProgram(event: React.MouseEvent<HTMLAnchorElement>) {
+  const card = event.currentTarget;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (location.pathname !== "/loan" && location.pathname !== "/welfare") return;
+  try {
+    const index = matchingCards(card).indexOf(card);
+    if (index > 0) sessionStorage.setItem(occurrenceKey, card.pathname + ":" + index);
+    else sessionStorage.removeItem(occurrenceKey);
+  } catch {
+    // 저장이 차단되어도 상세 이동은 그대로 진행한다.
+  }
+}
+
+// 목록이 실제로 그려진 뒤에만 이동한다. 사라진 공고에는 이동이 발생하지 않는다.
+export function restoreProgram(card: HTMLAnchorElement | null) {
+  if (!card || !location.hash.startsWith("#program-")) return;
+  const target = location.pathname + "/" + location.hash.slice("#program-".length);
+  if (card.pathname !== target) return;
+  const frame = requestAnimationFrame(() => {
+    if (!card.isConnected || location.pathname + "/" + location.hash.slice("#program-".length) !== target) return;
+    const cards = matchingCards(card);
+    if (cards[0] !== card) return;
+    let selected = card;
+    try {
+      const saved = sessionStorage.getItem(occurrenceKey);
+      selected = cards.find((_, index) => saved === target + ":" + index) ?? card;
+      sessionStorage.removeItem(occurrenceKey);
+    } catch {
+      // 순번을 읽을 수 없으면 같은 공고 중 첫 번째를 사용한다.
+    }
+    selected.focus({ preventScroll: true });
+    selected.scrollIntoView({ block: "center", behavior: "instant" });
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    selected.animate?.(
+      [{ backgroundColor: "#dbeafe" }, { backgroundColor: "transparent" }],
+      { duration: 1800, easing: reduced ? "steps(1, end)" : "ease-in" },
+    );
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 // 목록 카드는 일반 링크로 이동하므로 문서가 열린 시점의 출처만 사용한다.
 // 다른 상세로 화면만 바뀌었다면 이전 문서의 검색 조건을 재사용하지 않는다.
 function readReferrer() {
@@ -38,7 +87,11 @@ function listHref(type: ListType, referrer: string) {
     if (key === "sort" && value !== "recent") continue;
     params.set(key, value);
   }
-  return params.size ? path + "?" + params : path;
+  const list = params.size ? path + "?" + params : path;
+  const [, section, id, extra] = location.pathname.split("/");
+  if (section !== type || extra !== undefined || !/^[a-zA-Z0-9_-]+$/.test(id ?? "")) return list;
+  if (from.search && !params.size) return path;
+  return list + "#program-" + id;
 }
 
 export function ProgramListReturn({ type }: { type: ListType }) {
@@ -48,7 +101,7 @@ export function ProgramListReturn({ type }: { type: ListType }) {
   return (
     <Link href={href} prefetch={false}
       className="inline-flex min-h-11 items-center font-medium text-blue-700 no-underline hover:underline">
-      {href.includes("?") ? "← 보던 목록으로" : label}
+      {href.includes("#program-") ? "← 보던 목록으로" : label}
     </Link>
   );
 }
