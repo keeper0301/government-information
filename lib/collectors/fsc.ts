@@ -15,12 +15,8 @@ type FscItem = {
   finPrdNm?: string; ofrInstNm?: string; hdlInst?: string;
   lnLmt?: string; irt?: string; irtCtg?: string;
   trgt?: string; tgtFltr?: string; suprTgtDtlCond?: string;
-  usge?: string;
-  rdptMthd?: string;
-  maxTotLnTrm?: string;
-  rltSite?: string;
-  cnpl?: string;
-  mgmDln?: string;
+  usge?: string; rdptMthd?: string; maxTotLnTrm?: string;
+  rltSite?: string; cnpl?: string; mgmDln?: string;
   snq?: string;
   prdExisYn?: string;
   rsdAreaPamtEqltIstm?: string;
@@ -66,6 +62,10 @@ export function guaranteeLimit(text: string, id?: string) {
 }
 // 기관과 오류 문구가 모두 일치할 때만 안내를 교정하고 수집 원문은 보존한다.
 export function financeContact(agency: string, contact: string) {
+  // 충청북도 공고 제2026-1958호 4쪽의 공통 상담처만 표시하고 과거 상품 조건은 유지한다.
+  if (agency === "충청북도기업진흥원" && /^충북기업진흥원\(043-230-9751~[6-9]\)$/.test(contact)) {
+    return "충북기업진흥원 2027년 공통 문의 · 자금 상담 043-230-9751, 043-230-9729 / 온라인 시스템 문의 043-230-9752~9754, 043-230-9729";
+  }
   // 확인한 원문 세 종류만 번호와 다음 기관명 사이를 나눈다.
   if (agency === "경기신용보증재단" && (
     contact === "경기신용보증재단 각 영업점 1577-5900경기도 지역금융과 031-8030-4723, 4724" ||
