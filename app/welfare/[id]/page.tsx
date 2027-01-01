@@ -1,5 +1,6 @@
 import { readPublicProgram } from "./public-program";
 import Link from "next/link";
+import { ProgramListReturn } from "@/components/program-list-return";
 import { notFound } from "next/navigation";
 import { ShareButton } from "@/components/share-button";
 import { RelatedPrograms } from "@/components/related-programs";
@@ -112,7 +113,7 @@ export default async function WelfareDetailPage({ params }: Props) {
       <div className="mx-auto max-w-content px-5 lg:px-10">
       {/* Breadcrumb */}
       <nav className="text-sm text-grey-700 mb-6">
-        <Link href="/welfare" className="font-medium no-underline hover:text-blue-500 transition-colors">복지 지원사업</Link>
+        <ProgramListReturn type="welfare" />
         <span className="mx-2 text-grey-600">&gt;</span>
         <span className="text-grey-900 font-medium">{program.title.length > 30 ? program.title.substring(0, 30) + "..." : program.title}</span>
       </nav>

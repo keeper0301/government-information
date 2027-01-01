@@ -1,6 +1,7 @@
 import { appDocuments } from "@/lib/app-documents";
 import { LoanSourceReference } from "@/components/policy/loan-source-reference";
 import Link from "next/link";
+import { ProgramListReturn } from "@/components/program-list-return";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/ad-slot";
@@ -184,7 +185,7 @@ export default async function LoanDetailPage({ params }: Props) {
       <section className="max-w-content mx-auto px-6 lg:px-10">
         {/* Breadcrumb */}
         <nav className="text-sm text-grey-700 mb-6">
-          <Link href="/loan" className="font-medium no-underline hover:text-blue-500 transition-colors">대출·지원금</Link>
+          <ProgramListReturn type="loan" />
           <span className="mx-2 text-grey-600">&gt;</span>
           <span className="text-grey-900 font-medium">{program.title.length > 30 ? program.title.substring(0, 30) + "..." : program.title}</span>
         </nav>
