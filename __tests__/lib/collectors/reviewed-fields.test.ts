@@ -3,6 +3,19 @@ import { runOneCollector, type CollectedItem } from "@/lib/collectors";
 
 type Stored = Record<string, unknown>;
 
+it.each(["fsc", "kinfa"])("%s 금리 표기만 다르면 기존 표시와 새 원자료를 보존한다", async source => {
+  const old = "2.0~ 3.5%", rate = "2~3.5%";
+  const saved = { interest_rate: old, description: "금리: " + old, loan_amount: "500만원", apply_method: "방문" };
+  const next = { interestRate: rate, description: "금리: " + rate, loanAmount: "500만원", applyMethod: "방문", rawPayload: { rate } };
+  const changes = [{}, { interestRate: "2~4%" }, { description: "금리: 2~4%" },
+    { interestRate: "2~3.51%", description: "금리: 2~3.51%" }, { description: "금리: 2~3.5%\n조건 변경" },
+    { loanAmount: "600만원" }, { applyMethod: "온라인" }, { interestRate: "2~3.5% 이내" }];
+  const batch = changes.map((change, i) => ({ ...item(source, String(i)), ...next, ...change }));
+  const { writes, result } = await collect(batch, batch.map(row => ({ ...saved, source_id: row.sourceId })));
+  expect(result).toMatchObject({ collected: 1, skipped: 7, errors: 0 });
+  expect(writes[0]).toMatchObject({ ...saved, source_id: "0", raw_payload: next.rawPayload });
+});
+
 it("서민금융 재수집에서 검수한 금리와 한도를 지킨다", async () => {
   const {writes,result} = await collect([item("kinfa"),item("kinfa","2"),item("kinfa","3")],
     [{source_id:"1",interest_rate:"검수 금리"},{source_id:"2",loan_amount:"검수 한도"}]);
