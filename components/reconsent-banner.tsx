@@ -89,7 +89,7 @@ export function ReconsentBanner({ missing }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="md:sticky md:top-[58px] md:z-40 bg-amber-50 border-b border-amber-200"
+      className="max-md:relative max-md:top-[59px] md:sticky md:top-[58px] md:z-40 bg-amber-50 border-b border-amber-200"
     >
       <div className="max-w-content mx-auto px-5 lg:px-10 py-3 flex items-center gap-4 max-md:gap-2 max-md:px-4 max-md:py-2">
         <span aria-hidden="true" className="hidden md:block text-[16px]">

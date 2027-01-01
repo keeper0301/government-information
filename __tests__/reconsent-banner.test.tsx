@@ -2,6 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReconsentBanner } from "@/components/reconsent-banner";
+import { Nav } from "@/components/nav";
+
+vi.mock("@/components/user-menu", () => ({ UserMenu: () => null }));
+vi.mock("@/components/notification-bell", () => ({ NotificationBell: () => null }));
+vi.mock("@/lib/nav/nav-auth-state", () => ({
+  getNavAuthState: async () => ({ loggedIn: false, isAdmin: false, alarmCount: 0 }),
+}));
 
 const route = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.current }));
@@ -27,6 +34,20 @@ afterEach(() => {
   localStorage.removeItem(key);
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it("휴대폰에서는 실제 고정 메뉴 높이와 테두리만큼 안내를 내린다", async () => {
+  await act(async () => {
+    root.render(<><Nav /><ReconsentBanner missing={["privacy_policy", "terms"]} /></>);
+  });
+  const menu = host.querySelector("nav")!;
+  const banner = host.querySelector('[role="status"]')!;
+  expect(menu.classList.contains("fixed")).toBe(true);
+  expect(menu.classList.contains("border-b")).toBe(true);
+  const height = menu.firstElementChild!.className.match(/h-\[(\d+)px\]/)?.[1];
+  expect(height).toBeDefined();
+  expect(banner.classList.contains("max-md:relative")).toBe(true);
+  expect(banner.classList.contains(`max-md:top-[${Number(height) + 1}px]`)).toBe(true);
 });
 
 it("휴대폰에서는 화면 상단을 가리지 않고 큰 화면에서만 고정한다", () => {
