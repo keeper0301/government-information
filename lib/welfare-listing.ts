@@ -52,9 +52,10 @@ function filteredQuery(client: SupabaseClient, columns: string, filters: Welfare
     query = query.or(`title.ilike.%${token}%,description.ilike.%${token}%`);
   }
   query = query.or(welfareEndFilter(today));
+  // 마감일이 같거나 없는 공고도 페이지를 나누기 전에 순서를 고정한다.
   return filters.sort === "recent"
     ? query.order("created_at", { ascending: false }).order("id")
-    : query.order("apply_end", { ascending: true, nullsFirst: false });
+    : query.order("apply_end", { ascending: true, nullsFirst: false }).order("id");
 }
 
 // 지도도 목록과 똑같은 관할·중복·마감 기준으로 개수만 조회합니다.
@@ -74,7 +75,7 @@ const getPublicListing = unstable_cache(async (filters: WelfareFilters, today: s
   ]);
   if (error) throw new Error("정책 목록 조회 실패", { cause: error });
   return { data: (data ?? []) as unknown as WelfareProgram[], count, categoryCounts };
-}, ["public-welfare-listing-v3"], { revalidate: 60 });
+}, ["public-welfare-listing-v4"], { revalidate: 60 });
 
 export function loadWelfarePublicListing(filters: WelfareFilters) {
   return getPublicListing(filters, koreanDay());
@@ -105,4 +106,4 @@ export const loadHomeWelfare = unstable_cache(async (today: string, order: "rece
   type HomeRow = Pick<WelfareProgram, "id" | "title" | "apply_end" | "apply_method" |
     "apply_start" | "source_code" | "source_url"> & { source_id: string | null };
   return (data ?? []) as unknown as HomeRow[];
-}, ["home-welfare-v1"], { revalidate: 60 });
+}, ["home-welfare-v2"], { revalidate: 60 });

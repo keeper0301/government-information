@@ -1,17 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadWelfarePublicListing, loadWelfareRecommendationPool, parseWelfarePage } from "@/lib/welfare-listing";
+import { loadHomeWelfare, loadWelfarePublicListing, loadWelfareRecommendationPool, parseWelfarePage } from "@/lib/welfare-listing";
 
 const state = vi.hoisted(() => ({ selections: [] as string[], limits: [] as number[], regions: [] as string[], order: [] as string[], failure: false }));
 vi.mock("next/cache", () => ({ unstable_cache: (callback: unknown) => callback }));
 vi.mock("@/lib/supabase/public", () => ({ createPublicClient: () => client() }));
 vi.mock("@/lib/category-counts", () => ({ getPublicProgramCategoryCounts: async () => [] }));
 function client() {
+  const order: string[] = [];
   const query = {
     select: (value: string) => { state.selections.push(value); return query; },
     not: () => query, is: () => query, eq: () => query, ilike: () => query, contains: () => query,
     or: (value: string) => { state.regions.push(value); return query; },
-    order: (value: string) => { state.order.push(value); return query; },
-    range: async () => ({ data: [{ id: "政策" }], count: 21, error: state.failure ? new Error("조회 실패") : null }),
+    order: (value: string) => { order.push(value); state.order.push(value); return query; },
+    range: async (start: number, end: number) => {
+      // 마감일이 모두 비어 있으면 두 번째 조회의 원자료 순서는 달라질 수 있다.
+      const rows = Array.from({ length: 21 }, (_, i) => ({ id: String(i + 1).padStart(2, "0"), apply_end: null }));
+      if (start > 0) rows.reverse();
+      if (order.includes("id")) rows.sort((a, b) => a.id.localeCompare(b.id));
+      return { data: rows.slice(start, end + 1), count: rows.length, error: state.failure ? new Error("조회 실패") : null };
+    },
     limit: async (value: number) => { state.limits.push(value); return { data: [], error: null }; },
   };
   return { from: () => query };
@@ -60,16 +67,30 @@ describe("공개 정책과 개인 추천 조회 분리", () => {
   });
   it("관심 조건의 새 정책과 기본 마감순 정책을 각각 정렬한다", async () => {
     await loadWelfarePublicListing(filters);
-    expect(state.order).toEqual(["apply_end"]);
+    expect(state.order).toEqual(["apply_end", "id"]);
     state.order = [];
     await loadWelfarePublicListing({ ...filters, sort: "recent" });
     expect(state.order).toEqual(["created_at", "id"]);
     expect(state.regions.join(" ")).toContain("서울");
   });
+  it("마감일이 없는 21건을 두 페이지로 나눌 때 중복과 누락이 없다", async () => {
+    const first = await loadWelfarePublicListing(filters);
+    const second = await loadWelfarePublicListing({ ...filters, page: 2 });
+    expect(first.data).toHaveLength(20);
+    expect(second.data).toHaveLength(1);
+    expect(new Set([...first.data, ...second.data].map(row => row.id)).size).toBe(21);
+  });
+  it("홈의 마감순과 최신순도 각각 고유번호로 동점을 구분한다", async () => {
+    await loadHomeWelfare("2027-01-01", "deadline");
+    await loadHomeWelfare("2027-01-01", "recent");
+    expect(state.order).toEqual(["apply_end", "id", "created_at", "id"]);
+    expect(state.limits).toEqual([20, 20]);
+  });
   it("프로필이 있으면 해당 지역과 전국의 추천 자료를 가져온다", async () => {
     await loadWelfareRecommendationPool(client() as never, { ...filters, region: "전체" },
       { isEmpty: false, signals: { region: "서울" } } as never);
     expect(state.limits).toEqual([100]);
+    expect(state.order).toEqual(["apply_end", "id"]);
     expect(state.regions.join(" ")).toContain("전국");
     expect(state.regions.join(" ")).toContain("서울");
     for (const column of ["category", "target", "benefits", "source_code", "source_url", "summary_short", "unique_insight"]) {
