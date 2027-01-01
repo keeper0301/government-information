@@ -7,6 +7,32 @@ type Row = Record<string, unknown>;
 const shared = ["title", "target", "eligibility", "description", "apply_method",
   "apply_start", "apply_end", "apply_url", "source_url"];
 
+// 두 끝값이 있는 단순 금리만 비교한다. 숫자로 반올림하지 않고 소수 끝의 0만 뺀다.
+function rateRange(value: unknown) {
+  if (typeof value !== "string") return null;
+  const match = value.match(/^(\d+(?:\.\d+)?) *~ *(\d+(?:\.\d+)?)%$/);
+  if (!match) return null;
+  return match.slice(1).map(part => part.includes(".") ? part.replace(/0+$/, "").replace(/\.$/, "") : part).join("~");
+}
+
+// 본문은 독립된 금리 한 줄만 복원한다. 다른 문구와 새 원자료는 그대로 검수한다.
+function preserveRate(item: CollectedItem, saved: Row) {
+  if (item.sourceCode !== "fsc" && item.sourceCode !== "kinfa") return item;
+  const previous = saved.interest_rate;
+  const range = rateRange(previous);
+  if (typeof previous !== "string" || !range || range !== rateRange(item.interestRate)) return item;
+  const next = { ...item, interestRate: previous };
+  if (typeof saved.description !== "string" || !item.description) return next;
+  const rateLine = /^금리: (.*)$/gm;
+  const before = [...saved.description.matchAll(rateLine)];
+  const after = [...item.description.matchAll(rateLine)];
+  if (before.length === 1 && after.length === 1 &&
+    rateRange(before[0][1]) === range && rateRange(after[0][1]) === range) {
+    next.description = item.description.replace(rateLine, before[0][0]);
+  }
+  return next;
+}
+
 // 실제 저장될 값으로 비교한다. 비어 있던 값은 보완할 수 있지만 기존 조건은 자동 교체하지 않는다.
 function conflicts(item: CollectedItem, saved: Row, next: Row, fields: string[]) {
   return fields.some(field => {
@@ -59,8 +85,17 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
 
   function keep(item: CollectedItem, {existing, matched, duplicates}: Awaited<ReturnType<typeof readSaved>>) {
     const saved = existing.get(item.sourceId);
-    if (saved ? !conflicts(item, saved, toRow(item), fields) :
-      !duplicates.has(item.sourceId) && !matched.has(item.sourceUrl ?? "")) return true;
+    if (saved) {
+      const next = preserveRate(item, saved);
+      if (!conflicts(next, saved, toRow(next), fields)) {
+        // 묶음 저장과 개별 재시도 모두 검수한 표시로 저장한다.
+        if (next !== item) {
+          item.interestRate = next.interestRate;
+          item.description = next.description;
+        }
+        return true;
+      }
+    } else if (!duplicates.has(item.sourceId) && !matched.has(item.sourceUrl ?? "")) return true;
     held++;
     return false;
   }
