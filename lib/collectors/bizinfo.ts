@@ -69,6 +69,8 @@ export function applicantRegion(title: string, owner?: string, summary = ""): Re
     && (text.includes("신청대상지가" + district + "에") || (district === "진도군" && /(?:^|☞)관내사업장을둔농수특산물생산자/.test(text))
       || (title === "[전남광주] 곡성군 2027년 공동영농 확산지원 사업자 모집 공고" && text.includes("공동영농요건을충족한농업법인"))))
     return "전남";
+  if (owner === "경기도" && /^\[경기\] (?:\d{4}년 )?서울리빙디자인페어 참가업체 모집/.test(title)
+    && text.includes("이천시및경기도내업체중지원박람회개최성격과부합하는업체")) return "경기";
   const city = title.match(/^\[경기\]\s+([가-힣]+[시군])\s/)?.[1];
   if (city && owner === "경기도" && DISTRICTS_BY_PROVINCE.gyeonggi.includes(city)
     && text.includes(city + "에서는") && text.includes("관내식품제조가공업소")) return "경기";
