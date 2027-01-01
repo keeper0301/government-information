@@ -2,7 +2,7 @@
 // https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do 에서 최신 공고와 지역 태그를 함께 받습니다.
 
 import type { Collector, CollectedItem } from "./index";
-import { fetchWithTimeout } from "./index";
+import { bizinfoPages } from "./bizinfo-pages";
 import { DISTRICTS_BY_PROVINCE, inferRegionFromTitle } from "@/lib/regions";
 import {
   extractAgeTags,
@@ -16,7 +16,6 @@ import {
 } from "@/lib/tags/taxonomy";
 import { isOutdatedByTitle, currentMinAllowedYear } from "@/lib/utils";
 
-const API_URL = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
 const KEY = process.env.BIZINFO_API_KEY || "";
 
 import { extractBizinfoItems, noticeMethod, parsePeriod, parsePubDate, type BizinfoItem } from "./bizinfo-items";
@@ -54,6 +53,11 @@ export function classifyTable(item: BizinfoItem): "welfare" | "loan" {
 
 // 제목 첫 시군과 본문 소재 조건이 일치할 때만 지역 판정용 문구를 바꾼다.
 export function regionalText(text: string, summary?: string | null): string {
+  // 지역을 찾는 복사본만 정리한다. 다른 곳에 명시된 실제 부산·대구·광주광역시는 유지한다.
+  text = text.replace(/부산물(?!류)/g, "잔여물").replace(/해운대구/g, "부산 해운대");
+  if (/^\[경기\]\s+광주시\s/.test(text)) {
+    text = text.replace(/광주시(?!장)/g, "경기도");
+  }
   const district = text.match(/^\[전남광주\]\s+([가-힣]+[시군])(?=\s|$)/)?.[1];
   if (!district || !DISTRICTS_BY_PROVINCE.jeonnam.includes(district)) return text;
   if (!summary?.includes(district + " 소재")) return text;
@@ -79,50 +83,20 @@ export function applicantRegion(title: string, owner?: string, summary = ""): Re
   return null;
 }
 
-async function fetchAll(): Promise<BizinfoItem[]> {
-  const url = new URL(API_URL);
-  url.searchParams.set("crtfcKey", KEY);
-  url.searchParams.set("dataType", "json");
-  url.searchParams.set("searchCnt", "0"); // 0 = 전체
-  url.searchParams.set("pageUnit", "1500"); // 약 1400+건 한 번에
-  // 2026-04-25 spec 변경: pageIndex 필수.
-  // 미지정 시 {"reqErr":"페이지 번호를 입력해주세요."} 반환 → items 0건.
-  url.searchParams.set("pageIndex", "1");
-
-  const res = await fetchWithTimeout(url.toString(), {
-    timeoutMs: 30000,
-    retries: 4,
-    retryDelayMs: 1000,
-    headers: {
-      "User-Agent": "Mozilla/5.0 keepioo-bot (+https://www.keepioo.com)",
-    },
-  });
-  if (!res.ok) throw new Error(`bizinfo HTTP ${res.status}`);
-
-  const text = await res.text();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(`bizinfo JSON 아님 (키 확인): ${text.substring(0, 200)}`);
-  }
-
-  // bizinfo 가 spec 위반 시 {"reqErr":"..."} 형태 200 OK 로 반환 → 명시 throw
-  const reqErr = (parsed as { reqErr?: string })?.reqErr;
-  if (reqErr) throw new Error(`bizinfo reqErr: ${reqErr}`);
-
-  // 응답 구조: 현재 { jsonArray: [...] }, 과거 { jsonArray: { item: [...] } } 또는 { item: [...] }
-  return extractBizinfoItems(parsed);
-}
-
 const collector: Collector = {
   sourceCode: "bizinfo",
   label: "기업마당 지원사업정보",
   enabled: () => !!KEY,
 
-  async *fetch({ lastFetchedAt }) {
+  async *fetch({ lastFetchedAt, bizinfoProgress }) {
     const minYear = currentMinAllowedYear();
-    const items = await fetchAll();
+    for await (const items of bizinfoPages(KEY, bizinfoProgress)) {
+      yield* collectPage(items, minYear, lastFetchedAt);
+    }
+  },
+};
+
+function* collectPage(items: BizinfoItem[], minYear: number, lastFetchedAt: Date | null) {
 
     // 최신순 정렬 (pubDate DESC)
     items.sort((a, b) => {
@@ -194,7 +168,6 @@ const collector: Collector = {
 
       yield citem;
     }
-  },
-};
+}
 
 export default collector;
