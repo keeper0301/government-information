@@ -100,6 +100,37 @@ it("지자체는 실패 시각을 기록하고 증분 수집은 마지막 성공
   }
 });
 
+it("정책자금 점검 때 마지막 성공 자료와 건수를 보존한다", async () => {
+  const previous = { last_fetched_at: "2026-12-31T11:47:50.831Z", last_source_id: "426",
+    last_published_at: "2026-11-24T00:00:00Z", last_collected_count: 3 };
+  const state = { ...previous };
+  const save = (row: object) => { Object.assign(state, row); return { error: null }; };
+  const log = { select: () => log, eq: () => log, maybeSingle: async () => ({ data: previous }),
+    upsert: save, update: (row: object) => ({ eq: () => save(row) }) };
+  const result = await runOneCollector({ from: () => log } as never, {
+    sourceCode: "semas-policy-fund", label: "시험", enabled: () => true,
+    fetch: () => (async function* () { await Promise.reject(new Error("정책자금 공식 점검 안내")); yield {} as never; })(),
+  });
+  expect(result).toMatchObject({ collected: 0, error: "정책자금 공식 점검 안내" });
+  expect(state).toMatchObject({ ...previous, last_error: result.error, updated_at: expect.any(String) });
+});
+
+it("정책자금 첫 실패에 성공 시각을 만들지 않고 복구 후 오류를 지운다", async () => {
+  const state: Record<string, unknown> = {};
+  const log = { select: () => log, eq: () => log,
+    maybeSingle: async () => ({ data: Object.keys(state).length ? state : null }),
+    upsert: (row: object) => { Object.assign(state, row); return { error: null }; } };
+  const db = { from: () => log } as never;
+  const source = { sourceCode: "semas-policy-fund", label: "시험", enabled: () => true };
+  await runOneCollector(db, { ...source, fetch: async function* () {
+    await Promise.reject(new Error("점검 중"));
+    yield {} as never;
+  } });
+  expect(state).toMatchObject({ last_fetched_at: null, last_error: "점검 중" });
+  await runOneCollector(db, { ...source, fetch: async function* () { yield* []; } });
+  expect(state).toMatchObject({ last_fetched_at: expect.any(String), last_error: null });
+});
+
 it("잘못된 응답 구조는 정상 빈 목록으로 보지 않는다", async () => {
   try {
     vi.stubGlobal("fetch",async()=>new Response('{"response":{"body":{"items":{"item":"오류"}}}}'));
