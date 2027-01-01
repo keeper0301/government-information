@@ -1,17 +1,12 @@
 "use client";
 
 import {
-  HouseIcon,
-  BriefcaseIcon,
-  HeartIcon,
-  MedicalIcon,
-  CoinIcon,
-  StoreIcon,
-  ShieldCheckIcon,
+  HouseIcon, BriefcaseIcon, HeartIcon, MedicalIcon, CoinIcon, StoreIcon, ShieldCheckIcon,
 } from "./icons";
 import type { DisplayProgram } from "@/lib/programs";
 import { currentDeadline, useDeadlineClock } from "@/components/policy/program-deadline";
 import { cleanDescription } from "@/lib/utils";
+import { MatchBadge } from "./personalization/MatchBadge";
 import { EligibilityBadges } from "./personalization/EligibilityBadges";
 import { BusinessMatchBadge } from "./personalization/BusinessMatchBadge";
 import {
@@ -37,26 +32,18 @@ const iconMap = {
 const ICON_BG_CLASS = "bg-blue-50";
 const ICON_TEXT_CLASS = "text-blue-600";
 
-function DdayLabel({ dday, label }: { dday: number | null; label: string }) {
-  // 마감 정보는 사용자가 가장 먼저 봐야 할 시그널이라 12px·semibold 로 키움.
-  // 11px 은 한국어 본문 13~15px 와 너무 격차가 커서 노안·40·50대가 놓치기 쉬움.
-  if (dday === null) {
-    return (
-      <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-grey-100 text-grey-600">
-        {label}
-      </span>
-    );
-  }
-  if (dday <= 7) {
-    return (
-      <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-[#FFEEEE] text-red">
-        {label}
-      </span>
-    );
-  }
+// 같은 기한을 모바일에서는 말로 풀고 큰 화면에서는 기존 약식으로 표시합니다.
+function DdayLabel({ dday, label, mobile }: { dday: number | null; label: string; mobile: string }) {
+  const color = dday === null ? "bg-grey-100 text-grey-600"
+    : dday <= 7 ? "bg-[#FFEEEE] text-red" : "bg-blue-50 text-blue-600";
   return (
-    <span className="shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-600">
-      {label}
+    <span className={`shrink-0 text-[12px] font-semibold px-2 py-0.5 rounded ${color}`}>
+      {label === mobile ? label : (
+        <>
+          <span className="max-md:hidden">{label}</span>
+          <span className="md:hidden">{mobile}</span>
+        </>
+      )}
     </span>
   );
 }
@@ -69,11 +56,13 @@ function compactText(text: string, maxLength: number): string {
 
 export function ProgramRow({
   program,
+  matched = false,
   businessProfile,
   trackingEventType,
   trackingSourcePage,
 }: {
   program: DisplayProgram;
+  matched?: boolean;
   // 자영업자 자격 진단 — 입력한 사용자만 prop 전달. 미입력 사용자는 undefined.
   businessProfile?: BusinessProfile | null;
   // Phase A click 분석 — recommend 결과 등에서 사용. 없으면 추적 X.
@@ -104,10 +93,14 @@ export function ProgramRow({
     program.summaryShort ||
     cleanDescription(program.description);
   const visibleDescription = compactText(rawDescription, 150);
+  const mobileDeadline = isClosed || dday === null ? deadlineLabel
+    : dday === 0 ? "오늘 마감" : `마감 ${dday}일 전`;
   const ariaLabel = compactText(
     [
       program.title,
-      deadlineLabel,
+      mobileDeadline,
+      matched ? "내 조건" : "",
+      program.amount,
       visibleDescription,
       program.source,
     ].filter(Boolean).join(" · "),
@@ -131,7 +124,7 @@ export function ProgramRow({
       href={`/${program.type}/${program.id}`}
       aria-label={ariaLabel}
       onClick={trackingEventType ? onClick : undefined}
-      className="group relative block py-6 -mx-4 px-4 rounded-2xl border-b border-grey-100 last:border-b-0 cursor-pointer no-underline text-inherit transition-all duration-150 hover:bg-grey-50 hover:translate-x-[1px]"
+      className="group relative block py-6 max-md:py-4 -mx-4 px-4 rounded-2xl border-b border-grey-100 last:border-b-0 cursor-pointer no-underline text-inherit transition-all duration-150 hover:bg-grey-50 hover:translate-x-[1px]"
     >
       {/* 좌측 액센트 막대 — 평소 투명, hover 시 blue-500 등장.
           마감 임박(D-7 이내) 행은 항상 빨간 액센트로 긴박성 강조.
@@ -145,20 +138,24 @@ export function ProgramRow({
         }`}
       />
       {/* 데스크톱: 아이콘 + 제목/설명 + 금액 가로 배치 */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 max-md:flex-col max-md:items-stretch max-md:gap-2">
         <div
-          className={`shrink-0 w-11 h-11 ${ICON_BG_CLASS} rounded-xl grid place-items-center transition-transform duration-150 group-hover:scale-105 max-md:w-9 max-md:h-9`}
+          className={`shrink-0 w-11 h-11 ${ICON_BG_CLASS} rounded-xl grid place-items-center transition-transform duration-150 group-hover:scale-105 max-md:hidden`}
         >
-          <Icon
-            className={`w-5 h-5 ${ICON_TEXT_CLASS} max-md:w-[18px] max-md:h-[18px]`}
-          />
+          <Icon className={`w-5 h-5 ${ICON_TEXT_CLASS}`} />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <div className="text-[17px] font-bold text-grey-900 tracking-[-0.3px] truncate transition-colors group-hover:text-blue-600 max-md:text-[15px]">
+        <div className="min-w-0 md:flex-1">
+          {/* 모바일은 기한과 맞춤 표시를 먼저 보여 주고 제목에 전체 폭을 줍니다. */}
+          <div className="flex items-center gap-2 mb-1 max-md:flex-col-reverse max-md:items-start">
+            <div className="text-[17px] font-bold text-grey-900 tracking-[-0.3px] md:truncate transition-colors group-hover:text-blue-600 max-md:text-[16px] max-md:leading-snug max-md:line-clamp-3 max-md:wrap-anywhere">
               {program.title}
             </div>
-            {isClosed ? <span className="shrink-0 text-xs text-grey-600">{deadlineLabel}</span> : <DdayLabel dday={dday} label={deadlineLabel} />}
+            <div className="flex shrink-0 items-center gap-2 max-md:flex-wrap">
+              {isClosed ? <span className="text-xs text-grey-600">{deadlineLabel}</span> : (
+                <DdayLabel dday={dday} label={deadlineLabel} mobile={mobileDeadline} />
+              )}
+              {matched && <MatchBadge />}
+            </div>
           </div>
           {/* 자격 배지 라인 — 자영업자 매칭이 가장 앞 (사용자 본인 자격 시그널이 가장 강함).
               두 컴포넌트 모두 데이터 없으면 null 반환 → empty:hidden 으로 wrap 자체 숨김. */}
@@ -169,15 +166,8 @@ export function ProgramRow({
               householdTargetTags={program.householdTargetTags}
             />
           </div>
-          {/* 본문 우선순위 (AdSense 큐레이션 시그널):
-              1순위 uniqueInsight 첫 줄 (DDL 083, keepioo 자체 해설 — "이 정책은 ~~" 한 줄 정의)
-              2순위 summaryShort (DDL 081, LLM 한 줄 요약 30~50자)
-              3순위 description (원문 — cleanDescription 으로 엔티티·태그 정리)
-              uniqueInsight 있을 때 "keepioo 정리" 배지를 인라인 노출 — 검수자가
-              welfare/loan 목록 카드 sample 시 매 카드에 큐레이션 시그널 보이도록.
-              본문 색·크기 grey-900·15px 유지 — 사장님 "글자가 잘 안 보여" 룰 준수.
-              truncate 한 줄이라 \n 공백 처리 + inline-block 배지가 첫 자리 차지. */}
-          <div className="text-[15px] text-grey-900 leading-[1.55] truncate">
+          {/* 자체 해설, 요약, 원문 순서로 선택한 설명을 모바일에서 두 줄까지 표시합니다. */}
+          <div className="text-[15px] text-grey-900 leading-[1.55] md:truncate max-md:line-clamp-2 max-md:wrap-anywhere">
             {program.uniqueInsight && (
               <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 mr-1.5 align-middle">
                 keepioo 정리
@@ -186,35 +176,22 @@ export function ProgramRow({
             {visibleDescription}
           </div>
         </div>
-        {/* 데스크톱에서만 오른쪽에 금액·출처 표시. 출처는 작은 회색 칩으로
-            정보 위계 명확화 — 단순 텍스트 보다 카드 안 다른 메타와 구분됨. */}
-        <div className="shrink-0 text-right max-w-[240px] flex flex-col items-end gap-1 max-md:hidden">
-          {program.amount && (
-            <div className="text-[15px] font-bold text-grey-900 tracking-[-0.3px] truncate max-w-full">
-              {program.amount}
-            </div>
-          )}
-          <span className="inline-block text-[12px] font-medium text-grey-700 bg-grey-100 px-2 py-0.5 rounded-md truncate max-w-full">
-            {program.source}
-          </span>
-        </div>
+        {/* 좁은 화면에서 금액과 기관명은 공간이 부족하면 다음 줄로 넘깁니다. */}
+        {(program.amount || program.source) && (
+          <div className="flex items-center gap-2 max-md:flex-wrap md:shrink-0 md:text-right md:max-w-[240px] md:flex-col md:items-end md:gap-1">
+            {program.amount && (
+              <div className="text-[15px] font-bold text-grey-900 tracking-[-0.3px] md:truncate max-w-full max-md:wrap-anywhere">
+                {program.amount}
+              </div>
+            )}
+            {program.source && (
+              <span className="text-[13px] md:text-[12px] font-medium text-grey-700 bg-grey-100 px-2 py-0.5 rounded-md md:truncate max-w-full max-md:wrap-anywhere max-md:ml-auto">
+                {program.source}
+              </span>
+            )}
+          </div>
+        )}
       </div>
-      {/* 모바일에서만 아래에 금액 + 출처 칩 — 40~50대 가독성 위해 14px 유지.
-          ml-[52px] = w-9 모바일 아이콘(36px) + gap-4(16px) 정확 정렬. */}
-      {(program.amount || program.source) && (
-        <div className="hidden max-md:flex items-center justify-between mt-2 ml-[52px] pl-0.5 gap-2">
-          {program.amount ? (
-            <div className="text-[14px] font-bold text-grey-900 truncate">
-              {program.amount}
-            </div>
-          ) : (
-            <span />
-          )}
-          <span className="inline-block text-[12px] font-medium text-grey-700 bg-grey-100 px-2 py-0.5 rounded-md shrink-0 truncate max-w-[50%]">
-            {program.source}
-          </span>
-        </div>
-      )}
     </a>
   );
 }
