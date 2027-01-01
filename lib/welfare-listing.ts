@@ -25,8 +25,8 @@ export function parseWelfarePage(value: string | undefined): number {
 const CARD_COLUMNS = "id,title,category,target,description,benefits,apply_start,apply_end,source,source_code,source_id,source_url,income_target_level,household_target_tags,summary_short,unique_insight";
 const RECOMMENDATION_COLUMNS = `${CARD_COLUMNS},eligibility,detailed_content,region,district,benefit_tags`;
 
-function filteredQuery(client: SupabaseClient, columns: string, filters: WelfareFilters, today: string, count?: "exact") {
-  let query = client.from("welfare_programs").select(columns, count ? { count } : undefined)
+function filteredQuery(client: SupabaseClient, columns: string, filters: WelfareFilters, today: string, count?: "exact" | "head") {
+  let query = client.from("welfare_programs").select(columns, count ? { count: "exact", head: count === "head" } : undefined)
     .not("source_code", "in", WELFARE_EXCLUDED_FILTER).is("duplicate_of_id", null);
   if (filters.category !== "전체") query = query.eq("category", filters.category);
   if (filters.region === "전국") query = query.or("region.eq.전국,region.is.null");
@@ -40,6 +40,14 @@ function filteredQuery(client: SupabaseClient, columns: string, filters: Welfare
   return filters.sort === "recent"
     ? query.order("created_at", { ascending: false }).order("id")
     : query.order("apply_end", { ascending: true, nullsFirst: false });
+}
+
+// 지도도 목록과 똑같은 관할·중복·마감 기준으로 개수만 조회합니다.
+export async function countRegion(client: SupabaseClient, region: string, today: string) {
+  const filters = { region, category: "전체", target: "전체", age: null, search: "", page: 1 };
+  const { count, error } = await filteredQuery(client, "id", filters, today, "head");
+  if (error || count == null) throw new Error("지역 통계 조회 실패", { cause: error });
+  return count;
 }
 
 // 날짜와 모든 필터를 저장 키에 포함합니다. 로그인 자료는 이 함수에 들어오지 않습니다.
@@ -69,3 +77,16 @@ export async function loadWelfareRecommendationPool(client: SupabaseClient, filt
   if (error) throw new Error("추천 정책 조회 실패", { cause: error });
   return (data ?? []) as unknown as WelfareProgram[];
 }
+
+// 홈에는 제목과 마감 판정에 필요한 정보만 읽고 개인 정보는 저장하지 않습니다.
+export const loadHomeWelfare = unstable_cache(async (today: string, order: "recent" | "deadline") => {
+  const filters: WelfareFilters = { region: "전체", category: "전체", target: "전체",
+    age: null, search: "", page: 1, sort: order === "recent" ? "recent" : undefined };
+  const columns = "id,title,apply_end,apply_method,apply_start,source_code,source_id,source_url";
+  const query = filteredQuery(createPublicClient(), columns, filters, today);
+  const { data, error } = await query.limit(20);
+  if (error) throw new Error("홈 정책 조회 실패", { cause: error });
+  type HomeRow = Pick<WelfareProgram, "id" | "title" | "apply_end" | "apply_method" |
+    "apply_start" | "source_code" | "source_url"> & { source_id: string | null };
+  return (data ?? []) as unknown as HomeRow[];
+}, ["home-welfare-v1"], { revalidate: 60 });

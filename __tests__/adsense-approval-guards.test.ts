@@ -35,18 +35,13 @@ describe("AdSense approval guardrails", () => {
     expect(source).toContain("shouldLoadAdsenseScript(window.location.pathname)");
   });
 
-  it("keeps review-mode navigation focused on editorial guides and hubs", () => {
+  it("광고 설정과 관계없이 정책 탐색과 가이드 메뉴를 제공한다", () => {
     const nav = read("components/nav.tsx");
     const footer = read("components/footer.tsx");
-
-    expect(nav).toContain("reviewModePolicyChildren");
-    expect(nav).toContain('href: ADSENSE_REVIEW_MODE ? "/c/business" : "/policy"');
-    expect(nav).toContain('label: "신청 가이드", href: "/guides"');
-    expect(nav).toContain('label: "운영 기준", href: "/editorial-policy"');
-    expect(nav).toContain('label: "문의", href: "/contact"');
-    expect(nav).toContain('label: "복지정보", href: "/welfare"');
-    expect(nav).toContain('label: "대출정보", href: "/loan"');
-    expect(nav).toContain('label: "인기정책", href: "/popular"');
+    expect(nav).not.toContain("ADSENSE_REVIEW_MODE");
+    for (const path of ["/welfare", "/loan", "/news", "/blog", "/guides", "/popular", "/contact"]) {
+      expect(nav).toContain(`href: "${path}"`);
+    }
     expect(footer).toContain("const footerLinks = ADSENSE_REVIEW_MODE ?");
     expect(footer).toContain('label: "정책 가이드", href: "/guides"');
   });
@@ -121,41 +116,30 @@ describe("AdSense approval guardrails", () => {
     expect(sitemap).toContain("slice(0, 30)");
 
     const home = read("app/page.tsx");
-    expect(home).toContain("ReviewModeHomeBody");
-    expect(home).toContain("정책을 많이 모으는 것보다");
-    expect(home).toContain("원문 확인용 상세 페이지보다");
     expect(home).toContain("!ADSENSE_REVIEW_MODE && <AdSlot");
-    expect(home).toContain("ADSENSE_REVIEW_MODE ? \"/guides\" : \"/welfare\"");
+    expect(home).toContain("<HomeEditorialShell />");
   });
 
-  it("keeps the review homepage on editorial questions instead of scraped regional counts", () => {
-    const editorialHome = read("components/home-editorial-shell.tsx");
-    expect(editorialHome).toContain("지역 공고는 건수보다 조건을 먼저 보세요");
-    expect(editorialHome).not.toContain("<RegionMap />");
-    expect(editorialHome).not.toContain("신청 가이드를 확인하고 있습니다");
-    const home = read("app/page.tsx");
-    expect(home).toContain("{ADSENSE_REVIEW_MODE && <ReviewModeHomeBody />}");
-    expect(home).toContain("<HomeDiscoveryHub");
-    expect(home).toContain("regionMap={<RegionMap />}");
-    expect(home).not.toContain("ADSENSE_REVIEW_MODE ? (\n        <ReviewModeHomeBody />");
-
-    const regionMap = read("components/region-map.tsx");
-    expect(regionMap).not.toContain("ADSENSE_REVIEW_MODE ? undefined");
-    expect(regionMap).toContain("대표 지역 현황");
-  });
-
-  it("routes review-mode home and category hubs away from mass listing pages", () => {
-    const targetCards = read("components/home-target-cards.tsx");
-    expect(targetCards).toContain("reviewHref");
-    expect(targetCards).toContain("ADSENSE_REVIEW_MODE ? reviewHref : t.href");
-    expect(targetCards).toContain('reviewHref: "/c/business"');
-
+  it("광고 심사 설정이 지도와 정책 목록을 숨기지 않는다", () => {
+    const shell = read("components/home-editorial-shell.tsx");
+    expect(shell).toContain("<RegionMap />");
+    expect(shell).toContain("<HomePolicyLists />");
+    expect(shell).toContain("publicationOnly: true");
+    expect(shell).toContain("publicNewsArticles()");
+    for (const path of ["components/home-editorial-shell.tsx", "components/home-target-cards.tsx",
+      "components/home-policy-finder.tsx", "components/region-map.tsx", "app/c/[category]/page.tsx",
+      "lib/policy-directory.ts"]) {
+      expect(read(path)).not.toContain("ADSENSE_REVIEW_MODE");
+    }
     const categoryHub = read("app/c/[category]/page.tsx");
-    expect(categoryHub).toContain("const showPolicyLists = !ADSENSE_REVIEW_MODE");
+    expect(categoryHub).toContain("const showPolicyLists = POLICY_DIRECTORY_ENABLED");
+    expect(categoryHub).toContain("numberOfItems: guides.length");
+    expect(categoryHub).toContain('.lte("published_at",');
+    expect(categoryHub).toContain(".filter(program => !program.isClosed)");
+    expect(categoryHub).toContain("const today = koreanDay()");
+    expect(categoryHub).toContain("p.dday <= 14");
     expect(categoryHub).toContain("{showPolicyLists && recommended.length > 0");
     expect(categoryHub).toContain("{showPolicyLists && deadlineSoon.length > 0");
-    expect(categoryHub).toContain("{!ADSENSE_REVIEW_MODE && blogPosts.length > 0");
-    expect(categoryHub).toContain("ADSENSE_REVIEW_MODE ? guides.length");
   });
 
   it("shows a clear eligibility diagnosis demo on review-safe content surfaces", () => {
@@ -202,12 +186,9 @@ describe("AdSense approval guardrails", () => {
 
   it("keeps review-mode homepage away from sign-up, search, and floating lead funnels", () => {
     const home = read("app/page.tsx");
-    expect(home).toContain("ReviewModeHeroPanel");
-    expect(home).toContain('href={ADSENSE_REVIEW_MODE ? "/guides"');
-    expect(home).toContain("<SearchBox />");
     expect(home).toContain("!ADSENSE_REVIEW_MODE && <FloatingWishWidget />");
-    expect(home).toContain("편집·검수 기준 보기");
-    expect(home).not.toContain('href={isLoggedIn ? (isProfileEmpty ? "/mypage" : "/recommend") : "/quiz"}');
+    expect(read("components/home-editorial-shell.tsx")).toContain('href="/editorial-policy"');
+    expect(read("components/home-policy-finder.tsx")).toContain('action="/welfare"');
 
     const featureGrid = read("components/feature-grid.tsx");
     expect(featureGrid).toContain("reviewModeFeatures");

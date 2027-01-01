@@ -24,7 +24,7 @@ it.each([true, false])("홈 최초 표시 후 앱과 웹을 구분한다 · 앱 
   vi.mocked(policyPool).mockResolvedValue({ cards: [], today: "2026-12-15" });
   const host = document.createElement("div");
   host.innerHTML = renderToString(<HomePolicyFinder />);
-  expect(host.textContent).toContain("신청 전에 확인할 기준");
+  expect(host.textContent).toContain("지원정책 검색");
   expect(host.textContent).not.toContain("한부모");
   document.body.append(host);
   const error = vi.fn();
@@ -40,7 +40,7 @@ it.each([true, false])("홈 최초 표시 후 앱과 웹을 구분한다 · 앱 
       expect(host.textContent).toContain("공식 자료로 신청 준비 상담하기");
       expect(policyPool).toHaveBeenCalledExactlyOnceWith("부산", "주거");
     } else {
-      expect(host.textContent).toContain("신청 전에 확인할 기준");
+      expect(host.textContent).toContain("지원정책 검색");
       expect(host.textContent).not.toContain("내 관심 정책");
       expect(policyPool).not.toHaveBeenCalled();
     }

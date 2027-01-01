@@ -1,11 +1,4 @@
-// ============================================================
-// 홈 통계 helper — RPC 한 번 호출 + react cache 로 같은 요청 재사용
-// ============================================================
-// 같은 요청 안에서 page.tsx + HeroStats 가 중복 호출해도 RPC 1회만 실행.
-// 이전에 page.tsx (4 query) + HeroStats (3 query) + RegionMap (18 query)
-// = 매 요청 ~25 query 가 발생하던 부하를 RPC 2 + react cache 로 통합.
-// ============================================================
-
+import { koreanDay } from "@/lib/policy/application-deadline";
 import { cache } from "react";
 import { readPublicProgramCounts, readPublicRegionCounts } from "@/lib/public-home-data";
 import { hasSupabaseAnonEnv } from "@/lib/supabase/env";
@@ -62,9 +55,9 @@ export const getProgramCounts = cache(async (): Promise<ProgramCounts> => {
   return withTimeout(readPublicProgramCounts(), RPC_TIMEOUT_MS, EMPTY_COUNTS);
 });
 
-// 시·도 + 전국 카운트. region prefix 매칭. RegionMap 용.
+// 시·도 + 전국 카운트. 공개 목록과 동일한 기준. RegionMap 용.
 export const getWelfareRegionCounts = cache(async (): Promise<RegionCounts> => {
   if (!hasSupabaseAnonEnv()) return {};
 
-  return withTimeout(readPublicRegionCounts(), RPC_TIMEOUT_MS, {});
+  return withTimeout(readPublicRegionCounts(koreanDay()), RPC_TIMEOUT_MS, {});
 });

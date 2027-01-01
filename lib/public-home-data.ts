@@ -1,3 +1,5 @@
+import { countRegion } from "@/lib/welfare-listing";
+import { POLICY_REGIONS } from "@/lib/policy-directory";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { ProgramCounts, RegionCounts } from "@/lib/home-stats";
@@ -9,11 +11,23 @@ export const readPublicProgramCounts = unstable_cache(async (): Promise<ProgramC
   return data as ProgramCounts;
 }, ["public-home-program-counts-v1"], { revalidate: 60 });
 
-export const readPublicRegionCounts = unstable_cache(async (): Promise<RegionCounts> => {
-  const { data, error } = await createPublicClient().rpc("get_welfare_region_counts");
-  if (error || !data) throw new Error("지역 통계 조회 실패", { cause: error });
-  return data as RegionCounts;
-}, ["public-home-region-counts-v1"], { revalidate: 60 });
+// 개별 지역별로 성공한 집계만 저장하고 동시 요청을 제한합니다.
+const cachedCount = unstable_cache(async (region: string, today: string) =>
+  countRegion(createPublicClient(), region, today), ["home-region-v2"], { revalidate: 60 });
+
+export async function readPublicRegionCounts(today: string): Promise<RegionCounts> {
+  const result: RegionCounts = {};
+  const pending = [...POLICY_REGIONS];
+  async function worker() {
+    while (pending.length) {
+      const region = pending.shift()!;
+      try { result[region] = await cachedCount(region, today); }
+      catch { /* 실패한 지역만 건수 없이 링크를 유지합니다. */ }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return result;
+}
 
 export const readPublicLatestTimestamp = unstable_cache(async (): Promise<string | null> => {
   const client = createPublicClient();

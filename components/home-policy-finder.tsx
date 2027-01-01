@@ -3,7 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSyncExternalStore } from "react";
-import { ADSENSE_REVIEW_MODE } from "@/lib/adsense-review-mode";
+import { POLICY_DIRECTORY_ENABLED, POLICY_REGIONS } from "@/lib/policy-directory";
 
 function AppHomeNotice({ failed = false }: { failed?: boolean }) {
   return (
@@ -29,8 +29,7 @@ function nativeApp() {
 }
 
 const preferenceKey = "keepioo:policy-search-preference";
-const regions = ["전체", "전국", "서울", "경기", "인천", "강원", "충북", "충남", "세종", "대전",
-  "전북", "전남광주통합특별시", "경북", "경남", "대구", "울산", "부산", "제주"];
+const regions = ["전체", ...POLICY_REGIONS];
 const categories = ["전체", "생계", "의료", "양육", "교육", "취업", "주거", "문화", "창업"];
 function subscribe(onChange: () => void) {
   window.addEventListener("pageshow", onChange);
@@ -57,7 +56,7 @@ export function HomePolicyFinder() {
   const preferred = regionValue !== "전체" || categoryValue !== "전체";
   const filters = new URLSearchParams({ region: regionValue, category: categoryValue });
   const field = "mt-1 min-h-12 w-full rounded-xl border border-grey-300 bg-white px-3 text-base";
-  if (ADSENSE_REVIEW_MODE) {
+  if (!POLICY_DIRECTORY_ENABLED) {
     const guideLinks = [
       ["신청 가이드", "/guides"],
       ["청년", "/c/youth"],

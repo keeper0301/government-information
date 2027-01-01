@@ -17,6 +17,8 @@ vi.mock("@/lib/editorial-news", () => ({ getPublishedNews: () => [] }));
 vi.mock("@/components/news/editorial-news-pages", () => ({ EditorialNewsCards: () => null }));
 
 // 회원 조회가 끝난 후의 결과까지 확인해야 빈 대기 화면을 정상으로 오판하지 않습니다.
+vi.mock("@/components/region-map", () => ({ RegionMap: () => <section>지역별 지원 정보</section> }));
+vi.mock("@/components/home-policy-lists", () => ({ HomePolicyLists: () => <section>최신 지원 정책</section> }));
 async function renderHome() {
   const page = await HomeEditorialShell();
   return new Promise<string>((resolve, reject) => {
@@ -59,11 +61,13 @@ it.each([null, { signals: { region: "서울" } }, { signals: { district: "중구
   },
 );
 
-it("일반 모드에서는 기존 맞춤 홈과 중복 조회하지 않는다", async () => {
+it("광고 설정이 바뀌어도 지도와 회원 추천이 한 번씩 나온다", async () => {
   state.review = false;
-  expect(await renderHome()).not.toContain("순천시 지역 추천");
-  expect(state.profile).not.toHaveBeenCalled();
-  expect(state.local).not.toHaveBeenCalled();
+  const html = await renderHome();
+  expect(html).toContain("순천시 지역 추천");
+  expect(html).toContain("최신 지원 정책");
+  expect(html.match(/지역별 지원 정보/g)).toHaveLength(1);
+  expect(state.local).toHaveBeenCalledTimes(1);
 });
 
 it.each(["회원", "지역"])("%s 조회 장애가 있어도 공개 안내와 가이드를 유지한다", async kind => {
