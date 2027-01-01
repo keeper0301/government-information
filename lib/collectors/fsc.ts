@@ -70,9 +70,9 @@ export function guaranteeLimit(text: string, id?: string) {
   if (tiers && tiers[2] === tiers[4]) return "1·2유형 최대 " + tiers[1] + "만원 · 3유형 최대 " + tiers[3] + "만원 · 같은 기업당 " + tiers[2] + "만원 이내";
   return text;
 }
-
 // 기관과 오류 문구가 모두 일치할 때만 안내를 교정하고 수집 원문은 보존한다.
 export function financeContact(agency: string, contact: string) {
+  if (agency === "광주신용보증재단" && contact === "광주신용보증재단 062-950-0000") return "광주신용보증재단 062-950-0011";
   if (agency === "신협" && /^신용협동중앙회 고객지원센터1566-60001644-600[0-3]$/.test(contact)) {
     return "신협 전자금융콜센터 1566-6000 / 1644-6000";
   }
