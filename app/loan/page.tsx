@@ -167,6 +167,7 @@ export default async function LoanPage({ searchParams }: Props) {
   query = query
     .or(`apply_end.gte.${today},apply_end.is.null`)
     .order("apply_end", { ascending: true, nullsFirst: false })
+    .order("id")
     .range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
 
   // 분리 섹션 pool 쿼리는 사용자 region 의존이라 profile 을 먼저 fetch (RTT +1).
@@ -201,6 +202,7 @@ export default async function LoanPage({ searchParams }: Props) {
   poolQuery = poolQuery
     .or(`apply_end.gte.${today},apply_end.is.null`)
     .order("apply_end", { ascending: true, nullsFirst: false })
+    .order("id")
     .limit(100);
 
   // ─── 병렬 fetch ───────────────────────────────────────────────────────────────
