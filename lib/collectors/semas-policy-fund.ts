@@ -33,18 +33,32 @@ function legacyNotices(html: string): Notice[] {
   return notices;
 }
 
+function communicationError(error: unknown): never {
+  if (error && typeof error === "object" && "name" in error && error.name === "TimeoutError") {
+    throw new Error("정책자금 공고 응답 시간 초과");
+  }
+  throw new Error("정책자금 공고 통신 실패");
+}
+
 async function readBoard(type: "1" | "2"): Promise<Notice[]> {
   // 공단의 공개 목록 조회는 직접대출과 대리대출을 구분합니다.
   const response = await fetch(BASE + "/ols/man/SMAN051M/search.do", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+    method: "POST", redirect: "manual", signal: AbortSignal.timeout(12000),
     headers: {
       Referer: BASE + (type === "1" ? "/ols/man/SMAN055M/page.do" : "/ols/man/SMAN056M/page.do"),
       "X-Requested-With": "XMLHttpRequest",
     },
     body: new URLSearchParams({ bltwtrClcd: "", bltwtrTitNm: "", searchStd: "1", pageNo: "1", type }),
-  });
+  }).catch(communicationError);
+  // 다른 주소로 요청을 보내지 않고 공단에서 확인한 점검 안내만 구분한다.
+  if (response.status === 302) {
+    const location = response.headers.get("location");
+    if (location === "/503.html" || location === BASE + "/503.html") {
+      throw new Error("정책자금 공식 점검 안내");
+    }
+  }
   if (!response.ok) throw new Error("정책자금 공고 조회 실패 " + response.status);
-  const text = await response.text();
+  const text = await response.text().catch(communicationError);
   if (text.trimStart().startsWith("<")) return legacyNotices(text);
   const { result } = JSON.parse(text);
   if (!Array.isArray(result)) throw new Error("정책자금 목록 형식이 변경됐습니다.");

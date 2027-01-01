@@ -208,6 +208,8 @@ export async function runOneCollector(
     .eq("source_code", collector.sourceCode)
     .maybeSingle();
   if (isBizinfo && logError) return { ...result, error: "기업마당 진행 기록 조회 실패" };
+  const isPolicyFund = collector.sourceCode === "semas-policy-fund";
+  if (isPolicyFund && logError) return { ...result, error: "정책자금 진행 기록 조회 실패" };
   let marker = isBizinfo ? logRow?.last_source_id ?? null : null;
   const lastFetchedAt = logRow?.last_fetched_at
     ? new Date(logRow.last_fetched_at)
@@ -319,6 +321,19 @@ export async function runOneCollector(
     else result.skipped += buffer.splice(0).length;
   }
 
+  // 실패 시 이전 성공 기록을 다시 쓰지 않는다. 첫 실행 실패도 성공 시각을 만들지 않는다.
+  if (isPolicyFund && (result.error || result.errors)) {
+    const failure = { last_error: result.error || "정책자금 공고 저장 실패", updated_at: new Date().toISOString() };
+    const logs = supabase.from("source_fetch_log");
+    const saved = logRow
+      ? await logs.update(failure).eq("source_code", collector.sourceCode)
+      : await logs.upsert({ source_code: collector.sourceCode, last_fetched_at: null, ...failure },
+        { onConflict: "source_code", ignoreDuplicates: true });
+    result.error = saved.error ? failure.last_error + " · 실패 기록 저장 오류" : failure.last_error;
+    result.elapsedMs = Date.now() - startedAt;
+    return result;
+  }
+
   // 증분 수집은 실패한 구간을 다시 읽는다. 지자체 재시도는 실제 시도 시각이 필요하다.
   const preserveCursor = ["gov24", "smes", "kstartup", "bizinfo", "kinfa"].includes(collector.sourceCode)
     && (result.error || result.errors);
@@ -338,6 +353,7 @@ export async function runOneCollector(
   );
 
   if (isBizinfo && logResult?.error) result.error = "기업마당 최종 기록 저장 실패";
+  if (isPolicyFund && logResult?.error) result.error = "정책자금 최종 기록 저장 실패";
   result.elapsedMs = Date.now() - startedAt;
   return result;
 }
