@@ -47,7 +47,7 @@ it.each(["welfare", "loan"] as const)("%s 상세에서 지역·대상·분야·�
   if (type === "welfare") { params.set("age", "청년"); params.set("sort", "recent"); }
   const path = "/" + type + "?" + params;
   const result = await openDetail(type, location.origin + path + "&next=evil#fragment");
-  expect(result.href).toBe(path);
+  expect(result.href).toBe(path + "#program-demo");
   expect(result.label).toContain("목록");
 });
 
@@ -72,5 +72,9 @@ it("새 문서를 열지 않고 다른 상세로 이동하면 과거 목록 조�
 
 it("잘못된 페이지와 정렬만 버리고 정상 지역은 보존한다", async () => {
   const result = await openDetail("welfare", location.origin + "/welfare?page=-1&region=경기&sort=invalid");
-  expect(result.href).toBe("/welfare?" + new URLSearchParams({ region: "경기" }));
+  expect(result.href).toBe("/welfare?" + new URLSearchParams({ region: "경기" }) + "#program-demo");
+});
+
+it("조건 없는 전체 목록에서도 읽던 공고를 지정한다", async () => {
+  expect((await openDetail("loan", location.origin + "/loan")).href).toBe("/loan#program-demo");
 });
