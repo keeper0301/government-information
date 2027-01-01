@@ -8,6 +8,7 @@ import { FilterBar } from "./filter-bar";
 import { SavedPolicySearches } from "@/components/policy/saved-policy-searches";
 import { Pagination } from "@/components/pagination";
 import { loadWelfarePublicListing, loadWelfareRecommendationPool, parseWelfarePage } from "@/lib/welfare-listing";
+import { POLICY_REGIONS } from "@/lib/policy-directory";
 import { CategoryChipBar } from "@/components/category-chip-bar";
 import { loadUserProfile } from "@/lib/personalization/load-profile";
 import { scoreAndFilterWithPopularity } from "@/lib/personalization/filter";
@@ -155,53 +156,50 @@ export default async function WelfarePage({ searchParams }: Props) {
 
   return (
     <main className="pt-28 pb-20">
-      {/* Header */}
-      <section className="max-w-content mx-auto px-6 lg:px-10 mb-8">
-        <h1 className="text-[28px] font-bold tracking-[-1px] text-grey-900 mb-2">
-          복지 지원사업
+      <section className="max-w-content mx-auto px-6 lg:px-10 mb-4">
+        <h1 className="text-[26px] font-bold tracking-[-1px] text-grey-900 break-words">
+          {POLICY_REGIONS.some(name => name === region) && region + " "}복지 지원사업
         </h1>
-        <p className="text-[15px] text-grey-700 leading-[1.6]">
-          내가 받을 수 있는 정부·지자체 복지 혜택을 한곳에 모았어요.
-        </p>
-      </section>
-
-      <section className="max-w-content mx-auto px-6 lg:px-10 mb-8">
-        <EditorialReviewNote
-          title="복지 혜택은 ‘받을 수 있는지’보다 ‘반려되지 않는지’를 먼저 봅니다"
-          description="정책알리미는 단순 공고 목록이 아니라 신청자가 실제로 막히는 조건을 먼저 짚습니다. 아래 네 가지를 확인한 뒤 개별 정책의 원문과 문의처로 최종 확인하세요."
-          checklist={welfareReviewChecklist}
-          guideHref="/guides"
-        />
-      </section>
-
-      <section className="max-w-content mx-auto px-6 lg:px-10 mb-8">
-        <div className="grid gap-3 md:grid-cols-3">
-          <GuidePoint
-            title="대상 조건 먼저 확인"
-            text="소득, 가구 구성, 거주지, 나이 조건이 하나라도 다르면 신청 단계에서 반려될 수 있습니다."
+        <p className="mt-1 text-[15px] font-semibold text-blue-700">{count || 0}개의 프로그램</p>
+        {/* 지역 선택 직후 결과를 가리지 않도록 긴 설명은 요청할 때 펼칩니다. */}
+        <details className="mt-2">
+          <summary className="cursor-pointer py-3 text-sm font-semibold text-grey-800">신청 전 확인사항</summary>
+          <EditorialReviewNote
+            title="복지 혜택은 ‘받을 수 있는지’보다 ‘반려되지 않는지’를 먼저 봅니다"
+            description="정책알리미는 단순 공고 목록이 아니라 신청자가 실제로 막히는 조건을 먼저 짚습니다. 아래 네 가지를 확인한 뒤 개별 정책의 원문과 문의처로 최종 확인하세요."
+            checklist={welfareReviewChecklist}
+            guideHref="/guides"
           />
-          <GuidePoint
-            title="서류 발급 시점 확인"
-            text="주민등록등본, 소득 증빙, 가족관계 서류는 발급일 기준을 요구하는 경우가 많습니다."
-          />
-          <GuidePoint
-            title="중복 수급 제한 확인"
-            text="비슷한 목적의 현금성 지원은 동시에 받을 수 없는 경우가 있어 원문 제한 조항을 함께 봐야 합니다."
-          />
-        </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <GuidePoint
+              title="대상 조건 먼저 확인"
+              text="소득, 가구 구성, 거주지, 나이 조건이 하나라도 다르면 신청 단계에서 반려될 수 있습니다."
+            />
+            <GuidePoint
+              title="서류 발급 시점 확인"
+              text="주민등록등본, 소득 증빙, 가족관계 서류는 발급일 기준을 요구하는 경우가 많습니다."
+            />
+            <GuidePoint
+              title="중복 수급 제한 확인"
+              text="비슷한 목적의 현금성 지원은 동시에 받을 수 없는 경우가 있어 원문 제한 조항을 함께 봐야 합니다."
+            />
+          </div>
+        </details>
       </section>
 
       {/* Filters */}
       <section className="max-w-content mx-auto px-6 lg:px-10 mb-6">
         {/* Category tabs — DB 실측 기반 동적. 빈 카테고리 자동 숨김 + 건수 표기 */}
-        <div className="mb-4">
+        <details key={category} className="mb-3 rounded-xl border border-grey-200 px-4">
+          <summary className="cursor-pointer py-3 text-sm font-semibold text-grey-900">분야 선택 · {categoryCounts.some(item => item.category === category) || category === "전체" ? category : "기타 조건"}</summary>
+          <p className="mb-2 text-sm text-grey-700">분야 옆 숫자는 지역과 검색 조건을 적용하기 전 전체 건수입니다.</p>
           <CategoryChipBar
             items={categoryCounts}
             active={category}
             allHref={buildUrl({ category: "전체", page: "1" })}
             hrefFor={(c) => buildUrl({ category: c ?? "전체", page: "1" })}
           />
-        </div>
+        </details>
 
         {/* Region + Target + Search — 모바일에서는 FilterBar(광역·타겟 select 2개)
             와 검색 박스가 한 줄에 다 못 들어가 우측이 59px 정도 뷰포트 밖으로
@@ -295,9 +293,6 @@ export default async function WelfarePage({ searchParams }: Props) {
 
       {/* Results */}
       <section className="max-w-content mx-auto px-6 lg:px-10">
-        <div className="text-sm text-grey-600 mb-4">
-          {count || 0}개의 프로그램
-        </div>
         {/* row 들을 흰 카드로 감싸 크림 배경 대비 가독성 향상 (홈 ProgramList 와 동일 스타일) */}
         {programs.length > 0 ? (
           <div data-app-banner-content className="flex flex-col bg-white border border-grey-200 rounded-2xl px-6 md:px-8 py-2">

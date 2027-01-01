@@ -178,6 +178,10 @@ describe("bizinfo classifyTable", () => {
 });
 
 it("행사명과 예외 지역보다 신청 소재지와 소관 기관을 우선한다", () => {
+  const fair = "[경기] 2027년 서울리빙디자인페어 참가업체 모집 재공고";
+  expect(applicantRegion(fair, "경기도", "직접 생산하는 이천시 및 경기도 내 업체 중 지원 박람회 개최 성격과 부합하는 업체")).toBe("경기");
+  expect(applicantRegion(fair, "서울특별시", "이천시 및 경기도 내 업체 중 지원 박람회 개최 성격과 부합하는 업체")).toBeNull();
+  expect(applicantRegion(fair, "경기도", "서울 및 경기도 내 업체")).toBeNull();
   expect(applicantRegion("[경기] 남양주시 서울국제식품산업대전", "경기도", "남양주시에서는 관내 식품제조가공업소")).toBe("경기");
   expect(applicantRegion("[강원] 강원국방벤처센터", "강원특별자치도", "서울 본사라도 강원특별자치도에 기업부설연구소 또는 공장")).toBe("강원");
   expect(applicantRegion("[경기] 남양주시 전시회", "서울특별시", "남양주시 관내")).toBeNull();
