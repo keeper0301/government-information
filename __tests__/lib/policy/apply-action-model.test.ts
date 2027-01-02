@@ -231,6 +231,38 @@ describe("상세 매칭 필터와 이벤트 이름", () => {
 
 const bizinfo = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_123";
 const bokjiro = "https://www.bokjiro.go.kr/ssis-tbu/twataa/wlfareInfo/moveTWAT52011M.do?wlfareInfoId=WLF00000187&wlfareInfoReldBztpCd=02";
+describe("신청 방법에 기호나 제목만 남은 공고", () => {
+  it.each([
+    ["- 신청방법 : 거주지 읍면동사무소 신청 또는 복지로 온라인 신청", "거주지 읍면동사무소 신청 또는 복지로 온라인 신청"],
+    ["□ 신청 절차 ○ (시·군·구) 대상자 접수", "(시·군·구) 대상자 접수"],
+    ["- 신청기간 : 주소지 관할 주민센터 방문신청 - 구비서류 가. 신청서", "주소지 관할 주민센터 방문신청"],
+    ["○ 신청방법 : 10개 군·구청 및 읍.면.동사무소 ① 신청서 제출", "10개 군·구청 및 읍.면.동사무소"],
+    ["- 신청방법 : 읍면동에 지원신청 → 수리대상자 확인", "읍면동에 지원신청 → 수리대상자 확인"],
+    ["□ 신청 절차\n신청자격: 청년\n접수처: 관할 구청", "관할 구청"],
+  ])("기호를 제외하고 실제 안내를 고른다 %s", (applyMethod, expected) => {
+    const model = buildApplyActionModel({ ...base, applyUrl: bokjiro, applyMethod });
+    expect(model.summary.how).toBe(expected);
+    expect(model.steps.some(step => /^[○□-]$/.test(step.text))).toBe(false);
+    expect(model.primary.type).toBe("source");
+    expect(model.originalBody + model.steps.map(s => s.text).join(" ")).toContain(expected);
+  });
+
+  it.each(["신청", "○ 신청방법 : -", "□ 신청방법 : 신청", "○ 신청자격 : 직불금 수령자 ○ 신청기간 : 25. 7 14. ~ 8. 14 ○ 신청장소 : 읍면사무소",
+    "□ 신청방법: 온라인 신청\n접수기간: 2025. 1. 1. ~ 1. 31.", "□ 제출서류\n신분증"])(
+    "방법이 없거나 기간이 불명확하면 원문과 기관 확인 안내를 구분한다 %s", applyMethod => {
+      const model = buildApplyActionModel({ ...base, applyMethod, applyUrl: bokjiro });
+      expect(model.summary.how).toContain("담당 기관");
+      expect(model.steps.map(step => step.text)).toEqual([model.summary.how]);
+      if (applyMethod.includes("25.")) expect(model.originalBody).toContain("25.");
+    });
+  it("방문 안내를 신청기간으로 잘못 표시하지 않고 구비서류도 남긴다", () => {
+    const applyMethod = "- 신청기간 : 주소지 관할 주민센터 방문신청 - 구비서류 가. 신청서";
+    const model = buildApplyActionModel({ ...base, applyUrl: bokjiro, applyMethod });
+    expect(model.steps[0].text).toBe("주소지 관할 주민센터 방문신청");
+    expect(model.originalBody).toContain("구비서류 가. 신청서");
+  });
+});
+
 const methods = ["직접 지원(별도 신청사항 없음)", "전화 접수", "이메일 접수", "팩스 접수", "우편 제출", "방문, 이메일, 팩스 접수", "온라인·방문 접수", "온라인 접수", null];
 it.each([bizinfo, bokjiro].flatMap(href => methods.map(applyMethod => ({ href, applyMethod }))))(
   "안내 주소를 접수처로 표시하지 않는다 $href $applyMethod", ({ href, applyMethod }) => {

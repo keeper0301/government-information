@@ -283,6 +283,32 @@ function orderedMethod(input: ApplyActionInput) {
   return lines.reverse().join("\n");
 }
 
+// 빈 기호나 항목명만 첫 줄에 남은 경우에만 요약과 절차를 다시 구성한다.
+function repairMethod(method: string | null, end: string | null) {
+  if (!method) return null;
+  const lines = cleanDescription(method).split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const heading = /^[○□▶●※•\s-]*(?:(?:신청|접수)(?:\s*(?:방법|절차|안내|기간|자격))?|제출서류|문의처|지원내용)?[\s:：]*$/;
+  if (!lines.length || !heading.test(lines[0])) return null;
+  const confirm = "신청 방법과 현재 접수 여부는 담당 기관에 확인하세요.";
+  const fallback = { how: confirm, method: confirm };
+  // 확정된 마감일 없이 원문에 일정이 남아 있으면 과거 접수처를 현재 절차로 안내하지 않는다.
+  if (!end && lines.some(line => /(?:신청|접수|모집)\s*기간/.test(line)) && /\d{1,4}\s*[년월./-]\s*\d/.test(method))
+    return fallback;
+  const label = /^(?:(?:신청|접수)\s*(?:방법|장소)|접수처)\s*[:：]\s*/;
+  const details = lines.map(line => line.replace(/^[○□▶●•]\s*/, ""))
+    .filter(line => !heading.test(line.replace(label, "")));
+  const explicit = details.find(line => label.test(line))?.replace(label, "");
+  // 육아용품 공고의 기간 칸에는 날짜 대신 방문처가 있다. 서류 목록은 원문에서 유지한다.
+  const visit = details.find(line => /^신청기간:\s*주소지 관할 주민센터 방문신청(?:\s+-\s+구비서류|$)/.test(line));
+  if (!explicit && visit) {
+    const how = visit.replace(/^신청기간:\s*/, "").split(/\s+-\s+구비서류/)[0];
+    return { how, method: details.map(line => line === visit ? how : line).join("\n") };
+  }
+  const how = explicit
+    || details.find(line => !line.includes(":") && /(?:대상자 접수|방문 신청|온라인 신청|이메일 접수)$/.test(line));
+  return how ? { how, method: details.join("\n") } : fallback;
+}
+
 function buildHow(applyMethod: string | null, route: ApplyRoute): string {
   const method = cleanDescription(applyMethod || "")
     .split(/\n+/)
@@ -388,8 +414,9 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const who = rice?.who ?? (firstLine(input.eligibility) || firstLine(input.target) || MISSING_WHO);
   const amount = rice?.amount ?? buildAmount(input);
   const when = buildWhen(input);
-  const applyMethod = orderedMethod(input);
-  const how = rice?.how ?? buildHow(applyMethod, route);
+  const repaired = repairMethod(input.applyMethod, input.applyEnd);
+  const applyMethod = repaired?.method ?? orderedMethod(input);
+  const how = rice?.how ?? repaired?.how ?? buildHow(applyMethod, route);
   const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod, phone });
   const updated = formatDotDate(input.updatedAt);
   const sourceLine = updated
