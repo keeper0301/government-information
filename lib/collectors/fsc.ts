@@ -135,7 +135,14 @@ const collector: Collector = {
       const repay = clean(it.rdptMthd);
       const maxTerm = clean(it.maxTotLnTrm);
       const site = original(it.rltSite);
-      const contact = financeContact(agency, clean(it.cnpl));
+      let contact = financeContact(agency, clean(it.cnpl));
+      // 금융위 원문의 번호와 상담 주소가 일치할 때만 검수한 안내를 유지한다.
+      if (provider === "신용회복위원회" && handler === provider) {
+        const online = ", 사이버지부 상담(cyber.ccrs.or.kr)";
+        if (contact === "신용회복위원회 대표번호 1375" + online) contact = "채무상담 대표번호 1375" + online;
+        if (sourceId === "83" && title === "신용카드 사랑가득론" && contact === "상담센터 1600-5500" + online)
+          contact = "채무상담 대표번호 1375 · 상품 원문 " + contact;
+      }
       const deadline = clean(it.mgmDln);
       const area = clean(it.rsdAreaPamtEqltIstm);
       // 본문 빌드
@@ -161,17 +168,10 @@ const collector: Collector = {
       if (regionTags.length === 0) regionTags.push("전국");
       const occupationTags = extractOccupationTags(textBlob);
       const eligibility = target || null;
-      const applyMethod = handler
-        ? contact
-          ? `${handler} (문의: ${contact})`
-          : handler
-        : contact
-        ? `문의: ${contact}`
-        : null;
+      const inquiry = contact ? "문의: " + contact : null;
+      const applyMethod = handler && inquiry ? `${handler} (${inquiry})` : handler || inquiry;
       const item: CollectedItem = {
-        sourceCode: "fsc",
-        sourceId,
-        table: "loan",
+        sourceCode: "fsc", sourceId, table: "loan",
         title: fullTitle,
         category: "금융",
         target: target || "서민·취약계층",
