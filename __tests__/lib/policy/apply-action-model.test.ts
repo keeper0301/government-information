@@ -165,6 +165,34 @@ describe("신청 실행 카드 상태", () => {
     });
     expect(model.summary.amount).toBe("최대 5천만원 · 금리 2%");
   });
+  it("대전 햇살론 한도가 요약과 같아도 같은 문단의 자격과 보증료를 보존한다", () => {
+    const amount = "동일기업당 운영자금 2,000만원 이내 · 창업자금 2,000만원 이내";
+    const paragraph = "개인신용평점 744점 이하\n" + amount + "\n보증료율 연 1.0% 고정";
+    expect(buildOriginalBody([paragraph, paragraph, amount], [amount])).toBe(paragraph);
+    expect(buildOriginalBody([amount], ["지원 한도 " + amount])).toBe("");
+  });
+
+  it("은행동행론은 상담처를 먼저 보여주고 금리 확인 안내도 남긴다", () => {
+    const warning = "금리 유형은 신용회복위원회에 확인하세요.";
+    const contact = "신용회복위원회 (문의: 채무상담 대표번호 1375, 사이버상담부 상담(cyber.ccrs.or.kr))";
+    const input = { ...base, title: "은행동행론 (신용회복위원회)", source: "신용회복위원회", contactInfo: null };
+    const model = buildApplyActionModel({ ...input, applyMethod: warning + "\n" + contact });
+    expect(model.summary.how).toBe(contact);
+    expect(model.steps.map(step => step.text)).toEqual([contact, warning]);
+    for (const applyMethod of [warning, warning + "\n추가 안내", warning + "\n" + contact + "\n추가 조건"]) {
+      expect(buildApplyActionModel({ ...input, applyMethod }).summary.how).toBe(warning);
+    }
+    expect(buildApplyActionModel({ ...base, applyMethod: warning + "\n" + contact }).summary.how).toBe(warning);
+  });
+
+  it("신청 절차가 전부 표시된 문단만 빼고 별도 조건은 보존한다", () => {
+    const steps = ["사업장 소재지 관할 지점에서 보증 상담을 받으세요.", "접수처 확인"];
+    const paragraph = steps.join("\n");
+    expect(buildOriginalBody([paragraph], steps)).toBe("");
+    const extra = paragraph + "\n신용평점 744점 이하";
+    expect(buildOriginalBody([extra], steps)).toBe(extra);
+  });
+
   it("요약과 같은 문단은 원문에서 뺀다", () => {
     const body = buildOriginalBody(
       ["계양구 1년 이상 거주 100세 어르신", "지급일은 생일 달 말일이다.", "지급일은 생일 달 말일이다."],
