@@ -33,6 +33,48 @@ function preserveRate(item: CollectedItem, saved: Row) {
   return next;
 }
 
+// 금융위가 단위를 생략한 경우만 기존 연 단위를 유지한다. 상환 방식에서 가져온 숫자는 제외한다.
+function preserveTerm(item: CollectedItem, saved: Row) {
+  const term = item.repaymentPeriod;
+  if (item.sourceCode !== "fsc" || !term || !/^\d+(?:\.\d+)?(?:~\d+(?:\.\d+)?)?$/.test(term) ||
+    (item.rawPayload as Row | undefined)?.maxTotLnTrm !== term || saved.repayment_period !== term + "년") return item;
+  const lines = item.description?.split("\n") ?? [];
+  const periods = lines.filter(line => line.startsWith("최대 대출기간:"));
+  if (periods.length !== 1 || periods[0] !== "최대 대출기간: " + term) return item;
+  lines[lines.indexOf(periods[0])] += "년";
+  return { ...item, repaymentPeriod: term + "년", description: lines.join("\n") };
+}
+
+const funds = "https://www.kinfa.or.kr/financialProduct/smileFinanceFunds.do";
+const reviewedLinks = new Map([
+  ["13", "https://www.gwsinbo.or.kr/board/board_view.php?view_id=92&board_name=product_end&page=3"],
+  ["55", funds], ["57", funds], ["66", funds],
+  ["58", "https://mmc.kinfa.or.kr/view/pdt/KFA_PDT_04010000"],
+  ["64", "https://www.fsc.go.kr/po010105/76542"],
+]);
+
+// 종료 공고와 직접 검수한 미소금융 안내는 원문 내용이 그대로인 경우에만 별도 집계한다.
+function unchangedNotice(item: CollectedItem, saved: Row) {
+  const id = item.sourceId;
+  if (item.sourceCode !== "fsc" || !reviewedLinks.has(id) || saved.source_url !== reviewedLinks.get(id) ||
+    saved.apply_url !== null || item.applyUrl || !saved.description || typeof saved.apply_method !== "string") return false;
+  const old = saved.raw_payload as Row | undefined;
+  const raw = item.rawPayload as Row | undefined;
+  if (!old || !raw || String(raw.snq) !== id || raw.ofrInstNm !== item.source || raw.prdExisYn !== "Y" ||
+    !raw.finPrdNm || !raw.maxTotLnTrm || saved.repayment_period !== raw.maxTotLnTrm + "년") return false;
+  if (id === "13") {
+    if (item.source !== "강원신용보증재단" || saved.title !== "[과거 상품] " + item.title ||
+      !saved.apply_method.includes("신규 신청할 수 없습니다")) return false;
+  } else if (item.source !== "서민금융진흥원" || saved.title !== item.title ||
+    !item.title.startsWith("미소금융") || !saved.apply_method.includes("1397")) return false;
+  // 숫자, 조건, 필드 추가·삭제는 보류한다. 기준월·파일 작성일과 문자 인코딩만 제외한다.
+  const decode = (v: unknown) => typeof v === "string"
+    ? v.replaceAll("&#40;", "(").replaceAll("&#41;", ")").replaceAll("&gt;", ">") : v;
+  return [...new Set([...Object.keys(old), ...Object.keys(raw)])].every(key =>
+    key === "basYm" || key === "fileWrtDt" ||
+    (Object.hasOwn(old, key) && Object.hasOwn(raw, key) && decode(old[key]) === decode(raw[key])));
+}
+
 // 실제 저장될 값으로 비교한다. 비어 있던 값은 보완할 수 있지만 기존 조건은 자동 교체하지 않는다.
 function conflicts(item: CollectedItem, saved: Row, next: Row, fields: string[]) {
   return fields.some(field => {
@@ -58,9 +100,12 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
   const table = welfare ? "welfare_programs" : "loan_programs";
   const seen = new Set<string>();
   let held = 0;
+  let retained = 0;
 
   async function readSaved(batch: CollectedItem[]) {
-    const lookup = await db.from(table).select(["source_id", ...fields].join(","))
+    const columns = ["source_id", ...fields];
+    if (source === "fsc" && batch.some(item => reviewedLinks.has(item.sourceId))) columns.push("raw_payload");
+    const lookup = await db.from(table).select(columns.join(","))
       .eq("source_code", source).in("source_id", batch.map(item => item.sourceId));
     if (lookup.error || !Array.isArray(lookup.data)) throw new Error("기존 자료 조회 실패");
     const existing = new Map((lookup.data as unknown as Row[]).map(row => [row.source_id, row]));
@@ -86,11 +131,16 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
   function keep(item: CollectedItem, {existing, matched, duplicates}: Awaited<ReturnType<typeof readSaved>>) {
     const saved = existing.get(item.sourceId);
     if (saved) {
-      const next = preserveRate(item, saved);
+      if (unchangedNotice(item, saved)) {
+        retained++;
+        return false;
+      }
+      const next = preserveTerm(preserveRate(item, saved), saved);
       if (!conflicts(next, saved, toRow(next), fields)) {
         // 묶음 저장과 개별 재시도 모두 검수한 표시로 저장한다.
         if (next !== item) {
           item.interestRate = next.interestRate;
+          item.repaymentPeriod = next.repaymentPeriod;
           item.description = next.description;
         }
         return true;
@@ -126,6 +176,7 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
       }
       return ready;
     },
-    report: () => held ? `기존 자료 보호 보류 ${held}건` : null,
+    report: () => [held ? `기존 자료 보호 보류 ${held}건` : "", retained ? `기존 안내 유지 ${retained}건` : ""]
+      .filter(Boolean).join(" · ") || null,
   };
 }

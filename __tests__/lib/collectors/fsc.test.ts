@@ -3,6 +3,31 @@ import fsc from "@/lib/collectors/fsc";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const agency = "신용회복위원회";
+const online = ", 사이버지부 상담(cyber.ccrs.or.kr)";
+const main = "신용회복위원회 대표번호 1375" + online;
+const center = "상담센터 1600-5500" + online;
+const card = "신용카드 사랑가득론";
+
+it.each([
+  ["85", "개인회생론", main, "채무상담 대표번호 1375" + online],
+  ["83", card, center, "채무상담 대표번호 1375 · 상품 원문 " + center],
+  ["83", "다른 상품", center, center],
+  ["85", "개인회생론", center, center],
+  ["83", card, main, "채무상담 대표번호 1375" + online],
+  ...[main.replace("1375", "1376"), main.replace("cyber.", "new."), main + " 내선 2",
+    center.replace("5500", "5501"), center.replace("cyber.", "new.")].map(text => ["83", card, text, text]),
+])("금융위 %s %s의 상담 안내와 원문을 구분한다 %s", async (snq, finPrdNm, text, expected) => {
+  const cnpl = text.replace("(", "&#40;").replace(")", "&#41;");
+  const raw = { basYm: "202612", snq, finPrdNm, ofrInstNm: agency, hdlInst: agency, cnpl };
+  vi.stubGlobal("fetch", async () => Response.json({ response: { body: { totalCount: 1, items: { item: [raw] } } } }));
+  const { value } = await fsc.fetch({ lastFetchedAt: null }).next();
+  expect(value).toMatchObject({
+    sourceId: snq, rawPayload: raw, description: expect.stringContaining("문의: " + expected),
+    applyMethod: agency + " (문의: " + expected + ")",
+  });
+});
+
 const oldList = "지역신용보증재단: (서울) 1588-6119, (경기) 1577-5900, (경남) 055-212-1250, (제주) 064-758-5740";
 const newList = "지역신용보증재단: (서울) 1577-6119, (경기) 1577-5900, (경남) 1644-2900, (제주) 064-750-4800";
 const otherList = "지역신용보증재단: (경기) 1588-6119, (서울) 1588-61190, (제주) 064-758-5740 내선 2";
@@ -16,6 +41,8 @@ const chungbukContact = "충북기업진흥원 2027년 공통 문의 · 자금 �
 const otherContacts = ["충북기업진흥원(043-230-9751~10)", "충북기업진흥원(043-230-9751~6) 내선 2", "충북기업진흥원(043-230-9751)"];
 
 it.each([
+  ["다른 기관", main, main],
+  ["다른 기관", center, center],
   ...["6", "7", "8", "9"].map(end => [
     "충청북도기업진흥원", "충북기업진흥원(043-230-9751~" + end + ")", chungbukContact,
   ]),
