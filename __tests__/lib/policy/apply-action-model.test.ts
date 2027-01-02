@@ -57,6 +57,47 @@ const base: ApplyActionInput = {
 };
 
 describe("신청 실행 카드 상태", () => {
+  it.each(["직접 지원(별도 신청사항 없음)", "별도 신청 없이 직접 지원합니다.", "별도 신청 없음 (방문 신청 불필요)"])(
+    "별도 신청이 없으면 문의처를 신청 단계로 만들지 않는다 %s", applyMethod => {
+      const model = buildApplyActionModel({ ...base, applyMethod });
+      expect(model.route).toBe("direct");
+      expect(model.summary.how).toBe(applyMethod);
+      expect(model.steps).toEqual([{ text: applyMethod }]);
+      expect(model.secondary).toMatchObject({ type: "phone", tel: "tel:0324505388" });
+      expect(model.primary.type).toBe("alimtalk");
+    });
+  it.each([null, "전화 문의", "전화 접수 불가", "신청 방법은 복지로에 별도로 기재되어 있지 않습니다."])(
+    "문의처만으로 전화 접수를 추정하지 않는다 %s", applyMethod => {
+      const model = buildApplyActionModel({ ...base, applyMethod });
+      expect(model.route).not.toBe("phone");
+      expect(model.steps.some(step => step.href?.startsWith("tel:"))).toBe(false);
+    });
+  it("별도 신청 없는 사업의 선정 조건과 부가 안내도 보존한다", () => {
+    const applyMethod = "별도 신청 없이 학교에서 대상자를 확인하고 체육복을 구매해 지급합니다.\n배부 일정은 학교에 문의하세요.";
+    const model = buildApplyActionModel({ ...base, applyMethod });
+    expect(model.route).toBe("direct");
+    expect(model.steps[0].text).toContain("배부 일정");
+  });
+  it("일부 대상만 신청이 면제되면 전체 지원으로 판단하지 않는다", () => {
+    const applyMethod = "별도 신청 없이 기존 대상자를 지원합니다. 신규 대상자는 방문 신청";
+    expect(buildApplyActionModel({ ...base, applyMethod }).route).toBe("visit");
+  });
+  it.each(["신청 주체와 절차: 군산시는 별도 신청 없이 대상 가정의 관람료를 면제합니다.",
+    "격려품은 별도 신청 없이 대상자에게 직접 지원합니다."])("기관명이 먼저 있어도 별도 신청 여부를 판별한다 %s", applyMethod => {
+    expect(buildApplyActionModel({ ...base, applyMethod }).route).toBe("direct");
+  });
+  it.each(["별도 신청 없이 지원받을 수 없습니다.", "신입생은 별도 신청 없이 지급합니다.\n전입생은 학교에 신청합니다."])(
+    "부정문이나 대상별 예외가 있으면 일괄 면제로 안내하지 않는다 %s", applyMethod => {
+      const model = buildApplyActionModel({ ...base, applyMethod });
+      expect(model.route).not.toBe("direct");
+      expect(model.steps.map(step => step.text).join("\n")).toContain(applyMethod);
+    });
+  it("전화 접수는 원문을 먼저 표시하고 문의 전화와 구분한다", () => {
+    const model = buildApplyActionModel({ ...base, applyMethod: "전화 접수 02-123-4567" });
+    expect(model.route).toBe("phone");
+    expect(model.steps[0]).toEqual({ text: "전화 접수 02-123-4567" });
+    expect(model.secondary).toMatchObject({ type: "phone", tel: "tel:0324505388" });
+  });
   it("방문 신청은 요약 4줄, 전화 링크, 알림톡 버튼을 만든다", () => {
     const model = buildApplyActionModel(base);
 
