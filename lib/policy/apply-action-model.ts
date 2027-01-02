@@ -273,8 +273,18 @@ function buildAmount(input: ApplyActionInput): string {
   return head || `금리 ${rate}`;
 }
 
-function buildHow(input: ApplyActionInput, route: ApplyRoute): string {
-  const method = cleanDescription(input.applyMethod || "")
+// 은행동행론의 두 줄짜리 검수 안내만 상담처, 금리 주의사항 순서로 읽는다.
+function orderedMethod(input: ApplyActionInput) {
+  const method = input.applyMethod;
+  if (input.source !== "신용회복위원회" || input.title !== "은행동행론 (신용회복위원회)" || !method) return method;
+  const lines = method.trim().split(/\r?\n/).map(line => line.trim());
+  if (lines.length !== 2 || lines[0] !== "금리 유형은 신용회복위원회에 확인하세요." ||
+    !lines[1].startsWith("신용회복위원회 (문의: 채무상담 대표번호 1375,")) return method;
+  return lines.reverse().join("\n");
+}
+
+function buildHow(applyMethod: string | null, route: ApplyRoute): string {
+  const method = cleanDescription(applyMethod || "")
     .split(/\n+/)
     .map((line) => line.trim())
     .find(Boolean);
@@ -328,16 +338,20 @@ export function buildOriginalBody(parts: Array<string | null | undefined>, cover
     .flatMap((part) => part.split(/\n{2,}/))
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
-  const coveredNorms = covered.map(normalizeParagraph).filter((value) => value.length >= 8);
+  const displayed = new Set(covered.map(normalizeParagraph).filter(Boolean));
+  const coveredNorms = [...displayed].filter((value) => value.length >= 8);
   const seen = new Set<string>();
   const kept: string[] = [];
   for (const paragraph of paragraphs) {
     const norm = normalizeParagraph(paragraph);
     if (!norm || seen.has(norm)) continue;
+    // 절차를 줄별로 이미 보여줬더라도 한 줄이라도 새 조건이 있으면 문단을 남긴다.
+    if (paragraph.includes("\n") && paragraph.split("\n").every(line => displayed.has(normalizeParagraph(line)))) continue;
     const duplicated = coveredNorms.some((coveredText) => {
       if (coveredText === norm) return true;
       if (norm.length < 20 || coveredText.length < 20) return false;
-      return coveredText.includes(norm) || norm.includes(coveredText);
+      // 요약이 문단의 일부일 때 자격·금리·보증료까지 지우지 않는다.
+      return coveredText.includes(norm);
     });
     if (duplicated) continue;
     seen.add(norm);
@@ -374,8 +388,9 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const who = rice?.who ?? (firstLine(input.eligibility) || firstLine(input.target) || MISSING_WHO);
   const amount = rice?.amount ?? buildAmount(input);
   const when = buildWhen(input);
-  const how = rice?.how ?? buildHow(input, route);
-  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod: input.applyMethod, phone });
+  const applyMethod = orderedMethod(input);
+  const how = rice?.how ?? buildHow(applyMethod, route);
+  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod, phone });
   const updated = formatDotDate(input.updatedAt);
   const sourceLine = updated
     ? `출처: ${sourceName} · 자료 갱신 ${updated}`
