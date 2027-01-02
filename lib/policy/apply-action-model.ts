@@ -84,7 +84,7 @@ export type ApplyActionModel = {
 const MISSING_WHO = "공식 공고의 대상 조건";
 const MISSING_AMOUNT = "공식 공고의 지원 내용";
 const UNKNOWN_WHEN = "신청 기간 미확인 · 담당 기관에 문의하세요";
-const CONFIRM_STEP = "최종 조건은 공식 공고에서 한 번 더 확인하세요.";
+export const CONFIRM_STEP = "최종 조건은 공식 공고에서 한 번 더 확인하세요.";
 
 const PHONE_RE = /(?:\(0\d{1,2}\)|0\d{1,2})[-\s.]?\d{3,4}[-\s.]?\d{4}|1[568]\d{2}[-\s.]?\d{4}/;
 
@@ -286,6 +286,14 @@ function orderedMethod(input: ApplyActionInput) {
 // 빈 기호나 항목명만 첫 줄에 남은 경우에만 요약과 절차를 다시 구성한다.
 function repairMethod(method: string | null, end: string | null) {
   if (!method) return null;
+  // 줄바꿈 정리 전에 번호와 항목명이 모두 일치하는 방문 안내만 분리한다.
+  const visitForm = method.trim().match(/^방문 신청 절차\s*[:：]\s*1\.\s*신청방법\s*[:：]\s*([가-힣.· ]{1,80}?)\s+2\.\s*신청서류\s*[-:：]\s*([\s\S]+?)\s+3\.{1,2}\s*지급방법\s*[:：]\s*([\s\S]+)$/);
+  if (visitForm && /(?:사무소|군청|시청|주민센터|행정복지센터)$/.test(visitForm[1])) {
+    const how = visitForm[1] + " 방문 신청";
+    const documents = visitForm[2].replace(/\s+/g, " ").trim();
+    const payment = visitForm[3].replace(/\s+/g, " ").trim();
+    return { how, method: [how, "신청서류: " + documents, "지급방법: " + payment].join("\n") };
+  }
   const lines = cleanDescription(method).split(/\n+/).map(line => line.trim()).filter(Boolean);
   const heading = /^[○□▶●※•\s-]*(?:(?:신청|접수)(?:\s*(?:방법|절차|안내|기간|자격))?|제출서류|문의처|지원내용)?[\s:：]*$/;
   if (!lines.length || !heading.test(lines[0])) return null;

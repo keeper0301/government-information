@@ -204,7 +204,8 @@ describe("ApplyActionDetail", () => {
     expect(html).toContain("한 줄 요약");
     expect(html).toContain('href="https://www.incheon.go.kr/notice/123"');
     expect(html).not.toContain("준비 서류 체크리스트");
-    expect(html).toContain("신청은 이렇게 해요");
+    expect(html).toContain("신청 전 확인 사항");
+    expect(html).toContain("최종 조건은 공식 공고");
     expect(html).toContain("믿을 수 있는 정보인가요?");
     expect(html).toContain("부모님이 받을 수 있는 지원, 또 있을지 몰라요");
     expect(html).toContain("내 조건으로 더 찾기 (무료)");
@@ -267,5 +268,32 @@ describe("좁은 상세 화면의 하단 동작", () => {
     expect(html).toContain("공유하기");
     expect(html.match(/min-h-12/g)).toHaveLength(2);
     expect(html.match(/text-base/g)).toHaveLength(2);
+  });
+});
+
+describe("모바일 복지 신청 안내", () => {
+  function view(applyMethod: string, applyUrl: string | null = null) {
+    const root = document.createElement("div");
+    root.innerHTML = renderToStaticMarkup(<ApplyActionDetail {...input} applyMethod={applyMethod}
+      applyUrl={applyUrl} kind="welfare" guide={null} reviewCheckedAt={null} reviewReviewedAt={null}
+      programId="test" sourcePage="/welfare/test" />);
+    return root;
+  }
+  it("신청 방법을 한 번만 표시하고 확인 안내에는 번호를 붙이지 않는다", () => {
+    const root = view("읍면사무소 방문 신청");
+    expect(root.textContent?.split("읍면사무소 방문 신청")).toHaveLength(2);
+    expect(root.textContent).toContain("최종 조건은 공식 공고");
+    expect(root.querySelector("ol")?.textContent ?? "").not.toContain("최종 조건");
+  });
+  it("방문처 외의 준비 서류와 지급 방법을 별도 항목으로 남긴다", () => {
+    const root = view("방문 신청 절차: 1. 신청방법 : 읍.면사무소 및 군청 2. 신청서류 - 통장 사본 3.. 지급방법 : 신청계좌에 직접 입금");
+    expect(root.querySelector("dl")?.textContent).toContain("읍.면사무소 및 군청 방문 신청");
+    expect(root.textContent).toContain("통장 사본");
+    expect(root.textContent).toContain("신청계좌에 직접 입금");
+    expect(root.querySelector("ol")?.textContent ?? "").not.toContain("지급방법");
+  });
+  it("요약과 같은 문구라도 실제 신청 링크는 보존한다", () => {
+    const root = view("온라인 신청", "https://www.incheon.go.kr/apply/123");
+    expect(root.querySelector('a[href="https://www.incheon.go.kr/apply/123"]')).not.toBeNull();
   });
 });

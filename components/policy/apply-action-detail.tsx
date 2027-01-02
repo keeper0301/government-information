@@ -14,6 +14,7 @@ import { VisitInfoTracker } from "@/components/policy/visit-info-tracker";
 import type { EvidenceGuide } from "@/lib/policy/evidence-guide";
 import {
   buildApplyActionModel,
+  CONFIRM_STEP,
   loanConsultation,
   type ApplyActionInput,
   type ApplySecondary,
@@ -111,6 +112,7 @@ function StepItem({
 }
 
 function ApplyHowSection({
+  how,
   direct,
   steps,
   contactAction,
@@ -118,6 +120,7 @@ function ApplyHowSection({
   programTable,
   sourcePage,
 }: {
+  how: string;
   direct: boolean;
   steps: ApplyStep[];
   contactAction: ApplySecondary | null;
@@ -125,21 +128,42 @@ function ApplyHowSection({
   programTable: "welfare_programs" | "loan_programs";
   sourcePage: string;
 }) {
+  // 링크와 순서가 있는 절차는 유지하고, 요약과 같은 첫 설명만 생략한다.
+  const welfare = programTable === "welfare_programs" && !direct;
+  const repeated = welfare && !steps[0]?.href && steps[0]?.text === how;
+  const remaining = repeated ? steps.slice(1) : steps;
+  const notice = welfare && remaining.some(step => !step.href && step.text === CONFIRM_STEP);
+  const items = notice ? remaining.filter(step => step.href || step.text !== CONFIRM_STEP) : remaining;
+  const heading = direct ? "별도 신청이 필요 없어요"
+    : repeated ? "신청 전 확인 사항" : "신청은 이렇게 해요";
   return (
     <>
-      <SectionTitle index={2}>{direct ? "별도 신청이 필요 없어요" : "신청은 이렇게 해요"}</SectionTitle>
-      {direct ? <p className="text-[15px] leading-relaxed text-grey-900">{steps[0]?.text}</p> : <ol className="grid gap-3">
-        {steps.map((step, index) => (
-          <StepItem
-            key={`${index}-${step.text}`}
-            step={step}
-            index={index + 1}
-            programId={programId}
-            programTable={programTable}
-            sourcePage={sourcePage}
-          />
-        ))}
-      </ol>}
+      <SectionTitle index={2}>{heading}</SectionTitle>
+      {direct ? <p className="text-[15px] leading-relaxed text-grey-900">{steps[0]?.text}</p>
+        : repeated && items.every(step => !step.href) ? items.map(({ text }, index) => {
+          // 이미 안내한 첫 단계를 빼고 나머지 설명을 1번부터 다시 매기지 않는다.
+          const field = text.match(/^(신청서류|지급방법): (.+)$/);
+          return (
+            <p key={index} className="mt-3 text-[15px] leading-relaxed text-grey-800 [overflow-wrap:anywhere]">
+              {field ? <><strong className="block text-grey-900">{field[1]}</strong>{field[2]}</> : text}
+            </p>
+          );
+        }) : items.length > 0 && (
+          <ol className="grid gap-3">
+            {items.map((step, index) => (
+              <StepItem
+                key={`${index}-${step.text}`}
+                step={step}
+                index={index + 1}
+                programId={programId}
+                programTable={programTable}
+                sourcePage={sourcePage}
+              />
+            ))}
+          </ol>
+        )}
+      {(notice || (repeated && !items.length && !contactAction)) &&
+        <p className="mt-3 text-sm leading-relaxed text-grey-700">{CONFIRM_STEP}</p>}
       {/* 번호는 읽을 수 있게 남기고 같은 전화 연결은 고정 하단에만 둔다. */}
       {contactAction?.type === "phone" ? (
         <p className="mt-4 text-[15px] leading-relaxed text-grey-800">문의처 · {contactAction.display}</p>
@@ -224,6 +248,7 @@ export function ApplyActionDetail(props: Props) {
         sourcePage={props.sourcePage}
       >
         <ApplyHowSection
+          how={model.summary.how}
           direct={model.route === "direct"}
           steps={model.steps}
           contactAction={model.contactAction}

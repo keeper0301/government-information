@@ -326,3 +326,20 @@ it.each([null, "공단 직접대출입니다.", "새마을금고 영업점에 �
     expect(model.route).toBe(applyMethod === "내방 접수" ? "visit" : "notice");
     if (applyMethod) expect(model.steps[0].text).toBe(applyMethod);
   });
+
+describe("번호와 항목명이 이어진 방문 신청", () => {
+  it("접수처, 서류, 지급 방식을 분리하고 서류의 숫자를 보존한다", () => {
+    const applyMethod = "방문 신청 절차: 1. 신청방법 : 읍.면사무소 및 군청 2. 신청서류 - 통장 사본 1부, 2026. 12. 1. 증명서 3.. 지급방법 : 신청계좌에 직접 입금";
+    const model = buildApplyActionModel({ ...base, applyMethod });
+    expect(model.summary.how).toBe("읍.면사무소 및 군청 방문 신청");
+    expect(model.steps.map(s => s.text)).toEqual([
+      model.summary.how, "신청서류: 통장 사본 1부, 2026. 12. 1. 증명서", "지급방법: 신청계좌에 직접 입금",
+    ]);
+  });
+  it("항목이 불분명하면 방문 접수처를 추측하지 않는다", () => {
+    const applyMethod = "신청방법: 온라인 신청 2. 신청서류 - 통장 사본";
+    const model = buildApplyActionModel({ ...base, applyMethod });
+    expect(model.summary.how).not.toContain("방문");
+    expect(model.steps.map(s => s.text).join(" ")).toContain("통장 사본");
+  });
+});
