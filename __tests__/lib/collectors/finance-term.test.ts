@@ -1,6 +1,32 @@
 import { expect, it } from "vitest";
 import type { CollectedItem } from "@/lib/collectors";
 import { reviewedFields } from "@/lib/collectors/reviewed-fields";
+import { sameFinanceSource } from "@/lib/collectors/notice-guard";
+
+it("제공기관이 비어도 취급기관과 번호가 같은 수협은행 원자료만 동일로 분류한다", () => {
+  const raw = {snq:"264", finPrdNm:"Sh소호대출", ofrInstNm:"-", hdlInst:"수협은행", prdExisYn:"Y"};
+  const item: CollectedItem = {sourceCode:"fsc", sourceId:"264", source:"수협은행", table:"loan",
+    title:raw.finPrdNm, rawPayload:raw};
+  expect(sameFinanceSource(item, raw)).toBe(true);
+  expect(sameFinanceSource({...item, source:"다른 은행"}, raw)).toBe(false);
+  expect(sameFinanceSource({...item, sourceId:"265"}, raw)).toBe(false);
+  expect(sameFinanceSource(item, {...raw, hdlInst:"다른 은행"})).toBe(false);
+});
+
+it("편집된 안내는 원자료가 그대로일 때만 변경 없음으로 구분하며 어느 쪽도 저장하지 않는다", async () => {
+  const raw = { snq:"198", ofrInstNm:"신용회복위원회", finPrdNm:"은행동행론", prdExisYn:"Y",
+    basYm:"202611", fileWrtDt:"20261130", irt:"2~4%", irtCtg:"고정금리", cnpl:"상담(기관)" };
+  const saved = {source_id:"198", raw_payload:raw, description:"검수한 안내"};
+  const db = {from(){return this;}, select(){return this;}, eq(){return this;}, async in(){return {data:[saved]};}};
+  const item: CollectedItem = {sourceCode:"fsc", sourceId:"198", source:raw.ofrInstNm, title:raw.finPrdNm, table:"loan"};
+  const next = {...raw, basYm:"202612", fileWrtDt:"20261231", cnpl:"상담&#40;기관&#41;"};
+  for (const payload of [next, {...next, irtCtg:""}, {...next, rfrcCnpl:"042-380-3800"},
+    {...next, irt:"2~5%"}, {...next, snq:"199"}, {...next, prdExisYn:"N"}, null]) {
+    const guard = reviewedFields(db as never,"fsc",()=>({description:"목록 설명"}))!;
+    expect(await guard.review([{...item,rawPayload:payload}])).toEqual([]);
+    expect(guard.report()).toBe(payload === next ? "원자료 동일 1건" : "기존 자료 보호 보류 1건");
+  }
+});
 
 // 기존 검수 안내는 저장하지 않고 건너뛰되 원자료 변화는 별도 보류한다.
 it.each(["13", "55", "57", "58", "64", "66"])("검수 안내 유지와 조건 변경을 구분한다 %s", async id => {
