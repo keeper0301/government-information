@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectedItem } from "./index";
-import { financeDuplicates } from "./notice-guard";
+import { financeDuplicates, sameFinanceSource } from "./notice-guard";
 
 type Row = Record<string, unknown>;
 
@@ -58,21 +58,14 @@ function unchangedNotice(item: CollectedItem, saved: Row) {
   const id = item.sourceId;
   if (item.sourceCode !== "fsc" || !reviewedLinks.has(id) || saved.source_url !== reviewedLinks.get(id) ||
     saved.apply_url !== null || item.applyUrl || !saved.description || typeof saved.apply_method !== "string") return false;
-  const old = saved.raw_payload as Row | undefined;
   const raw = item.rawPayload as Row | undefined;
-  if (!old || !raw || String(raw.snq) !== id || raw.ofrInstNm !== item.source || raw.prdExisYn !== "Y" ||
-    !raw.finPrdNm || !raw.maxTotLnTrm || saved.repayment_period !== raw.maxTotLnTrm + "년") return false;
+  if (!raw?.maxTotLnTrm || raw.ofrInstNm !== item.source || saved.repayment_period !== raw.maxTotLnTrm + "년") return false;
   if (id === "13") {
     if (item.source !== "강원신용보증재단" || saved.title !== "[과거 상품] " + item.title ||
       !saved.apply_method.includes("신규 신청할 수 없습니다")) return false;
   } else if (item.source !== "서민금융진흥원" || saved.title !== item.title ||
     !item.title.startsWith("미소금융") || !saved.apply_method.includes("1397")) return false;
-  // 숫자, 조건, 필드 추가·삭제는 보류한다. 기준월·파일 작성일과 문자 인코딩만 제외한다.
-  const decode = (v: unknown) => typeof v === "string"
-    ? v.replaceAll("&#40;", "(").replaceAll("&#41;", ")").replaceAll("&gt;", ">") : v;
-  return [...new Set([...Object.keys(old), ...Object.keys(raw)])].every(key =>
-    key === "basYm" || key === "fileWrtDt" ||
-    (Object.hasOwn(old, key) && Object.hasOwn(raw, key) && decode(old[key]) === decode(raw[key])));
+  return sameFinanceSource(item, saved.raw_payload);
 }
 
 // 실제 저장될 값으로 비교한다. 비어 있던 값은 보완할 수 있지만 기존 조건은 자동 교체하지 않는다.
@@ -101,10 +94,12 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
   const seen = new Set<string>();
   let held = 0;
   let retained = 0;
+  let identical = 0;
+  let duplicateCount = 0;
 
   async function readSaved(batch: CollectedItem[]) {
     const columns = ["source_id", ...fields];
-    if (source === "fsc" && batch.some(item => reviewedLinks.has(item.sourceId))) columns.push("raw_payload");
+    if (source === "fsc") columns.push("raw_payload");
     const lookup = await db.from(table).select(columns.join(","))
       .eq("source_code", source).in("source_id", batch.map(item => item.sourceId));
     if (lookup.error || !Array.isArray(lookup.data)) throw new Error("기존 자료 조회 실패");
@@ -145,7 +140,15 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
         }
         return true;
       }
-    } else if (!duplicates.has(item.sourceId) && !matched.has(item.sourceUrl ?? "")) return true;
+      // 기존 검수와 충돌하는 항목은 사유만 분리하고 저장하지 않는다.
+      if (!reviewedLinks.has(item.sourceId) && sameFinanceSource(item, saved.raw_payload)) {
+        identical++;
+        return false;
+      }
+    } else if (duplicates.has(item.sourceId)) {
+      duplicateCount++;
+      return false;
+    } else if (!matched.has(item.sourceUrl ?? "")) return true;
     held++;
     return false;
   }
@@ -176,7 +179,9 @@ export function reviewedFields(db: SupabaseClient, source: string, toRow: (item:
       }
       return ready;
     },
-    report: () => [held ? `기존 자료 보호 보류 ${held}건` : "", retained ? `기존 안내 유지 ${retained}건` : ""]
-      .filter(Boolean).join(" · ") || null,
+    report: () => [
+      held ? `기존 자료 보호 보류 ${held}건` : "", retained ? `기존 안내 유지 ${retained}건` : "",
+      identical ? `원자료 동일 ${identical}건` : "", duplicateCount ? `기관 간 중복 ${duplicateCount}건` : "",
+    ].filter(Boolean).join(" · ") || null,
   };
 }

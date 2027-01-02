@@ -6,7 +6,7 @@ import { applicationCloseTime } from "@/lib/policy/application-deadline";
 import kinfa from "@/lib/collectors/kinfa";
 import { financeDuplicates, noticeGuard } from "@/lib/collectors/notice-guard";
 import { runOneCollector, type CollectedItem } from "@/lib/collectors";
-
+import { reviewedFields } from "@/lib/collectors/reviewed-fields";
 it("타 기관의 같은 번호·상품·제공처만 보류한다", async () => {
   const table = { select:()=>table, eq:()=>table, in:async()=>({data:[
     {source_id:"1",title:"대출 (은행)",source:"은행"},
@@ -31,13 +31,14 @@ it.each(["kinfa","fsc"])("편집된 제목도 기관·상품번호·원제목이
     expect(held.has("191")).toBe(expected);
   }
 });
-
 it("금융위에서 먼저 조회해도 서민금융 상품을 새로 만들지 않는다", async () => {
   const table = {select:()=>table,eq:()=>table,in:async()=>({data:[{source_id:"7",source:"은행",title:"상품"}]})};
   const item = {...row,table:"loan" as const,sourceCode:"fsc",source:"은행",title:"상품 (은행)"};
-  expect(await financeDuplicates({from:()=>table} as never,"fsc",[item])).toEqual(new Set(["7"]));
+  const db = {from:()=>({select:()=>({eq:(_:string,s:string)=>s==="kinfa"?table:{in:async()=>({data:[]})}})})};
+  const guard = reviewedFields(db as never,"fsc",()=>({}))!;
+  expect(await guard.review([item])).toEqual([]);
+  expect(guard.report()).toBe("기관 간 중복 1건");
 });
-
 afterEach(() => { vi.unstubAllGlobals(); });
 const opts = { lastFetchedAt: null };
 const row: CollectedItem = {sourceCode:"kstartup", sourceId:"7", table:"welfare",

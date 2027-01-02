@@ -2,6 +2,23 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectedItem } from "./index";
 import { stripHtmlTags } from "@/lib/utils";
 
+// 검수 문구와 다른 금융위 상품을 건너뛸 때, 원자료가 그대로인지 구분하는 용도로만 쓴다.
+export function sameFinanceSource(item: CollectedItem, savedPayload: unknown) {
+  const old = savedPayload as Record<string, unknown> | null;
+  const raw = item.rawPayload as Record<string, unknown> | null;
+  if (item.sourceCode !== "fsc" || !old || !raw || String(raw.snq) !== item.sourceId ||
+    raw.prdExisYn !== "Y" || !raw.finPrdNm) return false;
+  // 금융위 목록과 같이 제공기관이 없을 때만 취급기관으로 대조한다.
+  const agency = !raw.ofrInstNm || raw.ofrInstNm === "-" ? raw.hdlInst : raw.ofrInstNm;
+  if (!agency || agency === "-" || agency !== item.source) return false;
+  // 기준월·파일 작성일과 괄호 등의 문자 표기만 제외한다. 누락, 추가, 빈 값 변경도 구분한다.
+  const decode = (v: unknown) => typeof v === "string"
+    ? v.replaceAll("&#40;", "(").replaceAll("&#41;", ")").replaceAll("&gt;", ">") : v;
+  return [...new Set([...Object.keys(old), ...Object.keys(raw)])].every(key =>
+    key === "basYm" || key === "fileWrtDt" ||
+    (Object.hasOwn(old, key) && Object.hasOwn(raw, key) && decode(old[key]) === decode(raw[key])));
+}
+
 // 다른 수집처에 동일한 번호·제공처·상품명이 있는 신규 건만 보류한다.
 // 금액이나 조건이 달라도 두 자료를 합치거나 기존 공고를 수정하지 않는다.
 export async function financeDuplicates(db: SupabaseClient, source: string, items: CollectedItem[]) {
