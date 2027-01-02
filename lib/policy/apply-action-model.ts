@@ -5,7 +5,7 @@ import { cleanDescription } from "@/lib/utils";
 import { isRicePeriod, riceNoticeSummary, ricePeriods } from "@/lib/policy/rice-notice-summary";
 import { isDeepLink, sanitizeApplyUrl } from "@/lib/utils/apply-url";
 
-export type ApplyRoute = "online" | "visit" | "phone" | "notice";
+export type ApplyRoute = "online" | "visit" | "phone" | "notice" | "contact" | "direct";
 
 export type ApplyActionInput = {
   title: string;
@@ -37,7 +37,6 @@ export type ApplyStep = {
   text: string;
   href?: string;
   external?: boolean;
-  tel?: boolean;
 };
 
 export type ApplyPhone = {
@@ -188,6 +187,7 @@ function classifyRoute(input: {
   hasPhone: boolean;
   isClosed: boolean;
 }): ApplyRoute {
+  const method = input.applyMethod?.trim() ?? "";
   // 기업마당 공고와 복지로 사업 안내는 신청 방법을 설명하는 페이지입니다.
   if (input.applyUrl) {
     const url = new URL(input.applyUrl);
@@ -196,13 +196,13 @@ function classifyRoute(input: {
     if (/^(?:www\.)?bizinfo\.go\.kr$/.test(url.hostname)
       && url.pathname.endsWith("/selectSIIA200Detail.do")) return "notice";
   }
-  const method = input.applyMethod ?? "";
   const saysVisit = /방문|내방|창구|주민센터|행정복지센터|동\s*행정/.test(method);
-  const saysPhone = /전화|유선|콜센터/.test(method);
+  const saysPhone = /(?:전화|유선|콜센터)(?:로)?\s*(?:신청|접수)/.test(method) && !/불가|금지|않|없/.test(method);
   const hasApplyLink = Boolean(input.applyUrl && isDeepLink(input.applyUrl) && !input.isClosed);
   if (hasApplyLink && !saysVisit) return "online";
   if (saysVisit) return "visit";
-  if (input.hasPhone && (saysPhone || !hasApplyLink)) return "phone";
+  if (input.hasPhone && saysPhone) return "phone";
+  if (input.hasPhone) return "contact";
   // 신청 경로가 불분명하면 임의로 방문을 권하지 않습니다.
   return "notice";
 }
@@ -317,7 +317,6 @@ function buildHow(applyMethod: string | null, route: ApplyRoute): string {
   if (method) return method;
   if (route === "notice") return "공식 공고에서 신청 방법 확인";
   if (route === "online") return "공식 사이트에서 신청";
-  if (route === "phone") return "전화 문의";
   return "담당 기관에 신청 방법 문의";
 }
 
@@ -325,8 +324,9 @@ function buildSteps(input: {
   route: ApplyRoute;
   applyUrl: string | null;
   applyMethod: string | null;
-  phone: ApplyPhone | null;
 }): ApplyStep[] {
+  if (input.route === "direct") return [{ text: cleanDescription(input.applyMethod).trim() }];
+  if (input.route === "contact" && !input.applyMethod?.trim()) return [{ text: "담당 기관에 신청 방법 문의" }];
   if (input.route === "notice") {
     // 공고 마지막의 접수처와 유의사항까지 전달합니다.
     const lines = cleanDescription(input.applyMethod).split(/\n+/).map(line => line.trim()).filter(Boolean);
@@ -336,12 +336,6 @@ function buildSteps(input: {
   const steps: ApplyStep[] = [];
   if (input.route === "online" && input.applyUrl) {
     steps.push({ text: "공식 사이트에서 신청하기", href: input.applyUrl, external: true });
-  } else if (input.route === "phone" && input.phone) {
-    steps.push({
-      text: `${input.phone.label} ${input.phone.display}`.trim(),
-      href: input.phone.tel,
-      tel: true,
-    });
   }
 
   for (const line of methodSteps) {
@@ -404,12 +398,19 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const applyUrl = sanitizeApplyUrl(input.applyUrl);
   const sourceUrl = sanitizeApplyUrl(input.sourceUrl);
   const phone = extractContactPhone(input.contactInfo, sourceName);
-  const route = classifyRoute({
+  const originalRoute = classifyRoute({
     applyUrl,
     applyMethod: input.applyMethod,
     hasPhone: Boolean(phone),
     isClosed: input.isClosed,
   });
+  // 일부 신청자만 면제되거나 추가 신청이 필요한 공고는 일반 절차를 유지한다.
+  const method = input.applyMethod?.trim() ?? "";
+  const instruction = method.replace(/^신청 주체와 절차:\s*/, "");
+  const direct = /^(?:직접 지원\(별도 신청사항 없음\)|별도 신청 없음 \(방문 신청 불필요\))\.?$/.test(method)
+    || (/^[^.\n]*별도 신청 없이 [^.\n]*(?:(?:지원|선정|선별|지급|정산|면제|제공|결정)합니다|이뤄집니다|자동 가입|직접 지원한다고 안내|직접 지원하는 사업으로 안내)/.test(instruction)
+      && !instruction.replace("별도 신청 없이", "").includes("신청"));
+  const route = direct ? "direct" : originalRoute;
   const rice = isRicePeriod(input.sourceUrl, input.applyStart, input.applyEnd) ? riceNoticeSummary() : null;
   const who = rice?.who ?? (firstLine(input.eligibility) || firstLine(input.target) || MISSING_WHO);
   const amount = rice?.amount ?? buildAmount(input);
@@ -417,7 +418,7 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const repaired = repairMethod(input.applyMethod, input.applyEnd);
   const applyMethod = repaired?.method ?? orderedMethod(input);
   const how = rice?.how ?? repaired?.how ?? buildHow(applyMethod, route);
-  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod, phone });
+  const steps = rice?.steps ?? buildSteps({ route, applyUrl, applyMethod });
   const updated = formatDotDate(input.updatedAt);
   const sourceLine = updated
     ? `출처: ${sourceName} · 자료 갱신 ${updated}`
@@ -433,7 +434,7 @@ export function buildApplyActionModel(input: ApplyActionInput): ApplyActionModel
   const sourceHref = sourceUrl || applyUrl;
   const primary: ApplyPrimary = !input.isClosed && route === "online" && applyUrl
     ? { type: "apply", href: applyUrl, label: "공식 사이트에서 신청하기" }
-    : (input.isClosed || route === "notice") && sourceHref
+    : (input.isClosed || originalRoute === "notice" || (direct && originalRoute === "online")) && sourceHref
       ? { type: "source", href: sourceHref, label: isLoanExcerpt(new URL(sourceHref)) ? "금융위 자료 보기" : "공식 공고 보기" }
       : { type: "alimtalk", label: "신청 방법 알림톡 받기" };
 

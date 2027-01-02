@@ -175,6 +175,20 @@ describe("ApplyActionDetail", () => {
       deadline: expected, closed: isClosed, documents: [],
     });
   });
+  it.each(["직접 지원(별도 신청사항 없음)", "전화 접수", "방문 신청", "전화 문의"])(
+    "전화 연결은 하단에 한 번만 두고 본문에는 문의처를 남긴다 %s", applyMethod => {
+      const html = renderToStaticMarkup(<ApplyActionDetail {...input} kind="welfare" applyMethod={applyMethod}
+        programId="demo" sourcePage="/welfare/demo" guide={null} reviewCheckedAt={null} reviewReviewedAt={null} />);
+      expect(html.match(/href="tel:0324505388"/g)).toHaveLength(1);
+      expect(html).toContain("032-450-5388");
+      expect(html).toContain("📞 전화 문의");
+      expect(html).toContain("신청 방법 알림톡 받기");
+      expect(html).toContain(applyMethod);
+      if (applyMethod.startsWith("직접 지원")) {
+        expect(html).not.toContain("신청은 이렇게 해요");
+        expect(html).toContain("별도 신청이 필요 없어요");
+      }
+    });
   it("방문 카드에 전화와 알림톡, 접힌 원문을 렌더한다", () => {
     const html = renderToStaticMarkup(
       <ApplyActionDetail

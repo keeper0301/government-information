@@ -102,22 +102,6 @@ function StepItem({
       </li>
     );
   }
-  if (step.tel && step.href) {
-    return (
-      <li className="flex items-start gap-3">
-        {marker}
-        <PhoneClickLink
-          programId={programId}
-          programTable={programTable}
-          sourcePage={sourcePage}
-          href={step.href}
-          className="min-h-11 text-[15px] font-semibold leading-[1.6] text-grey-900 no-underline"
-        >
-          📞 {step.text}
-        </PhoneClickLink>
-      </li>
-    );
-  }
   return (
     <li className="flex items-start gap-3">
       {marker}
@@ -127,12 +111,14 @@ function StepItem({
 }
 
 function ApplyHowSection({
+  direct,
   steps,
   contactAction,
   programId,
   programTable,
   sourcePage,
 }: {
+  direct: boolean;
   steps: ApplyStep[];
   contactAction: ApplySecondary | null;
   programId: string;
@@ -141,8 +127,8 @@ function ApplyHowSection({
 }) {
   return (
     <>
-      <SectionTitle index={2}>신청은 이렇게 해요</SectionTitle>
-      <ol className="grid gap-3">
+      <SectionTitle index={2}>{direct ? "별도 신청이 필요 없어요" : "신청은 이렇게 해요"}</SectionTitle>
+      {direct ? <p className="text-[15px] leading-relaxed text-grey-900">{steps[0]?.text}</p> : <ol className="grid gap-3">
         {steps.map((step, index) => (
           <StepItem
             key={`${index}-${step.text}`}
@@ -153,8 +139,11 @@ function ApplyHowSection({
             sourcePage={sourcePage}
           />
         ))}
-      </ol>
-      {contactAction && (
+      </ol>}
+      {/* 번호는 읽을 수 있게 남기고 같은 전화 연결은 고정 하단에만 둔다. */}
+      {contactAction?.type === "phone" ? (
+        <p className="mt-4 text-[15px] leading-relaxed text-grey-800">문의처 · {contactAction.display}</p>
+      ) : contactAction && (
         <ContactButton
           action={contactAction}
           programId={programId}
@@ -235,6 +224,7 @@ export function ApplyActionDetail(props: Props) {
         sourcePage={props.sourcePage}
       >
         <ApplyHowSection
+          direct={model.route === "direct"}
           steps={model.steps}
           contactAction={model.contactAction}
           programId={props.programId}
